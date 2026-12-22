@@ -1,0 +1,140 @@
+# LB-03: SBPF v3 compatibility and toolchain qualification
+
+2026-12-22. Branch `claude/lockbox-lb03-sbpfv3`. Verdict and acceptance matrix:
+[consolidated report](consolidated-report.md). Local validators and throwaway keys
+only; public clusters were read, never written. **This is not a deployment
+readiness claim.**
+
+## Finding
+
+Devnet has refused SBPF v0, v1 and v2 programs for deployments **and upgrades**
+since slot 528,768,000 (2026-12-02). Every PPV build so far is v0, including the
+LB-01/LB-02 candidate, so none could be deployed.
+
+The same source and `Cargo.lock` build as SBPF v3 with a newer builder. No program
+line, dependency, account layout, discriminator or IDL byte changed.
+
+| Question | Evidence |
+| --- | --- |
+| Is SIMD-0500 active on devnet? | Yes. Gate `B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g` read at finalized commitment. The SIMD document still says "Idea"; the gate decides. |
+| What enforces it? | Agave v4.5.2, `programs/bpf_loader/src/lib.rs`: deploy, upgrade and finalize. Buffer writes still succeed. |
+| Do deployed v0 programs still run? | Yes. Execution is unaffected, so all three devnet programs keep working. |
+| Mainnet? | **Not verified.** Mainnet RPC is not reachable from this session. |
+
+## Compatibility matrix
+
+| Builder | Format | New deployment or upgrade, gate active | Execution |
+| --- | --- | --- | --- |
+| Solana 1.18.17, platform-tools v1.41 (previous pin) | v0 | refused | works |
+| cargo-build-sbf 4.6.0, platform-tools v1.42.1, `--arch v3` | v3 | accepted (Core only) | not regression tested |
+| **cargo-build-sbf 4.6.0, platform-tools v1.58, `--arch v3` (pinned)** | v3 | accepted | full regression |
+
+| Anchor CLI | Result |
+| --- | --- |
+| **0.30.1 (kept)** | works; same binaries as calling the builder directly |
+| 0.30.3 | same binaries, but its IDL build fails on a pinned nightly |
+| 0.31, 0.32, 1.x | not tested; a framework migration is a separate decision |
+
+platform-tools v1.42.1 is the oldest version seen to produce loadable v3 here. It
+is a lower bound, not a supported choice.
+
+## Pins
+
+`scripts/toolchain.env` is the only place versions are set.
+
+| Tool | Version |
+| --- | --- |
+| Anchor CLI and `anchor-lang` | 0.30.1, unchanged |
+| Agave CLI and validator | 4.5.2, checksum pinned |
+| cargo-build-sbf | 4.6.0, installed with `--locked` |
+| platform-tools | v1.58 (rustc 1.95.0-dev `1e20dd0d5`), checksum pinned |
+| Host Rust, IDL nightly | 1.85.1, nightly-2024-06-15, unchanged |
+
+The platform-tools and Agave checksums were computed from the official downloads;
+upstream signatures were not checked.
+
+## Artifacts at `ec8e1e8`
+
+| Program | Bytes | Was (v0) | Binary SHA-256 | IDL |
+| --- | --- | --- | --- | --- |
+| `ppv_core` | 190,288 | 246,640 | `8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5` | unchanged |
+| `ppv_commerce` | 215,160 | 300,416 | `84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092` | unchanged |
+| `ppv_escrow` | 597,136 | 789,536 | `d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833` | unchanged |
+
+Clean builds at three different paths gave these exact bytes, all on one machine.
+Bound to commit, compiler and lockfile in
+[evidence/build-environment.json](evidence/build-environment.json).
+
+Read from the binaries by `scripts/check-sbpf.mjs`: `e_flags` 3, read-only data at
+0, code at `0x100000000`, no dynamic segment, 12 known syscalls and no others.
+The builder prints "Invalid syscall code 131074" for Core and Escrow. That is a
+false alarm: it matches bytes outside the code segment.
+
+## Upgrade rehearsal
+
+`scripts/rehearse-sbpfv3-upgrade.sh` loads devnet's exact binaries and all 93 real
+PPV accounts on a local validator, creates more state with the old programs,
+upgrades, and uses that state through the new ones. Two runs, 34 checks each, pass:
+all three programs, and Escrow alone (the likely case, as only it changed).
+
+* The 93 real accounts stay byte-identical, decode with the new IDL, and
+  agreement addresses re-derive.
+* Funded, disputed, milestone and half-signed v0 state completes on v3 with exact
+  totals.
+* OF-ESC-01 reproduces on the released bytes and is closed after the upgrade.
+  RR13-001 stays closed.
+* v0 upgrades are refused. With the gate switched off the same buffers are
+  accepted, so the refusal is the gate's.
+* **Rolling back to the released bytes is refused.**
+
+Results: [evidence/sbpfv3-rehearsal.json](evidence/sbpfv3-rehearsal.json). The
+local upgrade authority is a throwaway key, so the Squads path was not rehearsed.
+
+## Regression at the v3 toolchain
+
+**In progress.** Anything not listed as passed has no result yet.
+
+| Check | Result |
+| --- | --- |
+| Rust host tests, fmt; npm suites | pass; 177, 50, 877 (1 skip), 4 |
+| Host mutants, `94c5aa1` | 10 of 10 caught |
+| Commerce localnet C01 to C04, web `2c78155` | pass |
+| Release invariant tier, `ec8e1e8` | seeds 20260912 and 20260914 pass; three pending |
+| F1 gate | rerun pending after the failure below |
+| PR invariant tier, 45 guard mutants, property mutants | pending |
+
+### Failures found
+
+1. **F1 failed once at `ec8e1e8`: 161 passed, 1 failed.** A test helper asked the
+   RPC for the time of a slot Agave had not indexed yet. The helper now reads the
+   Clock sysvar, which is what the programs use. Fixed in `94c5aa1`, no retry added.
+2. **A rebuilt Escrow IDL first came out as the released one.** I had shared a
+   build directory with the old source. A clean build gave the expected IDL.
+
+## CI and audit integrity
+
+* All gates and release workflows build through `scripts/build-programs.sh`, which
+  fails unless every binary passes `check-sbpf.mjs`. The upgrade verifier checks
+  the candidate again.
+* Evidence records take the toolchain from the binary, so recovering a v0 release
+  is not credited to the new compiler.
+* The two workflows that reproduce released v0 bytes keep Solana 1.18.17.
+* The workflows were changed but **have not run on GitHub**: they trigger only on
+  `main` and `feat/**`.
+* Amendment: [A4](../security/rr13/22-amendment-A4.md).
+
+## Other compatibility findings, not fixed here
+
+* **The indexer and two scripts request transactions with
+  `maxSupportedTransactionVersion: 0`.** SIMD-0385 (transaction v1) is marked
+  activated. By the RPC contract, one v1 transaction touching a PPV account would
+  make history replay fail at that point. Not reproduced here.
+* A test fixture hard-codes the old rent rate (3,480 lamports per byte); devnet
+  charges 2,575. Test only: no program or runtime script depends on it.
+
+## Skills
+
+* This repository's protocol skill: updated on the branch, new `references/sbpf.md`.
+* The two shared plugin skills are not in this public repository. Their proposed
+  versions were delivered separately and are **not installed**.
+* SkillSpector: [evaluation](skillspector-evaluation.md).

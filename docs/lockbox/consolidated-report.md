@@ -1,4 +1,4 @@
-# Operation FINALITY: consolidated LB-01 and LB-02 report
+# Operation FINALITY: consolidated LB-01, LB-02 and LB-03 report
 
 2026-12-22. One report for FINALITY, FORTRESS A2 and LOCKBOX. Nothing was merged,
 deployed, upgraded, signed on a public cluster, transferred or activated. No pull
@@ -13,7 +13,9 @@ request. Public clusters were read only.
   without PPV's help. A false delivery claim blocks that.
 * **Delivered work with a silent buyer can still lock funds indefinitely.** That
   needs a founder decision.
-* **The candidate cannot be deployed to devnet as built** (SBPF v0; see LB-03).
+* **Devnet refuses every PPV binary built before LB-03** (SBPF v0). The same
+  source now builds as SBPF v3, and the upgrade was rehearsed locally. An upgrade
+  can no longer be rolled back to the released bytes.
 * **PF-05: not ready.**
 
 ## Acceptance matrix
@@ -36,9 +38,15 @@ request. Public clusters were read only.
 | Deadline boundary and concurrency tests | PASS | exact boundary in Rust tests; races on a local validator |
 | SDK and IDL compatibility | PARTIAL | SDK, indexer, scripts done; web app and devnet custody script not |
 | Commerce localnet C01 to C04 | PASS | web `2c78155` against the candidate |
-| Reproducible build | PASS | two clean builds identical; Core and Commerce equal the deployed binaries; one machine |
+| Reproducible build | PASS | SBPF v3: clean builds at three paths identical, one machine |
+| **LB-03A** SIMD-0500 on devnet | PASS | gate read on chain, enforcement read in Agave source; mainnet not checked |
+| **LB-03B** toolchain pins and v3 binaries | PASS | source, lockfile and IDLs unchanged |
+| **LB-03C** deployment and upgrade rehearsal | PASS | local, from devnet's exact bytes and accounts; Squads path not rehearsed |
+| **LB-03D** regression on the v3 toolchain | PARTIAL | runs still in progress; see the LB-03 report |
+| **LB-03E** CI checks and amendment A4 | PARTIAL | written and tested locally; never run on GitHub |
+| **LB-03F** skill updates and SkillSpector | PARTIAL | prepared; plugin updates not installed; human review pending |
 | Hosted CI on the candidate | BLOCKED | workflows trigger only on `main` and `feat/**` |
-| Amendments A2 and A3 | PASS | proposed, not a re-freeze |
+| Amendments A2, A3 and A4 | PASS | proposed, not a re-freeze |
 | Internal independent review (VERDICT) | PARTIAL | one AI reviewer in this session, twice, by reading; found real defects, now fixed. Not an external audit |
 | External security review, legal | BLOCKED | not engaged |
 | Ownership of `9D2J…` | BLOCKED | founder confirmation |
@@ -54,9 +62,22 @@ request. Public clusters were read only.
 | `e70a732` on `fortress/ft-00-governance` | FORTRESS decision register |
 | `36c0656` on `claude/lockbox-lb01-lb02` | LB-01 and LB-02 |
 | `a7eea7e` | review fixes: **candidate program source** |
-| later commits | one SDK reporting fix, documents, evidence; no program change |
+| `ec8e1e8` on `claude/lockbox-lb03-sbpfv3` | SBPF v3 toolchain: **candidate binaries** |
+| `94c5aa1` | test-helper fix, Escrow-only rehearsal |
+| later commits | documents and evidence; no program change since `a7eea7e` |
 
-Two clean builds at `a7eea7e`, at the CI runner's paths, are identical:
+The binaries to review are the SBPF v3 ones:
+
+| Program | Bytes | Binary SHA-256 |
+| --- | --- | --- |
+| `ppv_escrow` | 597,136 | `d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833` |
+| `ppv_core` | 190,288 | `8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5` |
+| `ppv_commerce` | 215,160 | `84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092` |
+
+Core and Commerce source is unchanged since release, so only Escrow needs an
+upgrade. Details: [LB-03 report](lb03-sbpfv3-qualification.md).
+
+Superseded SBPF v0 builds at `a7eea7e`, kept because the results below name them:
 
 | Program | Bytes | Binary SHA-256 | IDL SHA-256 |
 | --- | --- | --- | --- |
@@ -64,9 +85,12 @@ Two clean builds at `a7eea7e`, at the CI runner's paths, are identical:
 | `ppv_core` | 246,640 | `91f95db4…`, same as deployed | `e645f974…`, same as deployed |
 | `ppv_commerce` | 300,416 | `c59e208c…`, same as deployed | `bd0523c1…`, same as deployed |
 
-The Escrow upgrade would need `solana program extend` by 201,800 bytes.
+No `solana program extend` is needed: devnet resizes the program on upgrade.
 
-## Test and mutation evidence
+## Test and mutation evidence (SBPF v0 build)
+
+The v3 toolchain was qualified again from the start; see the
+[LB-03 report](lb03-sbpfv3-qualification.md#regression-at-the-v3-toolchain).
 
 | Check at `a7eea7e` | Result |
 | --- | --- |
@@ -126,7 +150,7 @@ and was rerun. Details: [evidence/release-tier.txt](evidence/release-tier.txt).
 
 7. **This candidate cannot be deployed to devnet as built.** It targets SBPF v0,
    which devnet has refused for deployments and upgrades since 2026-12-02
-   (SIMD-0500). LB-03 addresses it.
+   (SIMD-0500). Fixed by LB-03.
 
 Program source is identical at `a7eea7e` and every later commit on the branch.
 
@@ -146,7 +170,8 @@ lowered. Existing tests were changed where the approved rules require it
 | Governance qualification | [governance-qualification.md](governance-qualification.md) |
 | `9D2J…` record | [devnet-program-9D2J.md](devnet-program-9D2J.md) |
 | Upgrade runbook | [../ppv-escrow-upgrade-runbook.md](../ppv-escrow-upgrade-runbook.md) |
-| Amendments | [A2](../security/rr13/20-amendment-A2.md), [A3](../security/rr13/21-amendment-A3.md) |
+| Amendments | [A2](../security/rr13/20-amendment-A2.md), [A3](../security/rr13/21-amendment-A3.md), [A4](../security/rr13/22-amendment-A4.md) |
+| SBPF v3 qualification | [lb03-sbpfv3-qualification.md](lb03-sbpfv3-qualification.md) |
 | Earlier PF-00R to PF-04 results | [../finality/operation-finality-report.md](../finality/operation-finality-report.md) |
 
 ## Blockers and residual risks
@@ -160,12 +185,15 @@ lowered. Existing tests were changed where the approved rules require it
    be produced.
 6. **Deployed devnet Escrow** still has OF-ESC-01 and RR13-001.
 7. **Unfunded v1 agreements** could no longer be funded after an upgrade.
-8. **GitHub reports 16 open dependency vulnerabilities** on `main` (5 high); the
+8. **No rollback** to the released Escrow bytes on devnet, and mainnet's SBPF rule
+   is unverified.
+9. **The indexer cannot read v1 transactions**, so one could stop history replay.
+10. **GitHub reports 16 open dependency vulnerabilities** on `main` (5 high); the
    alerts could not be read from this session.
 
 ## Founder decisions
 
-FD-LB-01 to FD-LB-10, in the [register](founder-decision-register.md#open-decisions).
+FD-LB-01 to FD-LB-14, in the [register](founder-decision-register.md#open-decisions).
 
 ## Independent review readiness
 
@@ -176,6 +204,6 @@ changes the program, and reviewing before them likely means reviewing twice.
 ## PF-05 recommendation
 
 **Not ready. Do not upgrade or activate Escrow.** Order: decide buyer silence and
-dispute resolution; implement; update the web app and custody script; engage an
+dispute resolution; implement and requalify; update the web app and custody script; engage an
 external reviewer; put the custody set, time lock and CI in place; then ask for
 a devnet upgrade.

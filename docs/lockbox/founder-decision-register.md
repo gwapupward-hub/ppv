@@ -45,6 +45,10 @@ history rewriting.
 | FD-LB-05 | Stop empty delivery claims, empty submissions and early disputes from blocking expiry, e.g. require a proof | yes, as the next hardening step |
 | FD-LB-06 | Five custody signers and their environments | name them |
 | FD-LB-07 | Ownership of `9D2J…` | confirm or disclaim; never reuse the ID |
-| FD-LB-08 | May unfunded v1 agreements stop being fundable? | yes, after counting them on chain |
+| FD-LB-08 | May unfunded v1 agreements stop being fundable? | yes; devnet held 4 on 2026-12-22 |
 | FD-LB-09 | Require expiry to pay the buyer's associated token account | yes |
 | FD-LB-10 | Provide the LOCK-FD06 to LOCK-FD14 texts | needed for traceability |
+| FD-LB-11 | Adopt the SBPF v3 toolchain (Agave 4.5.2, platform-tools v1.58) as the release toolchain, keeping Anchor 0.30.1 | yes; devnet accepts nothing older |
+| FD-LB-12 | Move the SkillSpector pin from 2.11.2 to 2.14.0 | yes; the current pin cannot pass its own gate |
+| FD-LB-13 | Accept that an Escrow upgrade on devnet cannot be rolled back to the released bytes | yes, and plan to roll forward |
+| FD-LB-14 | Publish the two proposed plugin skill updates | yes, after reading them |

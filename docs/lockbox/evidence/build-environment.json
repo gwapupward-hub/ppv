@@ -1,0 +1,32 @@
+{
+  "sourceCommit": "ec8e1e8e3e56406f129634b13e83c20d18004757",
+  "programSourceSameAs": "a7eea7e55f3bd967e5f26174388fe68a7a6fa865",
+  "host": "Linux x86_64",
+  "pins": {
+    "PPV_ANCHOR_VERSION": "0.30.1",
+    "PPV_ANCHOR_BUILD_RUST": "1.79.0",
+    "PPV_HOST_RUST": "1.85.1",
+    "PPV_IDL_NIGHTLY": "nightly-2024-06-15",
+    "PPV_AGAVE_VERSION": "4.5.2",
+    "PPV_AGAVE_SHA256": "57705a1dc97306cdf5c43026c0b4baaa99c3b4601fc07c40dd42abc0f38a3933",
+    "PPV_CARGO_BUILD_SBF_VERSION": "4.6.0",
+    "PPV_CARGO_BUILD_SBF_RUST": "1.97.0",
+    "PPV_PLATFORM_TOOLS": "v1.58",
+    "PPV_PLATFORM_TOOLS_SHA256": "7b82eb420b5aebd1e5590db0ae25c523eca06724d4238ae02139690535636c37",
+    "PPV_SBF_RUSTC": "1.95.0",
+    "PPV_SBPF_ARCH": "v3"
+  },
+  "sbfRustc": "rustc 1.95.0-dev (1e20dd0d5 2026-10-05)",
+  "platformToolsSources": {
+    "rust": "1e20dd0d58d5fc0fda2a882f3638a337d51df93e",
+    "cargo": "bbbd3a76017677319ff85d096a7c9bee9813c3db",
+    "newlib": "f0f8003daa3f71a1a3e2f067f8d5bb46e2756514"
+  },
+  "cargoBuildSbfCrateSha256": "7699013848ea2373e7fc49846096d37c12b1efbfaffffb3724a2642d713fe08c",
+  "cargoLockSha256": "9276a4aaf6849d1c7bbb74e3590dfcf3b925474282ac52b54f502c322f1cf8a7",
+  "artifacts": {
+    "ppv_core": { "length": 190288, "binarySha256": "8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5", "idlSha256": "e645f974739868f8c793b29ab1be9bd654bfe4fc1d95b0e35895cd51018c093f" },
+    "ppv_commerce": { "length": 215160, "binarySha256": "84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092", "idlSha256": "bd0523c1c8b14be040970cf462e6903420ae4a74c2bbb07aebb106e7be081d4b" },
+    "ppv_escrow": { "length": 597136, "binarySha256": "d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833", "idlSha256": "626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365" }
+  }
+}
