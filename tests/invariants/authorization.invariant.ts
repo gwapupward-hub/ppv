@@ -157,11 +157,27 @@ const probes = fc.record({
   wrong: fc.option(approvalWith(fc.constantFrom<Wrong>("amount", "recipient", "terms")), { nil: null, freq: 4 }),
   unapproved: fc.option(unapprovedEvidence, { nil: null, freq: 2 }),
 });
+// Tried after an approval and before its payout: evidence other than what the
+// buyer approved, evidence nobody approved, and a late change of mind.
+const settling = (cite: number): fc.Arbitrary<Action> =>
+  fc.constantFrom<Actor>("buyer", "seller").map((who) => ({ kind: "settle", actor: who, cite }));
+const lateProbes = fc.tuple(
+  fc.option(settling(1), { nil: null, freq: 2 }),
+  fc.option(settling(0), { nil: null, freq: 2 }),
+  fc.option(
+    fc.oneof(
+      fc.constantFrom<Actor>("buyer", "seller").map((who): Action => ({ kind: "dispute", actor: who })),
+      fc.constant<Action>({ kind: "refund" }),
+    ),
+    { nil: null, freq: 2 },
+  ),
+);
 const scenario = fc.record({
   probes,
+  lateProbes,
   followUp,
   type: fc.constantFrom<Kind>("escrow", "bounty", "milestone"),
-  depth: fc.integer({ min: 1, max: 4 }),
+  depth: fc.oneof({ weight: 2, arbitrary: fc.integer({ min: 1, max: 4 }) }, { weight: 1, arbitrary: fc.constant(4) }),
   strikes: fc.tuple(
     fc.oneof({ weight: 3, arbitrary: validApproval }, { weight: 2, arbitrary: approval }, { weight: 1, arbitrary: unapprovedEvidence }),
     fc.oneof({ weight: 2, arbitrary: plainSettlement }, { weight: 1, arbitrary: settlement }),
@@ -179,7 +195,7 @@ describe("OF-ESC-01 authorization invariants", () => {
   for (const seed of SEEDS) {
     it(`holds A1 … A4 (seed ${seed})`, async () => {
       await fc.assert(
-        fc.asyncProperty(scenario, async ({ type, depth, strikes, probes, followUp, tail }) => {
+        fc.asyncProperty(scenario, async ({ type, depth, strikes, probes, lateProbes, followUp, tail }) => {
           const w = await h.open(type);
           await w.fund();
           if (type === "bounty") {
@@ -195,7 +211,7 @@ describe("OF-ESC-01 authorization invariants", () => {
             .filter((x): x is Action => x !== null);
           const prefix: Action[] = type === "milestone"
             ? ([{ kind: "mSubmit", index: pay.index }, { kind: "mApprove", index: pay.index }, { kind: "dispute", actor: "buyer" }] as Action[]).slice(0, depth).concat(pay)
-            : delivery.concat(([approve, followUp, settle] as Action[]).slice(0, depth - 1), settle);
+            : delivery.concat(([approve, followUp, settle] as Action[]).slice(0, depth - 1), lateProbes.filter((x): x is Action => x !== null), settle);
 
           for (const [step, a] of [...prefix, ...tail].entries()) {
             const expected = refusal(m, a);
