@@ -116,7 +116,7 @@ counterpart.
 | PPV-P7 | Mint immutability — `agreement.mint` never changes. |
 | PPV-P8 | Failed-action atomicity — a refused action leaves every relevant observable byte-identical. |
 | PPV-P9 | Account relationship integrity — correctly formed accounts in the wrong relationship are refused, and an unrelated agreement is never reachable. |
-| PPV-P10 | State-machine legality — the only successful edges are `Open → Funded`, `Open → Cancelled`, `Funded → Completed`, `Completed → Settled`. |
+| PPV-P10 | State-machine legality — the only successful edges are those in `LEGAL_EDGES`, listed in full under PPV-P10 in [invariants.md](invariants.md). |
 
 `PPV-P6` is written for an ordinary escrow on purpose and must **not** be
 applied unchanged to `Bounty`, whose counterparty is intentionally assignable
