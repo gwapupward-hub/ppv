@@ -1,0 +1,138 @@
+name: Verify escrow upgrade
+
+# Verification only, by construction: no secret, no keypair, no signer, and no
+# command that can write to a cluster. The upgrade is executed from the custody
+# Squads vault; see docs/ppv-escrow-upgrade-runbook.md.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Which side of the Squads execution this run checks
+        required: true
+        default: pre-upgrade
+        type: choice
+        options: [pre-upgrade, post-upgrade]
+      commit:
+        description: Exact 40-character candidate commit (must be on main)
+        required: true
+        type: string
+      binary_sha256:
+        description: Approved candidate binary SHA-256
+        required: true
+        type: string
+      idl_sha256:
+        description: Approved candidate IDL SHA-256
+        required: true
+        type: string
+      release_record:
+        description: Path of the record for the release being replaced
+        required: true
+        default: deployments/evidence/ppv-escrow-devnet-231dceb.json
+        type: string
+      approver_1:
+        description: Custody member public key for approval 1
+        required: true
+        type: string
+      signature_1:
+        description: Base64 Ed25519 signature for approval 1
+        required: true
+        type: string
+      approver_2:
+        description: Custody member public key for approval 2
+        required: true
+        type: string
+      signature_2:
+        description: Base64 Ed25519 signature for approval 2
+        required: true
+        type: string
+      buffer:
+        description: Buffer account to check before proposing (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-escrow-upgrade
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PPV_UPGRADE_MODE: ${{ inputs.mode }}
+      PPV_RELEASE_COMMIT: ${{ inputs.commit }}
+      PPV_BINARY_SHA256: ${{ inputs.binary_sha256 }}
+      PPV_IDL_SHA256: ${{ inputs.idl_sha256 }}
+      PPV_RELEASE_RECORD: ${{ inputs.release_record }}
+      PPV_UPGRADE_APPROVER_1: ${{ inputs.approver_1 }}
+      PPV_UPGRADE_SIGNATURE_1: ${{ inputs.signature_1 }}
+      PPV_UPGRADE_APPROVER_2: ${{ inputs.approver_2 }}
+      PPV_UPGRADE_SIGNATURE_2: ${{ inputs.signature_2 }}
+      PPV_UPGRADE_BUFFER: ${{ inputs.buffer }}
+      PPV_CANDIDATE_DIR: candidate
+    steps:
+      # The checks come from the dispatched ref; the candidate cannot edit them.
+      - name: Refuse to run from any ref but main
+        run: test "${GITHUB_REF}" = "refs/heads/main"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Bind the candidate to one commit on main
+        run: |
+          [[ "${PPV_RELEASE_COMMIT}" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "${PPV_RELEASE_COMMIT}" HEAD
+          git worktree add --detach candidate "${PPV_RELEASE_COMMIT}"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check live custody governance
+        env:
+          PPV_RPC_URL: https://api.devnet.solana.com
+        run: |
+          read -r multisig vault threshold members < <(node --input-type=module -e '
+            import { ESCROW_CUSTODY_GOVERNANCE as g } from "./scripts/lib/identity.mjs";
+            console.log(g.multisig, g.vault, g.threshold, g.members.join(","));
+          ')
+          node scripts/verify-custody-governance.mjs \
+            --multisig "${multisig}" --vault "${vault}" \
+            --threshold "${threshold}" --members "${members}" \
+            --allow-shared-signers --live-squads
+
+      - name: Install pinned toolchains
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup toolchain install 1.79.0 --profile minimal
+          rustup toolchain install nightly-2024-06-15 --profile minimal
+          sh -c "$(curl --proto '=https' --tlsv1.2 -sSfL https://release.anza.xyz/v1.18.17/install)"
+          echo "${HOME}/.local/share/solana/install/active_release/bin" >> "${GITHUB_PATH}"
+          sudo apt-get update
+          sudo apt-get install --yes libudev-dev pkg-config
+          cargo +1.79.0 install --git https://github.com/solana-foundation/anchor \
+            --tag v0.30.1 anchor-cli --locked --force
+
+      - name: Build the candidate
+        working-directory: candidate
+        run: |
+          RUSTUP_TOOLCHAIN=nightly-2024-06-15 anchor build
+          git diff --exit-code
+          sha256sum target/deploy/ppv_escrow.so target/idl/ppv_escrow.json
+
+      - name: Verify approvals, bytes and chain state
+        run: |
+          PPV_CURRENT_BINARY_SHA256="$(node -p 'require("./" + process.env.PPV_RELEASE_RECORD).onChainBinaryHash.replace("sha256:", "")')"
+          export PPV_CURRENT_BINARY_SHA256
+          node scripts/verify-escrow-upgrade.mjs | tee "${RUNNER_TEMP}/escrow-upgrade-${PPV_UPGRADE_MODE}.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: escrow-upgrade-${{ inputs.mode }}-${{ inputs.commit }}
+          path: ${{ runner.temp }}/escrow-upgrade-${{ inputs.mode }}.json
+          if-no-files-found: error
