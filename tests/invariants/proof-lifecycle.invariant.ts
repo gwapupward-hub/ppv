@@ -232,7 +232,9 @@ function prefix(milestoneContract: boolean, approve: boolean, revoke: boolean, c
   return [...evidence, ...ready, ...(revoke ? [{ kind: "revoke", actor: "seller", proof: 0 } as Action] : [])];
 }
 
-/** One settlement attempt straight after the prefix, so refusal paths are reached often. */
+const party = fc.constantFrom<Actor>("buyer", "seller");
+
+/** Settlement attempts straight after the prefix, so payouts and refusals are both reached. */
 const scenario = fc.record({
   milestoneContract: fc.boolean(),
   approve: fc.oneof({ weight: 3, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
@@ -240,6 +242,20 @@ const scenario = fc.record({
   cited: fc.oneof({ weight: 3, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
   depth: fc.oneof({ weight: 4, arbitrary: fc.constant(7) }, { weight: 1, arbitrary: fc.integer({ min: 0, max: 6 }) }),
   strike: fc.record({ actor, cite: citation, core: coreChoice }),
+  // Then the same evidence with a wrong Core record, and a well-formed citation:
+  // paid, or refused for revocation or for not being what the buyer approved.
+  wrongCore: fc.option(
+    fc.record({
+      actor: party,
+      cite: fc.constantFrom<Citation>("p0", "p0", "foreign"),
+      core: fc.constantFrom<CoreChoice>("omitted", "other", "foreign", "notCore"),
+    }),
+    { nil: null, freq: 2 },
+  ),
+  wellFormed: fc.option(
+    fc.record({ actor: party, cite: fc.constant<Citation>("p0"), core: fc.constant<CoreChoice>("matching") }),
+    { nil: null, freq: 3 },
+  ),
   tail: fc.array(action, { minLength: 1, maxLength: ACTIONS }),
 });
 
@@ -490,7 +506,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
   for (const seed of SEEDS) {
     it(`holds PR-1 … PR-6 (seed ${seed})`, async () => {
       await fc.assert(
-        fc.asyncProperty(scenario, async ({ milestoneContract, approve, revoke, cited, depth, strike, tail }) => {
+        fc.asyncProperty(scenario, async ({ milestoneContract, approve, revoke, cited, depth, strike, wrongCore, wellFormed, tail }) => {
           const world = await newAgreement(milestoneContract);
           const m: Model = { milestoneContract, state: "open", proofs: [], tranches: ["pending", "pending"], paid: 0n, approvedCite: null, trancheCite: [null, null], citedBySettlement: null };
           const total = (await balance(sellerTokens)) + (await balance(world.vault));
@@ -499,7 +515,9 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
 
           for (const [step, a] of [
             ...prefix(milestoneContract, approve, revoke, cited).slice(0, depth),
-            (milestoneContract ? { kind: "settleMilestone", index: 0, ...strike } : { kind: "settle", ...strike }) as Action,
+            ...[strike, wrongCore, wellFormed]
+              .filter((x) => x !== null)
+              .map((x) => (milestoneContract ? { kind: "settleMilestone", index: 0, ...x } : { kind: "settle", ...x }) as Action),
             ...tail,
           ].entries()) {
             // The program assigns the next index; the model tracks two.

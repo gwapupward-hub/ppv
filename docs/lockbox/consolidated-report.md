@@ -110,6 +110,11 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
    suite its own validator. No retry was added, and seeds, sequences and floors are
    unchanged.
 
+6. **Release tier, seed 20260916, failed at `0cf9496`:** the proof-lifecycle suite
+   never paid a tranche on cited evidence. Same cause as 1 and 2. Replayed over
+   2,000 seeds, it missed a floor on 17% before the fix and 2% after, none of them
+   gate seeds. No floor was lowered.
+
 Program source is identical at `a7eea7e` and every later commit on the branch.
 
 All local, on ephemeral validators and identities. Raw summaries:
