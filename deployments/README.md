@@ -10,9 +10,9 @@ Each cluster PPV is deployed to gets one manifest file in this directory —
 `devnet.json` for devnet. A manifest is the public, auditable record of what was
 deployed, from which source, by which authority.
 
-`devnet.json` does not exist until a controlled devnet deployment has actually
-happened. An absent manifest means PPV is not deployed to that cluster; it never
-means "deployed but undocumented".
+No `devnet.json` manifest has been written. That does **not** mean PPV is
+undeployed: the per-program records in [`evidence/`](evidence/README.md) are
+authoritative, and they record devnet deployments of all three programs.
 
 ## Rules
 

@@ -16,7 +16,7 @@ implemented as three separately deployable Solana programs.
   `open_dispute`, `resolve_dispute` and `refund` for the ways an agreement ends
   other than payment; and milestone contracts, which escrow one budget and
   release it in tranches; and bounties, which escrow before the winner is known.
-  **Local validator only.**
+  **Deployed to devnet; custody gate closed.**
 - `@gwap/ppv-sdk`: frozen canonicalization v1 and SHA-256 helpers shared by
   every client; the versioned reputation contracts (`ReputationEventV1`,
   `PpvReceiptV1`, seal states, credential eligibility); decoders for the
@@ -34,12 +34,12 @@ resolved by concession only — the party who would lose signs away its own clai
 — because an arbiter is a trusted third party and the protocol has not yet
 decided who may be one.
 
-`ppv_escrow` is the only program that holds value, and it is deliberately absent
-from `[programs.devnet]` and from the devnet deploy workflow. That exclusion is
-a security boundary, not an unfinished checkbox: custody deploys only after the
-custody gate in [docs/deployment-gates.md](docs/deployment-gates.md) — signed
-terms binding, legal policy, invariant tests, fuzzing, and external audit — is
-complete.
+All three programs are deployed to **devnet only**; see
+[`docs/finality/status-manifest.json`](docs/finality/status-manifest.json).
+`ppv_escrow` is the only program that holds value. Its custody gate is
+**closed** (independent security review and legal review are open), and its
+deployed binary predates the RR13-001 fix now in source. See
+[docs/deployment-gates.md](docs/deployment-gates.md).
 
 ## Security properties
 
@@ -104,10 +104,9 @@ exit path, so ephemeral ids can never reach a commit.
 never regenerates it. To move a dependency, run
 `./scripts/regenerate-lockfile.sh`, commit the result, and re-run the gate.
 
-The IDs currently committed in `Anchor.toml` and `declare_id!` are build-only
-placeholders. Before any deployment, generate controlled program keypairs, run
-`anchor keys sync`, rebuild, and record the resulting IDs in the deployment
-manifest. Never deploy these placeholder IDs.
+The IDs committed in `Anchor.toml` and `declare_id!` are the permanent devnet
+program identities. All three are deployed, so a change to a deployed program is
+an upgrade through its Squads governance, never a second initial deployment.
 
 ## Documentation
 

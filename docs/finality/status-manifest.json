@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-22",
+  "baselineCommit": "af96838bb41e9c4776b8347e4f2d32a565cbbc1a",
+  "basis": "committed deployment evidence, matched against devnet on 2026-12-22 (see pf-00-baseline.md)",
+  "mainnetAuthorized": false,
+  "custodyGate": "CLOSED",
+  "rr13": "OPEN",
+  "legalReview": "OPEN",
+  "f06": "OPEN_NARROWED",
+  "sharedGovernanceSigners": [
+    "BJmFM4k7Q32CiCYSdoYkAhXdD5Sk3BegMh2cbEAsgSwJ"
+  ],
+  "programs": {
+    "ppv_core": {
+      "kind": "non-custodial",
+      "programId": "9cWE41ZDNQChvFrRoVuPQDeoVLg46ACTiZRCZaBZzfwU",
+      "deployedOn": [
+        "devnet"
+      ],
+      "evidence": "deployments/evidence/ppv-core-devnet-861a8df.json",
+      "releaseCommit": "861a8dfce9533f75494621b8a36e60e60447cc0c",
+      "deploymentSlot": 497437304,
+      "programDataAddress": "FfEQrpiQSzxUErCBkXCukbt26JivKiExA6HswMpQkiSA",
+      "binaryHash": "sha256:91f95db407c3573eb1693bb52f86fc367113ea537b7628fc6ccc332cb727261e",
+      "idlHash": "sha256:e645f974739868f8c793b29ab1be9bd654bfe4fc1d95b0e35895cd51018c093f",
+      "upgradeAuthority": "B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX",
+      "upgradeAuthorityThreshold": 2,
+      "upgradeAuthorityMembers": [
+        "58kuGbxpvaamvYE44WYkyipBB6FVKt2qT9u3vAKtyKYV",
+        "2FFVcm9xJmUHG6zfo15ktzuGQTXACPG42iquGHe6faTN",
+        "BJmFM4k7Q32CiCYSdoYkAhXdD5Sk3BegMh2cbEAsgSwJ"
+      ],
+      "sourceAtBaseline": "same programs/ source as releaseCommit"
+    },
+    "ppv_commerce": {
+      "kind": "non-custodial",
+      "programId": "GmRDoFuPrBrsxnvTX751WK5rLu14JXe4sgjh6vNwHzr3",
+      "deployedOn": [
+        "devnet"
+      ],
+      "evidence": "deployments/evidence/ppv-commerce-devnet-83b5e88.json",
+      "releaseCommit": "83b5e8843b5492f4c1b596cb5d4be5d997eb87e4",
+      "deploymentSlot": 505322161,
+      "programDataAddress": "G8XpcqxCRyuASXwsE2yevjMn398f4E8Mg5ZArUg2qCT7",
+      "binaryHash": "sha256:c59e208cb6d8a499d92a14ce2301f490de903b28444f953dafb1c4686e867f89",
+      "idlHash": "sha256:bd0523c1c8b14be040970cf462e6903420ae4a74c2bbb07aebb106e7be081d4b",
+      "upgradeAuthority": "B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX",
+      "upgradeAuthorityThreshold": 2,
+      "upgradeAuthorityMembers": [
+        "58kuGbxpvaamvYE44WYkyipBB6FVKt2qT9u3vAKtyKYV",
+        "2FFVcm9xJmUHG6zfo15ktzuGQTXACPG42iquGHe6faTN",
+        "BJmFM4k7Q32CiCYSdoYkAhXdD5Sk3BegMh2cbEAsgSwJ"
+      ],
+      "sourceAtBaseline": "same programs/ source as releaseCommit"
+    },
+    "ppv_escrow": {
+      "kind": "custody",
+      "programId": "7U1bCHQcr8Jg6J8G69JGaAWCRtsrZB1RYx4zo1sNEVF4",
+      "deployedOn": [
+        "devnet"
+      ],
+      "evidence": "deployments/evidence/ppv-escrow-devnet-231dceb.json",
+      "releaseCommit": "231dceb91c141e1afe6e57ef48fafb199da5c678",
+      "deploymentSlot": 498656161,
+      "programDataAddress": "2bWfopyJ8LxJ6azd9ZhaGmfs9S2gGRQKx6TX88ddULAa",
+      "binaryHash": "sha256:0acc61defeb2ee810cf3a4bc87f93f8ef457399fe6b52d170055ed7e0c96f9bf",
+      "idlHash": "sha256:d8eb433e4674d5335294c2110dba9c3a36972b5b90e42abe32f495ca98c15dcb",
+      "upgradeAuthority": "FD2spnsMVgsuddPSRWAe3ee4DMbgDx5ivpvVfvKcNrLE",
+      "upgradeAuthorityThreshold": 2,
+      "upgradeAuthorityMembers": [
+        "HDkMBufpYfm1LN6apVkeV3aA2dhMk57PmBujwJ4j4Ecx",
+        "5y12g4GKbba3k6WDUyZT8eUfeBdboxxGrjkdjM4kX2Wo",
+        "BJmFM4k7Q32CiCYSdoYkAhXdD5Sk3BegMh2cbEAsgSwJ"
+      ],
+      "sourceAtBaseline": "newer than releaseCommit: RR13-001 fix is not deployed",
+      "pendingUpgrade": {
+        "sourceTarget": "e574c69570979081e34e0358673c62f87ba9220d",
+        "status": "NOT_AUTHORIZED",
+        "note": "An upgrade, not an initial deployment."
+      }
+    }
+  }
+}
