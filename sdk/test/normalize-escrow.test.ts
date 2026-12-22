@@ -18,6 +18,7 @@ import {
   PROOF_APPROVED_FIXTURE,
   PROOF_FIXTURE,
   PROOF_REJECTED_FIXTURE,
+  REFUND_FIXTURE,
   addressFromByte,
   signatureFromByte,
 } from "./helpers/escrow-events.js";
@@ -140,4 +141,14 @@ test("an unnamed bounty payee is reported as absent, not as a wallet", async () 
   const anonymous = { ...LIFECYCLE_FIXTURE[0]!, counterparty: "11111111111111111111111111111111" };
   const normalized = await normalizeEscrowEvent(envelope(anonymous as PpvEscrowEvent), options);
   assert.equal(normalized?.counterpartyWallet, null);
+});
+
+test("only a refund the seller chose is anyone's conduct", async () => {
+  const nobody = "11111111111111111111111111111111";
+  const chosen = await normalizeEscrowEvent(envelope(REFUND_FIXTURE), options);
+  assert.equal(chosen?.actorWallet, REFUND_FIXTURE.seller);
+  const expired = { ...REFUND_FIXTURE, refundedBy: nobody };
+  assert.equal(await normalizeEscrowEvent(envelope(expired), options), null);
+  // An unclaimed bounty has no seller either; the two must not match.
+  assert.equal(await normalizeEscrowEvent(envelope({ ...expired, seller: nobody }), options), null);
 });

@@ -106,9 +106,10 @@ function mapEscrowEvent(event: PpvEscrowEvent): Mapped | null {
     case "MilestoneApprovalBound":
       return null;
     case "RefundExecuted":
-      // Only the seller can give money back by choice. Anyone else executing a
-      // refund is permissionless expiry, and says nothing about the caller.
-      if (event.refundedBy !== event.seller) return null;
+      // Only a named seller can give money back by choice. Expiry records the
+      // default key as the refunder, which an unclaimed bounty also has as its
+      // seller, so an unnamed seller is never the actor.
+      if (namedOrNull(event.seller) === null || event.refundedBy !== event.seller) return null;
       return {
         eventType: "agreement.refunded",
         actorWallet: event.refundedBy,
