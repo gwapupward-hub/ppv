@@ -1,0 +1,15 @@
+Property mutation qualification at d14f1ca (scripts/mutation-qualify-property.sh)
+  milestone-double-release   an already-settled tranche may be released again
+                             DETECTED [milestone lifecycle finality (PPV-M3)]
+                               seed 20260912, milestone agreement, first violation PPV-MODEL
+  milestone-recipient        a tranche may be paid to any account of the right mint
+                             DETECTED [destination binding (PPV-M4 / PPV-P4)]
+                               seed 20260912, milestone agreement, first violation PPV-MODEL
+  milestone-overpay          a tranche pays out everything the vault still owes
+                             DETECTED [custody conservation (PPV-P1 / PPV-M2)]
+                               seed 20260912, milestone agreement, first violation PPV-MODEL
+  bounty-winner-replacement  a bounty sponsor may replace the winner after naming one
+                             DETECTED [bounty lifecycle finality (PPV-B1)]
+                               seed 20260912, bounty agreement, first violation PPV-MODEL
+  clean rerun (no mutation)
+PROPERTY_MUTATION_QUALIFICATION_PASSED (4 mutations, all detected by the randomized suite)

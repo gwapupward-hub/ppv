@@ -13,6 +13,7 @@ request. Public clusters were read only.
   without PPV's help. A false delivery claim blocks that.
 * **Delivered work with a silent buyer can still lock funds indefinitely.** That
   needs a founder decision.
+* **The candidate cannot be deployed to devnet as built** (SBPF v0; see LB-03).
 * **PF-05: not ready.**
 
 ## Acceptance matrix
@@ -22,7 +23,7 @@ request. Public clusters were read only.
 | Baselines, ancestry and artifact integrity | PASS | 5fc82e8 is an ancestor; e70a732 and `main` share `af96838`; original manifest, A1 and prototype patch unchanged; e70a732 referenced, not merged |
 | Reconciled decision register | PARTIAL | LOCK-FD06 to 14 texts not available |
 | **LB-01** buyer-authorized settlement (D1 to D5) | PASS | in source; local evidence only |
-| RR13-001 and prior guarantees preserved | PARTIAL | proof-lifecycle and protocol suites pass; release tiers still running |
+| RR13-001 and prior guarantees preserved | PASS | proof-lifecycle and protocol suites pass at the release tier; local evidence only |
 | **LB-02A** MAEP | PASS | implemented; review period records only |
 | **LB-02B** permissionless expiry | PASS | keeper designed, not built |
 | **LB-02C** threat model and adversarial tests | PARTIAL | congestion not simulated |
@@ -30,8 +31,8 @@ request. Public clusters were read only.
 | **LB-02D** governance | FAIL | Escrow is 2 of 3, shared signer, no time lock |
 | **LB-02E** upgrade security | PARTIAL | procedure written; verifier never run on GitHub and does not enforce the target |
 | Emergency ingress pause | BLOCKED | needs a new authority |
-| Deterministic, randomized and invariant suites | PARTIAL | all pass so far; release tiers still running |
-| Mutation qualification | PARTIAL | new guards 45 of 45 and host 10 of 10 caught; property mutants still running |
+| Deterministic, randomized and invariant suites | PASS | release tier assembled from seed-and-suite runs, not one uninterrupted run |
+| Mutation qualification | PASS | new guards 45 of 45, host 10 of 10, property 4 of 4 caught |
 | Deadline boundary and concurrency tests | PASS | exact boundary in Rust tests; races on a local validator |
 | SDK and IDL compatibility | PARTIAL | SDK, indexer, scripts done; web app and devnet custody script not |
 | Commerce localnet C01 to C04 | PASS | web `2c78155` against the candidate |
@@ -81,7 +82,15 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
 | Rust host tests, fmt | pass |
 | Host mutants, at `b8d4a97` | 10 of 10 caught |
 | PR invariant tier, at `c3960a5` | pass, 3 seeds |
-| Release invariant tier, property mutants | **pending** |
+| PR invariant tier, final gate script `0cf9496` | pass, 3 seeds, 3,763 operations |
+| Release invariant tier | pass on all 5 seeds and all 4 suites, 17,910 protocol operations (floor 12,000) |
+| Property mutants, at `d14f1ca` | 4 of 4 caught, clean rerun green |
+
+The release tier was run in parts. Every suite passed at `0cf9496` on every seed,
+except proof-lifecycle and the protocol suite on seed 20260916. After the generator
+fix `7ee4fd2`, proof-lifecycle passed on all five seeds and the protocol suite on
+20260916. One of those runs (20260914) first died in the deploy tool before any test
+and was rerun. Details: [evidence/release-tier.txt](evidence/release-tier.txt).
 
 ### Failures found while qualifying
 
@@ -114,6 +123,10 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
    never paid a tranche on cited evidence. Same cause as 1 and 2. Replayed over
    2,000 seeds, it missed a floor on 17% before the fix and 2% after, none of them
    gate seeds. No floor was lowered.
+
+7. **This candidate cannot be deployed to devnet as built.** It targets SBPF v0,
+   which devnet has refused for deployments and upgrades since 2026-12-02
+   (SIMD-0500). LB-03 addresses it.
 
 Program source is identical at `a7eea7e` and every later commit on the branch.
 
