@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import fc from "fast-check";
 import { AMOUNT, errorCode, harness, TRANCHE, type Kind, type World } from "../harness/world";
 
-const SEQUENCES = Number(process.env.PPV_MAEP_SEQUENCES ?? 40);
+const SEQUENCES = Number(process.env.PPV_MAEP_SEQUENCES ?? 64);
 const SEEDS = (process.env.PPV_INVARIANT_SEED || process.env.PPV_INVARIANT_SEEDS || "20260912")
   .split(",")
   .map(Number);
@@ -194,6 +194,8 @@ const scenario = fc.constantFrom<Kind>("escrow", "bounty", "milestone").chain((t
       depth: fc.oneof(
         { weight: 1, arbitrary: fc.constant(0) },
         { weight: 3, arbitrary: fc.integer({ min: 1, max: 5 }) },
+        // The whole path, so every seed reaches a payout and not only the total.
+        { weight: 2, arbitrary: fc.constant(5) },
       ),
       extra: fc.array(actions(type), { maxLength: 2 }),
       // Short, so that untouched obligations are common when the deadline passes.
