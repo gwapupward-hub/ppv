@@ -81,10 +81,8 @@ jobs:
           rustup toolchain install 1.79.0 --profile minimal
           rustup toolchain install nightly-2024-06-15 --profile minimal
 
-      - name: Install Solana CLI 1.18.17
-        run: |
-          sh -c "$(curl --proto '=https' --tlsv1.2 -sSfL https://release.anza.xyz/v1.18.17/install)"
-          echo "${HOME}/.local/share/solana/install/active_release/bin" >> "${GITHUB_PATH}"
+      - name: Install the pinned Agave CLI, SBF builder and platform-tools
+        run: ./scripts/install-sbf-toolchain.sh
 
       - name: Install Anchor CLI 0.30.1
         run: |
@@ -326,7 +324,7 @@ jobs:
             exit 1
           fi
 
-          RUSTUP_TOOLCHAIN=nightly-2024-06-15 anchor build
+          ./scripts/build-programs.sh
 
           idl_id="$(node -e "process.stdout.write(require('./target/idl/${program}.json').address)")"
           if [[ "${keypair_id}" != "${idl_id}" ]]; then
@@ -517,7 +515,7 @@ jobs:
 
           # `solana program deploy` prints only the program id, never the deploy
           # transaction signature — in both its text output and `--output json`
-          # form on the pinned Solana CLI 1.18.17. Read the signature back from
+          # form on the pinned CLI. Read the signature back from
           # the chain instead. This step runs before the authority handoff, so
           # the newest signature on the program account is the deploy itself.
           # Query at confirmed commitment because the just-deployed transaction
@@ -552,7 +550,7 @@ jobs:
           fi
           program_id="$(solana-keygen pubkey "target/deploy/${{ inputs.program }}-keypair.json")"
           # A Squads vault PDA cannot sign the checked authority-transfer form.
-          # Solana CLI 1.18.17 supports an unchecked transfer to a public key;
+          # The pinned CLI supports an unchecked transfer to a public key;
           # the current deployer authority still signs the transaction.
           solana program set-upgrade-authority "${program_id}" \
             --url https://api.devnet.solana.com \

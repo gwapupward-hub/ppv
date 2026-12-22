@@ -111,8 +111,7 @@ jobs:
           rustup toolchain install 1.85.1 --profile minimal
           rustup toolchain install 1.79.0 --profile minimal
           rustup toolchain install nightly-2024-06-15 --profile minimal
-          sh -c "$(curl --proto '=https' --tlsv1.2 -sSfL https://release.anza.xyz/v1.18.17/install)"
-          echo "${HOME}/.local/share/solana/install/active_release/bin" >> "${GITHUB_PATH}"
+          ./scripts/install-sbf-toolchain.sh
           sudo apt-get update
           sudo apt-get install --yes libudev-dev pkg-config
           cargo +1.79.0 install --git https://github.com/solana-foundation/anchor \
@@ -121,7 +120,8 @@ jobs:
       - name: Build the candidate
         working-directory: candidate
         run: |
-          RUSTUP_TOOLCHAIN=nightly-2024-06-15 anchor build
+          # The dispatched ref builds and checks; the candidate supplies only source.
+          "${GITHUB_WORKSPACE}/scripts/build-programs.sh"
           git diff --exit-code
           sha256sum target/deploy/ppv_escrow.so target/idl/ppv_escrow.json
 

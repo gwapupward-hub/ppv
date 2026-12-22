@@ -74,7 +74,10 @@ authorship, originality, legal ownership, or copyright registration.
 
 ## Local verification
 
-Prerequisites: Rust 1.85.1, Anchor 0.30.1, Solana CLI 1.18.17, and Node 22+.
+Prerequisites: Rust 1.85.1, Anchor 0.30.1, and Node 22+. `scripts/install-sbf-toolchain.sh`
+installs the pinned Agave CLI, `cargo-build-sbf` and platform-tools; every version is in
+`scripts/toolchain.env`. Build with `scripts/build-programs.sh`, which produces and checks SBPF v3,
+the only version devnet accepts for a deployment or upgrade.
 
 ```bash
 npm ci

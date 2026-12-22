@@ -174,6 +174,11 @@ genesis="$(node scripts/query-chain.mjs genesis "${rpc_url}")"
 idl_hash="$(sha256sum "${idl}" | cut -d' ' -f1)"
 binary_hash="$(sha256sum "${binary}" | cut -d' ' -f1)"
 commit="$(git rev-parse HEAD)"
+toolchain="$(node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  import { toolchainOf } from "./scripts/check-sbpf.mjs";
+  console.log(JSON.stringify(toolchainOf(readFileSync(process.argv[1]))));
+' "${binary}")"
 
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Working tree is dirty. gitCommit would not identify what was deployed." >&2
@@ -186,7 +191,7 @@ MANIFEST="${manifest}" PROGRAM="${program}" PROGRAM_ID="${program_id}" \
 PROGRAM_DATA="${program_data}" AUTHORITY="${authority}" SLOT="${slot}" \
 GENESIS="${genesis}" SIGNATURE="${signature}" COMMIT="${commit}" \
 IDL_HASH="${idl_hash}" BINARY_HASH="${binary_hash}" \
-MEMBERS="${members}" THRESHOLD="${threshold}" VERIFIABLE="${verifiable}" \
+TOOLCHAIN="${toolchain}" MEMBERS="${members}" THRESHOLD="${threshold}" VERIFIABLE="${verifiable}" \
 node -e '
 const fs = require("node:fs");
 const env = process.env;
@@ -213,7 +218,7 @@ manifest.deployments.push({
   deployedAt: new Date().toISOString(),
   deploymentSignature: env.SIGNATURE,
   gitCommit: env.COMMIT,
-  toolchain: { anchor: "0.30.1", solana: "1.18.17", rustHost: "1.85.1", rustSbf: "1.75.0" },
+  toolchain: JSON.parse(env.TOOLCHAIN),
   // Devnet deploys a plain `anchor build`, not `anchor build --verifiable`, so
   // the artifact is not reproducible by a third party from a container digest
   // alone. Recorded rather than assumed: gitCommit plus binaryHash still pin

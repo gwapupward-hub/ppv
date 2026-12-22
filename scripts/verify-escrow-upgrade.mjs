@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { checkSbpf } from "./check-sbpf.mjs";
 import { ESCROW_CUSTODY_GOVERNANCE, ESCROW_PERMANENT_ID, UPGRADEABLE_LOADER_ID } from "./lib/identity.mjs";
 import { encodeBase58 } from "./lib/pubkey.mjs";
 import { DEVNET_GENESIS, readDeployedProgram, rpc } from "./lib/rpc.mjs";
@@ -110,6 +111,8 @@ export function checkProgram(deployed, { expectedSha256, expectedLength, minSlot
 export async function verifyUpgrade({ mode, identity, approvals, binary, idl, record, client, buffer }) {
   if (!UPGRADE_MODES.includes(mode)) fail(`mode must be one of ${UPGRADE_MODES.join(", ")}.`);
   if (sha256(binary) !== identity.binarySha256) fail("Built binary does not match the approved binary hash.");
+  // Devnet refuses anything but SBPF v3 (SIMD-0500), after the votes and the fee.
+  checkSbpf(binary);
   if (sha256(idl) !== identity.idlSha256) fail("Built IDL does not match the approved IDL hash.");
   if (record.program !== "ppv_escrow" || record.programId !== ESCROW_PERMANENT_ID) {
     fail("Release record is not for ppv_escrow.");
@@ -134,8 +137,9 @@ export async function verifyUpgrade({ mode, identity, approvals, binary, idl, re
   }
 
   checkProgram(deployed, { expectedSha256: identity.currentBinarySha256, expectedLength: record.binaryLength });
-  // The loader cannot grow ProgramData during an upgrade.
-  report.extendBytesRequired = Math.max(0, binary.length - deployed.deployedBinary.length);
+  // SIMD-0433, active on devnet: the upgrade itself resizes ProgramData to the
+  // new binary, up or down. Growth is paid from the buffer's lamports.
+  report.programDataResizeBytes = binary.length - deployed.deployedBinary.length;
   if (buffer) {
     checkBuffer(await client.accountInfo(buffer), { binarySha256: identity.binarySha256, binaryLength: binary.length });
     report.buffer = buffer;

@@ -21,6 +21,10 @@ set -euo pipefail
 # Two independent constraints, neither of which Cargo's MSRV-aware resolver can
 # satisfy on its own:
 #
+#   (LB-03: programs are now compiled by platform-tools v1.58, rustc 1.95, so
+#   point 1 no longer binds. The lockfile was deliberately left as it is: the
+#   same dependency graph was reviewed, and it builds as SBPF v3 unchanged.)
+#
 #   1. `anchor build` compiles the programs with the Solana 1.18.17
 #      platform-tools toolchain, which ships Cargo/rustc 1.75.0. Every manifest
 #      in the resolve graph must be parseable by Cargo 1.75, and crates that

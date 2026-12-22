@@ -23,13 +23,15 @@ set -euo pipefail
 # Every budget knob is overridable by exporting the matching
 # PPV_INVARIANT_* variable before calling this script.
 
-expected_anchor="anchor-cli 0.30.1"
-expected_solana="solana-cli 1.18.17"
+# shellcheck source=scripts/toolchain.env
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain.env"
+expected_anchor="anchor-cli ${PPV_ANCHOR_VERSION}"
+expected_solana="solana-cli ${PPV_AGAVE_VERSION} "
 
 # Same pin, same reason as verify-f1.sh: anchor-syn 0.30.1 calls an unstable
 # proc-macro2 API that later nightlies removed, so an unpinned nightly makes the
 # IDL build fail on a date rather than on a code change.
-export RUSTUP_TOOLCHAIN="${PPV_IDL_TOOLCHAIN:-nightly-2024-06-15}"
+export RUSTUP_TOOLCHAIN="${PPV_IDL_TOOLCHAIN:-${PPV_IDL_NIGHTLY}}"
 
 tier="${PPV_INVARIANT_TIER:-pr}"
 
@@ -134,7 +136,7 @@ fi
 
 ./scripts/prepare-ephemeral-program-ids.sh
 
-anchor build
+./scripts/build-programs.sh
 
 # The three places a program id lives must agree before anything is deployed.
 for program in ppv_core ppv_commerce ppv_escrow; do

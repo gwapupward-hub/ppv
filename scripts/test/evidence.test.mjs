@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  RELEASED_CORE,
   COMMERCE_ID,
   CORE_ID,
   CORE_PROGRAM_DATA,
@@ -234,7 +235,7 @@ function scratchRepo() {
 
 test("recording a real deployment needs an endpoint and nothing else", async () => {
   const { root, commit } = scratchRepo();
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
   writeFileSync(join(root, "target", "deploy", "ppv_core.so"), binary);
 
@@ -277,7 +278,7 @@ test("recording a real deployment needs an endpoint and nothing else", async () 
 
 test("recording refuses a deployment signature the chain does not confirm", async () => {
   const { root } = scratchRepo();
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
   writeFileSync(join(root, "target", "deploy", "ppv_core.so"), binary);
 
@@ -307,7 +308,7 @@ test("recording refuses a deployment signature the chain does not confirm", asyn
 
 test("recording refuses a program the chain does not report as executable", async () => {
   const { root } = scratchRepo();
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
   writeFileSync(join(root, "target", "deploy", "ppv_core.so"), binary);
 

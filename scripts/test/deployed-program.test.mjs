@@ -6,6 +6,8 @@ import { collect } from "../collect-deployment-evidence.mjs";
 import { MAINNET_GENESIS, readDeployedProgram, rpc, signatureStatus } from "../lib/rpc.mjs";
 import { checkChain, checkRecord, verify } from "../verify-deployed-program.mjs";
 import {
+  RELEASED_CORE,
+  elfFixture,
   CORE_ID,
   CORE_PROGRAM_DATA,
   MEMBERS,
@@ -141,7 +143,7 @@ test("mainnet is refused outright rather than reported as one failed check", asy
 
 test("a live binary that is not the release binary fails as a binary mismatch", async () => {
   const fixture = deployedCoreFixture({ binary: Buffer.from("a different artifact!!!!!") });
-  const record = fixtureRecord(fixture, { binaryHash: sha256(Buffer.from("ppv_core release artifact")) });
+  const record = fixtureRecord(fixture, { binaryHash: sha256(RELEASED_CORE) });
   const { failures, text } = await run(record, { accounts: fixture.accounts, signatures: okSignatures });
   assert.equal(failures.length, 1);
   assert.match(text, /live binary is sha256:.*, the recorded release binary is sha256:/);
@@ -215,7 +217,7 @@ test("the record itself is refused when it claims a policy-forbidden authority",
 });
 
 test("loader padding is proven to be padding rather than trimmed away", async () => {
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   const fixture = deployedCoreFixture({ binary, padding: 0 });
   // Padding that is not zero is code this verifier has not accounted for.
   fixture.accounts[CORE_PROGRAM_DATA] = programDataAccount({
@@ -258,7 +260,7 @@ test("evidence collection refuses to record a binary the chain is not running", 
   mkdirSync(join(buildDir, "idl"), { recursive: true });
   mkdirSync(join(buildDir, "deploy"), { recursive: true });
   writeFileSync(join(buildDir, "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
-  writeFileSync(join(buildDir, "deploy", "ppv_core.so"), "a rebuild that is not what was deployed");
+  writeFileSync(join(buildDir, "deploy", "ppv_core.so"), elfFixture({ version: 0, tail: "a rebuild that is not what was deployed" }));
   await assert.rejects(collect({ client, env, buildDir }), /BINARY MISMATCH/);
 
   writeFileSync(join(buildDir, "deploy", "ppv_core.so"), fixture.binary);

@@ -14,11 +14,11 @@ import {
   verifyUpgradeApprovals,
 } from "../verify-escrow-upgrade.mjs";
 import { releaseMessage } from "../verify-devnet-release-approval.mjs";
-import { REPO } from "./helpers.mjs";
+import { REPO, elfFixture } from "./helpers.mjs";
 
 const hex = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const VAULT = ESCROW_CUSTODY_GOVERNANCE.vault;
-const binary = Buffer.from("candidate-bytes");
+const binary = elfFixture();
 const idl = Buffer.from("{}");
 const identity = {
   commit: "a".repeat(40),
@@ -111,6 +111,9 @@ test("verification refuses a non-devnet cluster and an unknown mode", async () =
   const run = (over) => verifyUpgrade({ mode: "pre-upgrade", identity, approvals, binary, idl, record, client, ...over });
   await assert.rejects(run({ mode: "execute" }), /mode must be/);
   await assert.rejects(run({ binary: Buffer.from("x") }), /Built binary/);
+  // The approved bytes themselves are refused if devnet could not load them.
+  const v0 = elfFixture({ version: 0 });
+  await assert.rejects(run({ binary: v0, identity: { ...identity, binarySha256: hex(v0) } }), /SBPF v0/);
   // These approvers are test keys, not custody members, so the real list refuses them.
   await assert.rejects(run({}), /not a custody member/);
 });

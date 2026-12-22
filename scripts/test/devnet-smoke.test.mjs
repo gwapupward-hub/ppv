@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 
 import { PublicKey, SystemProgram } from "@solana/web3.js";
 
-import { REPO } from "./helpers.mjs";
+import { RELEASED_CORE, REPO } from "./helpers.mjs";
 import { PERMANENT_PROGRAM_IDS, UPGRADEABLE_LOADER_ID } from "../lib/identity.mjs";
 import { decodeBase58 } from "../lib/pubkey.mjs";
 import { DEVNET_GENESIS, MAINNET_GENESIS, rpc } from "../lib/rpc.mjs";
@@ -547,7 +547,7 @@ test("a step's label follows what is released, so it cannot go stale", () => {
 });
 
 test("the deployed bytes are checked against the release record, not assumed", async () => {
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   const fixture = deployedCoreFixture({ binary, authority: VAULT });
   const release = {
     programId: PERMANENT_PROGRAM_IDS.ppv_core,

@@ -56,9 +56,13 @@ test("the invariant gate restores identities on every exit path and proves it", 
 });
 
 test("the invariant gate pins the same toolchain F1 pins", () => {
-  assert.match(GATE, /expected_anchor="anchor-cli 0\.30\.1"/);
-  assert.match(GATE, /expected_solana="solana-cli 1\.18\.17"/);
-  assert.match(GATE, /RUSTUP_TOOLCHAIN="\$\{PPV_IDL_TOOLCHAIN:-nightly-2024-06-15\}"/);
+  const f1 = readFileSync(join(REPO, "scripts", "verify-f1.sh"), "utf8");
+  for (const script of [GATE, f1]) {
+    assert.match(script, /source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/toolchain\.env"/);
+    assert.match(script, /expected_anchor="anchor-cli \$\{PPV_ANCHOR_VERSION\}"/);
+    assert.match(script, /expected_solana="solana-cli \$\{PPV_AGAVE_VERSION\} "/);
+    assert.match(script, /RUSTUP_TOOLCHAIN="\$\{PPV_IDL_TOOLCHAIN:-\$\{PPV_IDL_NIGHTLY\}\}"/);
+  }
 });
 
 test("the gate runs against a real local validator, never a mock", () => {

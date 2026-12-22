@@ -210,6 +210,8 @@ check_keypair ppv_escrow "${ESCROW_ID}" "${PPV_ESCROW_PROGRAM_KEYPAIR_PATH:-}"
 # ----------------------------------------------------------------- toolchain
 if [[ "${mode}" == "deployment-grade" ]]; then
   section "Toolchain"
+  # shellcheck source=scripts/toolchain.env
+  source "$(dirname "${BASH_SOURCE[0]}")/toolchain.env"
 
   require_version() {
     local label="$1" command="$2" expected="$3" actual
@@ -225,12 +227,13 @@ if [[ "${mode}" == "deployment-grade" ]]; then
     fi
   }
 
-  require_version "Anchor CLI" anchor "anchor-cli 0.30.1"
-  require_version "Solana CLI" solana "solana-cli 1.18.17"
+  require_version "Anchor CLI" anchor "anchor-cli ${PPV_ANCHOR_VERSION}"
+  require_version "Solana CLI" solana "solana-cli ${PPV_AGAVE_VERSION} "
+  require_version "SBF builder" cargo-build-sbf "cargo-build-sbf ${PPV_CARGO_BUILD_SBF_VERSION}"
 
   if command -v rustup >/dev/null 2>&1; then
     installed="$(rustup toolchain list 2>/dev/null || true)"
-    for toolchain in 1.85.1 nightly-2024-06-15; do
+    for toolchain in "${PPV_HOST_RUST}" "${PPV_IDL_NIGHTLY}"; do
       if grep -q "^${toolchain}" <<< "${installed}"; then
         pass "Rust toolchain ${toolchain} installed"
       else

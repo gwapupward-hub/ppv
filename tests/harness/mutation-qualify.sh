@@ -11,8 +11,10 @@ set -u
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 tree=$1 offset=$2 results=$3
 shift 3
-export PATH="${SOLANA_BIN:-$HOME/.local/share/solana/install/active_release/bin}:$HOME/.cargo/bin:$PATH"
-export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-nightly-2024-06-15}
+# shellcheck source=scripts/toolchain.env
+source "$repo/scripts/toolchain.env"
+export PATH="${SOLANA_BIN:+$SOLANA_BIN:}$PATH:$HOME/.cargo/bin"
+export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-$PPV_IDL_NIGHTLY}
 
 # Mocha has no environment switch for --grep, so the scratch tree gets one.
 grep -q PPV_MOCHA_GREP "$tree/.mocharc.cjs" ||
@@ -43,7 +45,9 @@ for mutant in "$@"; do
   if [ "$mutant" != BASELINE ]; then
     python3 -I "$repo/tests/harness/mutate.py" "$tree" "$mutant" || { echo "$mutant INVALID pattern" >>"$results"; continue; }
   fi
-  if ! (cd "$tree" && cargo build-sbf --manifest-path programs/ppv_escrow/Cargo.toml >"$results.$mutant.build" 2>&1); then
+  if ! (cd "$tree" && cargo-build-sbf --tools-version "$PPV_PLATFORM_TOOLS" --arch "$PPV_SBPF_ARCH" \
+      --manifest-path programs/ppv_escrow/Cargo.toml >"$results.$mutant.build" 2>&1 &&
+      node "$repo/scripts/check-sbpf.mjs" target/deploy/ppv_escrow.so >>"$results.$mutant.build" 2>&1); then
     echo "$mutant INVALID build" >>"$results"
     continue
   fi

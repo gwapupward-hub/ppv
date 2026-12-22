@@ -9,6 +9,34 @@ import { UPGRADEABLE_LOADER_ID } from "../lib/identity.mjs";
 import { decodeBase58 } from "../lib/pubkey.mjs";
 import { DEVNET_GENESIS } from "../lib/rpc.mjs";
 
+/**
+ * The smallest ELF the SBPF checks accept: read-only data, then code. `version`
+ * is e_flags; `code` is the instruction stream (default: a bare exit).
+ */
+export function elfFixture({ version = 3, code = Buffer.from("9500000000000000", "hex"), tail = "" } = {}) {
+  const head = Buffer.alloc(64 + 2 * 56);
+  Buffer.from("7f454c4602010100", "hex").copy(head);
+  head.writeUInt16LE(3, 16);
+  head.writeUInt16LE(247, 18);
+  head.writeBigUInt64LE(0x100000000n, 24);
+  head.writeBigUInt64LE(64n, 32);
+  head.writeUInt32LE(version, 48);
+  head.writeUInt16LE(2, 56);
+  const segment = (at, flags, offset, address, size) => {
+    head.writeUInt32LE(1, at);
+    head.writeUInt32LE(flags, at + 4);
+    head.writeBigUInt64LE(BigInt(offset), at + 8);
+    head.writeBigUInt64LE(address, at + 16);
+    head.writeBigUInt64LE(BigInt(size), at + 32);
+  };
+  segment(64, 4, 0, 0n, head.length);
+  segment(120, 1, head.length, 0x100000000n, code.length);
+  return Buffer.concat([head, code, Buffer.from(tail)]);
+}
+
+/** Stands in for the released PPV Core binary, which is SBPF v0. */
+export const RELEASED_CORE = elfFixture({ version: 0, tail: "ppv_core release artifact" });
+
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const READINESS = join(REPO, "scripts", "verify-devnet-readiness.sh");
 
@@ -92,7 +120,8 @@ export function makeFixture(mutate) {
  */
 export function makeStubs({
   anchorVersion = "anchor-cli 0.30.1",
-  solanaVersion = "solana-cli 1.18.17 (src:00000000; feat:0)",
+  solanaVersion = "solana-cli 4.5.2 (src:00000000; feat:0, client:Agave)",
+  builderVersion = "cargo-build-sbf 4.6.0",
   genesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
   existingPrograms = {},
   toolchains = ["1.85.1-x86_64-unknown-linux-gnu (default)", "nightly-2024-06-15-x86_64-unknown-linux-gnu"],
@@ -109,6 +138,8 @@ export function makeStubs({
     "anchor",
     `[[ "\${1:-}" == "--version" ]] && { echo "${anchorVersion}"; exit 0; }\necho "stub anchor: unexpected args: $*" >&2; exit 90`,
   );
+
+  script("cargo-build-sbf", `[[ "\${1:-}" == "--version" ]] && { echo "${builderVersion}"; exit 0; }; exit 90`);
 
   const showCases = Object.entries(existingPrograms)
     .map(
@@ -315,7 +346,7 @@ export function deployedCoreFixture({
   programId = CORE_ID,
   programDataAddress = CORE_PROGRAM_DATA,
   authority = VAULT_PDA,
-  binary = Buffer.from("ppv_core release artifact"),
+  binary = RELEASED_CORE,
   padding = 16,
   slot = 497437304,
 } = {}) {

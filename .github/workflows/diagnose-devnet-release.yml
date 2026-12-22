@@ -40,11 +40,8 @@ jobs:
           rustup toolchain install 1.79.0 --profile minimal
           rustup toolchain install nightly-2024-06-15 --profile minimal
 
-      - name: Install Solana CLI 1.18.17
-        run: |
-          set -euo pipefail
-          sh -c "$(curl --proto '=https' --tlsv1.2 -sSfL https://release.anza.xyz/v1.18.17/install)"
-          echo "${HOME}/.local/share/solana/install/active_release/bin" >> "${GITHUB_PATH}"
+      - name: Install the pinned Agave CLI, SBF builder and platform-tools
+        run: ./scripts/install-sbf-toolchain.sh
 
       - name: Install Anchor CLI 0.30.1
         run: |
@@ -171,9 +168,8 @@ jobs:
       - name: Build with pinned Anchor toolchain
         run: |
           set -euo pipefail
-          echo "Running Anchor build with nightly-2024-06-15..."
-          RUSTUP_TOOLCHAIN=nightly-2024-06-15 anchor build
-          echo "PASS: anchor build completed."
+          ./scripts/build-programs.sh
+          echo "PASS: build completed and every program is SBPF v3."
 
       - name: Assert generated IDL identity
         env:
