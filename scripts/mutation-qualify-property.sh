@@ -13,8 +13,10 @@ set -euo pipefail
 # So this script breaks one defence at a time and requires *the property suite*
 # to fail. Compile errors, host-test failures and deterministic-suite failures
 # do not count: the run is configured to execute only
-# tests/invariants/**/*.invariant.ts, so the only thing that can fail is
-# randomized state-machine execution.
+# tests/invariants/protocol.invariant.ts, so the only thing that can fail is
+# randomized state-machine execution. The other randomized suites stay out: they
+# would take credit for detections this one must make, and their transactions on
+# the same validator exhaust it before the clean rerun is done.
 #
 #   ./scripts/mutation-qualify-property.sh                     # all mutations
 #   ./scripts/mutation-qualify-property.sh milestone-overpay   # one, by id
@@ -244,7 +246,7 @@ declare -A DESCRIPTION=(
 requested=("$@")
 [[ ${#requested[@]} -eq 0 ]] && requested=("${ALL_IDS[@]}")
 
-export PPV_ANCHOR_TEST_GLOB="tests/invariants/**/*.invariant.ts"
+export PPV_ANCHOR_TEST_GLOB="tests/invariants/protocol.invariant.ts"
 export PPV_INVARIANT_SEQUENCES="${PPV_MUTATION_SEQUENCES}"
 export PPV_INVARIANT_ACTIONS="${PPV_MUTATION_ACTIONS}"
 export PPV_INVARIANT_SEEDS="${PPV_MUTATION_SEEDS}"
@@ -256,7 +258,7 @@ export PPV_INVARIANT_PATH=""
 export PPV_INVARIANT_MIN_OPERATIONS=1
 
 echo "PPV randomized property-suite mutation qualification (RR-8)"
-echo "  suite      : anchor test — tests/invariants/**/*.invariant.ts only"
+echo "  suite      : anchor test — tests/invariants/protocol.invariant.ts only"
 echo "  budget     : ${PPV_MUTATION_SEQUENCES} sequences x <=${PPV_MUTATION_ACTIONS} actions, seeds ${PPV_MUTATION_SEEDS}"
 echo "  mutations  : ${#requested[@]}"
 echo

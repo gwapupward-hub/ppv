@@ -299,7 +299,7 @@ The release-tier coverage after all of it, 5 seeds × 200 sequences:
 Two harnesses, because an answer about one layer says nothing about the other.
 `scripts/mutation-qualify.sh` breaks ten defences and requires the *host*
 suite to fail. `scripts/mutation-qualify-property.sh` breaks four and requires
-*this* suite to fail, pinned to `tests/invariants/**/*.invariant.ts` so no
+*this* suite to fail, pinned to `tests/invariants/protocol.invariant.ts` so no
 deterministic test can be what noticed.
 
 Two of the four survived their first run, for the generator reasons above rather

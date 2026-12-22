@@ -80,7 +80,8 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
 | `npm test` (with the later SDK fix) | 177, 50, 867 (1 skip), 4 pass |
 | Rust host tests, fmt | pass |
 | Host mutants, at `b8d4a97` | 10 of 10 caught |
-| Release invariant tiers, property mutants | **pending** |
+| PR invariant tier, at `c3960a5` | pass, 3 seeds |
+| Release invariant tier, property mutants | **pending** |
 
 ### Failures found while qualifying
 
@@ -89,11 +90,21 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
    alone it never paid out a milestone. My earlier run passed because it added up
    three seeds; the gate checks each one. Fixed in `c3960a5` by generating more
    full milestone paths and 64 sequences instead of 40. No floor was lowered.
-2. **Both older mutation scripts refused to run.** Four of 14 patterns named code
+2. **Release tier, seed 20260915, failed at `c3960a5`** the same way: the
+   authorization suite never offered the wrong evidence at payout. Replaying the
+   generator showed this was no unlucky seed: about 40% of arbitrary seeds missed a
+   floor. After `953efb3` it is about 1%, and none of the five gate seeds. No
+   invariant was violated and no floor was lowered.
+3. **Both older mutation scripts refused to run.** Four of 14 patterns named code
    that changed with buyer approval and expiry. Fixed in `b8d4a97`; each still
    removes the same guard.
 
-Program source is identical at `a7eea7e`, `c3960a5` and `b8d4a97`.
+4. **The property mutation script's clean rerun failed** with "Blockhash not
+   found", though its mutants were caught. My new randomized suites had joined
+   its run and exhausted the single validator. It is pinned again to the protocol
+   suite, the only one it matched on `main`.
+
+Program source is identical at `a7eea7e` and every later commit on the branch.
 
 All local, on ephemeral validators and identities. Raw summaries:
 [evidence/](evidence/). Added since the baseline: `tests/authorization.ts`,

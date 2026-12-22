@@ -202,7 +202,7 @@ time and requires the host suite to fail:
 | settlement no longer requires `Completed` | state-machine legality | `double_settlement_is_impossible` and two others |
 
 **The randomized property suite** — `./scripts/mutation-qualify-property.sh`,
-pinned to `tests/invariants/**/*.invariant.ts` so no deterministic test can be
+pinned to `tests/invariants/protocol.invariant.ts` so no deterministic test can be
 what noticed:
 
 | Mutation | Class | Seed | First violation | Minimized counterexample |

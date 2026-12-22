@@ -331,7 +331,7 @@ RPC endpoint.
 
 *Closed in Sprint 3.1.* `scripts/mutation-qualify-property.sh` breaks one
 defence at a time and requires **the randomized property suite** to fail. The
-run is pinned to `tests/invariants/**/*.invariant.ts`, so a deterministic test
+run is pinned to `tests/invariants/protocol.invariant.ts`, so a deterministic test
 cannot be what noticed; a mutation that does not compile is reported as a broken
 mutation rather than a detection; a validator that never started is not a
 result; and the clean suite must be green again afterwards.
