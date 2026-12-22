@@ -26,6 +26,7 @@ inventory, not an attestation by any reviewer.
 | `scripts/lib/identity.mjs` | `7073c696` → `d06c565e` | `5e4c8b4`, `5ba403e` | comments, and `ppv_commerce` added to `DEVNET_DEPLOYED_PROGRAMS`, which makes initial deployment refuse it | **invalidating** |
 | `docs/deployment-gates.md` | changed on this branch | PF-00 `cb9b203` | corrects the fuzzing-scope statement | documentation; a reviewer must confirm meaning |
 | `docs/property-testing.md` | changed on this branch | PF-00 `cb9b203` | corrects the PPV-P10 statement | documentation; a reviewer must confirm meaning |
+| `docs/security/rr13/finding-register.md` | changed on this branch | OF-ESC-01 record | records OF-ESC-01 (P0) and OF-ESC-02 as OPEN; the F-series entries and counts are not edited | documentation; a reviewer must confirm meaning |
 | `docs/security/rr13/14-change-control.md` | changed on this branch | this amendment | appends the A1 record | documentation |
 
 No program source, `Cargo.toml`, `Cargo.lock`, toolchain file or `Anchor.toml`
@@ -50,12 +51,20 @@ cannot show these:
 
 | Id | Finding | State |
 | --- | --- | --- |
-| OF-ESC-01 | A seller can `mark_completed` and `settle` in one transaction, taking a funded plain escrow or bounty with no buyer signature. Present in the frozen target and the deployed program. Not recorded in this package before | **OPEN**, founder decision; `docs/finality/pf-02-escrow-design-notes.md` |
+| OF-ESC-01 | **P0 custody-release blocker.** A seller can `mark_completed` and `settle` in one transaction, taking a funded plain escrow or bounty with no buyer signature. Present in the frozen target and the deployed program. Not recorded in this package before | **OPEN**, founder decision; `docs/finality/of-esc-01-remediation-design.md` |
+| OF-ESC-02 | An approved, unpaid milestone tranche can be frozen by a later dispute | **OPEN**, founder decision; same document |
 | OF-RR13-01 | Manifest drifted with no recorded amendment | recorded here |
 | OF-RR7-01 | Core/Commerce multisig read from finalized devnet: `74QtzVgvK5Ks7ttty8mWzpijyBdw145QPtLKBhDCCAxt`, 2 of 3, time lock 0, the three recorded members each with all permissions, vault 0 = `B6tcs…`. The previously recorded multisig address has no account | RR-7's register entry is **not** edited here; closing it is the reviewer's call |
 
 RR13-001 stays `VERIFIED_FIXED` in source and **not deployed**. RR13-002 and F-06
 are not closed by this amendment.
+
+## Remediation is not part of A1
+
+A1 covers no custody change. `docs/finality/patches/ppv-of-esc-01-prototype.patch`
+is an unapplied, unapproved proposal. If it or any other custody remediation is
+adopted, it needs its own amendment **A2** with a new target and an independent
+review of that target.
 
 ## To make A1 a re-freeze
 

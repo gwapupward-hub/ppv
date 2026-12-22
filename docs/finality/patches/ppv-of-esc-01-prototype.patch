@@ -1,0 +1,986 @@
+diff --git a/programs/ppv_escrow/src/errors.rs b/programs/ppv_escrow/src/errors.rs
+index 8dc7b03..4900b71 100644
+--- a/programs/ppv_escrow/src/errors.rs
++++ b/programs/ppv_escrow/src/errors.rs
+@@ -70,4 +70,12 @@ pub enum EscrowError {
+     UnexpectedCoreProof,
+     #[msg("The cited evidence's ppv_core commitment has been revoked")]
+     CoreProofRevoked,
++    #[msg("The buyer has not approved settlement")]
++    SettlementNotApproved,
++    #[msg("Settlement is already approved and the approval is final")]
++    SettlementAlreadyApproved,
++    #[msg("Approval does not match the agreement's amount, recipient or terms")]
++    ApprovalMismatch,
++    #[msg("Settlement cites evidence the buyer did not approve")]
++    ApprovedEvidenceMismatch,
+ }
+diff --git a/programs/ppv_escrow/src/events/settlement.rs b/programs/ppv_escrow/src/events/settlement.rs
+index 8cfad3c..2391e2b 100644
+--- a/programs/ppv_escrow/src/events/settlement.rs
++++ b/programs/ppv_escrow/src/events/settlement.rs
+@@ -5,6 +5,17 @@ use crate::state::AgreementState;
+ /// `proof` is always `None` in the escrow kernel: the proof vault arrives in
+ /// Phase 3. The field is present from the first release so adding proofs later
+ /// does not move a byte of this layout for existing indexers.
++#[event]
++pub struct SettlementApproved {
++    pub agreement: Pubkey,
++    pub buyer: Pubkey,
++    pub seller: Pubkey,
++    pub amount: u64,
++    pub terms_hash: [u8; 32],
++    pub proof: Option<Pubkey>,
++    pub timestamp: i64,
++}
++
+ #[event]
+ pub struct SettlementExecuted {
+     pub agreement: Pubkey,
+diff --git a/programs/ppv_escrow/src/instructions/approve_settlement.rs b/programs/ppv_escrow/src/instructions/approve_settlement.rs
+new file mode 100644
+index 0000000..e0e0743
+--- /dev/null
++++ b/programs/ppv_escrow/src/instructions/approve_settlement.rs
+@@ -0,0 +1,60 @@
++use anchor_lang::prelude::*;
++
++use crate::constants::AGREEMENT_SEED;
++use crate::events::SettlementApproved;
++use crate::instructions::settlement_proof::require_cited_proof;
++use crate::state::{EscrowAgreement, Proof};
++
++/// The buyer's authorization for the payout. Moves no money.
++#[event_cpi]
++#[derive(Accounts)]
++pub struct ApproveSettlement<'info> {
++    pub buyer: Signer<'info>,
++    #[account(
++        mut,
++        seeds = [
++            AGREEMENT_SEED,
++            agreement.creator.as_ref(),
++            &agreement.agreement_id.to_le_bytes()
++        ],
++        bump = agreement.bump,
++    )]
++    pub agreement: Account<'info, EscrowAgreement>,
++    pub settlement_proof: Option<Account<'info, Proof>>,
++    /// CHECK: validated in `require_cited_proof`.
++    pub core_proof: Option<UncheckedAccount<'info>>,
++}
++
++pub fn handle_approve_settlement(
++    ctx: Context<ApproveSettlement>,
++    amount: u64,
++    recipient: Pubkey,
++    terms_hash: [u8; 32],
++) -> Result<()> {
++    let buyer = ctx.accounts.buyer.key();
++    ctx.accounts
++        .agreement
++        .require_approvable(&buyer, amount, &recipient, &terms_hash)?;
++    let agreement_key = ctx.accounts.agreement.key();
++    let cited_proof = require_cited_proof(
++        &ctx.accounts.settlement_proof,
++        &ctx.accounts.core_proof,
++        &agreement_key,
++    )?;
++
++    let now = Clock::get()?.unix_timestamp;
++    let agreement = &mut ctx.accounts.agreement;
++    agreement.approved_evidence = cited_proof.unwrap_or_default();
++    agreement.approved_at = now;
++
++    emit_cpi!(SettlementApproved {
++        agreement: agreement_key,
++        buyer,
++        seller: agreement.counterparty,
++        amount,
++        terms_hash,
++        proof: cited_proof,
++        timestamp: now,
++    });
++    Ok(())
++}
+diff --git a/programs/ppv_escrow/src/instructions/initialize_agreement.rs b/programs/ppv_escrow/src/instructions/initialize_agreement.rs
+index 96b5ead..e52cee4 100644
+--- a/programs/ppv_escrow/src/instructions/initialize_agreement.rs
++++ b/programs/ppv_escrow/src/instructions/initialize_agreement.rs
+@@ -111,7 +111,8 @@ pub fn handle_initialize_agreement(
+     agreement.milestones_settled = 0;
+     agreement.milestone_total = 0;
+     agreement.settled_total = 0;
+-    agreement.reserved = [0; 40];
++    agreement.approved_evidence = Pubkey::default();
++    agreement.approved_at = 0;
+ 
+     emit_cpi!(AgreementOpened {
+         agreement: agreement_key,
+diff --git a/programs/ppv_escrow/src/instructions/milestone.rs b/programs/ppv_escrow/src/instructions/milestone.rs
+index 3c58eb7..db9c854 100644
+--- a/programs/ppv_escrow/src/instructions/milestone.rs
++++ b/programs/ppv_escrow/src/instructions/milestone.rs
+@@ -273,7 +273,7 @@ pub struct SettleMilestone<'info> {
+ pub fn handle_settle_milestone(ctx: Context<SettleMilestone>) -> Result<()> {
+     let signer = ctx.accounts.signer.key();
+     let agreement_key = ctx.accounts.agreement.key();
+-    ctx.accounts.agreement.require_milestone_active()?;
++    ctx.accounts.agreement.require_milestone_payable()?;
+     ctx.accounts
+         .milestone
+         .require_settleable(&ctx.accounts.agreement, &agreement_key, &signer)?;
+diff --git a/programs/ppv_escrow/src/instructions/mod.rs b/programs/ppv_escrow/src/instructions/mod.rs
+index cc6713a..9909309 100644
+--- a/programs/ppv_escrow/src/instructions/mod.rs
++++ b/programs/ppv_escrow/src/instructions/mod.rs
+@@ -1,3 +1,4 @@
++pub mod approve_settlement;
+ pub mod cancel;
+ pub mod custody;
+ pub mod decide_proof;
+@@ -16,6 +17,7 @@ pub mod submit_proof;
+ // Anchor's `#[program]` macro resolves the generated `__client_accounts_*`
+ // modules through these globs, so each handler carries its own name rather than
+ // four ambiguous `handler`s.
++pub use approve_settlement::*;
+ pub use cancel::*;
+ pub use decide_proof::*;
+ pub use fund::*;
+diff --git a/programs/ppv_escrow/src/instructions/settle.rs b/programs/ppv_escrow/src/instructions/settle.rs
+index 5f4a0b7..e9f0ccf 100644
+--- a/programs/ppv_escrow/src/instructions/settle.rs
++++ b/programs/ppv_escrow/src/instructions/settle.rs
+@@ -85,6 +85,10 @@ pub fn handle_settle(ctx: Context<Settle>) -> Result<()> {
+         &agreement_key,
+     )?;
+ 
++    ctx.accounts
++        .agreement
++        .require_settlement_approved(cited_proof)?;
++
+     pay_out_of_vault(
+         &ctx.accounts.token_program,
+         &mut ctx.accounts.vault,
+diff --git a/programs/ppv_escrow/src/lib.rs b/programs/ppv_escrow/src/lib.rs
+index bf54354..724d799 100644
+--- a/programs/ppv_escrow/src/lib.rs
++++ b/programs/ppv_escrow/src/lib.rs
+@@ -72,6 +72,18 @@ pub mod ppv_escrow {
+         instructions::mark_completed::handle_mark_completed(ctx)
+     }
+ 
++    /// Buyer-only. Authorizes the payout of a delivered agreement.
++    pub fn approve_settlement(
++        ctx: Context<ApproveSettlement>,
++        amount: u64,
++        recipient: Pubkey,
++        terms_hash: [u8; 32],
++    ) -> Result<()> {
++        instructions::approve_settlement::handle_approve_settlement(
++            ctx, amount, recipient, terms_hash,
++        )
++    }
++
+     /// Party-triggered, `Completed`-only, seller-destined. `Settled` is
+     /// terminal, which is what makes a second settlement impossible.
+     pub fn settle(ctx: Context<Settle>) -> Result<()> {
+diff --git a/programs/ppv_escrow/src/state/agreement.rs b/programs/ppv_escrow/src/state/agreement.rs
+index ccea12e..4fd3cba 100644
+--- a/programs/ppv_escrow/src/state/agreement.rs
++++ b/programs/ppv_escrow/src/state/agreement.rs
+@@ -56,8 +56,11 @@ pub struct EscrowAgreement {
+     pub milestone_total: u64,
+     /// How much has left the vault for this agreement, by any path.
+     pub settled_total: u64,
+-    /// Reserved account space for compatible schema evolution.
+-    pub reserved: [u8; 40],
++    /// The evidence the buyer cited when approving settlement, or the default
++    /// address. Occupies formerly reserved bytes; zero on existing accounts.
++    pub approved_evidence: Pubkey,
++    /// When the buyer approved settlement. Zero means not approved.
++    pub approved_at: i64,
+ }
+ 
+ impl EscrowAgreement {
+@@ -214,6 +217,68 @@ impl EscrowAgreement {
+         Ok(())
+     }
+ 
++    /// OF-ESC-01: delivery (`mark_completed`), the buyer's approval and the
++    /// payout are three separate acts. The arguments are what the buyer saw,
++    /// so a signature cannot be applied to anything else.
++    pub fn require_approvable(
++        &self,
++        signer: &Pubkey,
++        amount: u64,
++        recipient: &Pubkey,
++        terms_hash: &[u8; 32],
++    ) -> Result<()> {
++        require!(
++            self.has_counterparty(),
++            EscrowError::CounterpartyNotAssigned
++        );
++        require_keys_eq!(*signer, self.creator, EscrowError::NotTheBuyer);
++        require!(
++            self.state == AgreementState::Completed,
++            EscrowError::BadState
++        );
++        require!(
++            self.approved_at == 0,
++            EscrowError::SettlementAlreadyApproved
++        );
++        require!(amount == self.remaining(), EscrowError::ApprovalMismatch);
++        require!(
++            *recipient == self.counterparty,
++            EscrowError::ApprovalMismatch
++        );
++        require!(
++            *terms_hash == self.terms_hash,
++            EscrowError::ApprovalMismatch
++        );
++        Ok(())
++    }
++
++    /// Ordinary settlement needs the recorded approval. A citation is still
++    /// optional, but if there is one it must be the evidence the buyer named.
++    pub fn require_settlement_approved(&self, cited: Option<Pubkey>) -> Result<()> {
++        require!(self.approved_at != 0, EscrowError::SettlementNotApproved);
++        require!(
++            cited.map_or(true, |proof| proof == self.approved_evidence),
++            EscrowError::ApprovedEvidenceMismatch
++        );
++        Ok(())
++    }
++
++    /// An approved tranche stays payable if a dispute is opened afterwards.
++    pub fn require_milestone_payable(&self) -> Result<()> {
++        require!(
++            self.is_milestone_contract(),
++            EscrowError::WrongAgreementType
++        );
++        require!(
++            matches!(
++                self.state,
++                AgreementState::Funded | AgreementState::Disputed
++            ),
++            EscrowError::BadState
++        );
++        Ok(())
++    }
++
+     /// Milestones are planned before the money arrives, so the buyer funds a
+     /// schedule it has already seen in full and the seller knows every tranche
+     /// is covered.
+@@ -317,6 +382,11 @@ impl EscrowAgreement {
+             ),
+             EscrowError::BadState
+         );
++        // Approval is final: a later dispute cannot take it back.
++        require!(
++            self.approved_at == 0,
++            EscrowError::SettlementAlreadyApproved
++        );
+         Ok(())
+     }
+ 
+@@ -441,7 +511,8 @@ mod tests {
+             milestones_settled: 0,
+             milestone_total: 0,
+             settled_total: 0,
+-            reserved: [0; 40],
++            approved_evidence: Pubkey::default(),
++            approved_at: 0,
+         }
+     }
+ 
+diff --git a/programs/ppv_escrow/src/state/lifecycle_model.rs b/programs/ppv_escrow/src/state/lifecycle_model.rs
+index 9aece76..ca3c35b 100644
+--- a/programs/ppv_escrow/src/state/lifecycle_model.rs
++++ b/programs/ppv_escrow/src/state/lifecycle_model.rs
+@@ -144,7 +144,8 @@ impl World {
+             milestones_settled: 0,
+             milestone_total: 0,
+             settled_total: 0,
+-            reserved: [0; 40],
++            approved_evidence: Pubkey::default(),
++            approved_at: 0,
+         }
+     }
+ }
+diff --git a/programs/ppv_escrow/src/state/milestone.rs b/programs/ppv_escrow/src/state/milestone.rs
+index 27008d0..7866cfd 100644
+--- a/programs/ppv_escrow/src/state/milestone.rs
++++ b/programs/ppv_escrow/src/state/milestone.rs
+@@ -158,7 +158,8 @@ mod tests {
+             milestones_settled: 0,
+             milestone_total: 0,
+             settled_total: 0,
+-            reserved: [0; 40],
++            approved_evidence: Pubkey::default(),
++            approved_at: 0,
+         }
+     }
+ 
+diff --git a/programs/ppv_escrow/src/state/mod.rs b/programs/ppv_escrow/src/state/mod.rs
+index 346a62f..e046cda 100644
+--- a/programs/ppv_escrow/src/state/mod.rs
++++ b/programs/ppv_escrow/src/state/mod.rs
+@@ -35,7 +35,7 @@ mod tests {
+             + 8                   // state changed at
+             + 4 * 2               // milestone count + settled count
+             + 8 * 2               // milestone total + settled total
+-            + 40; // reserved
++            + 32 + 8; // approved_evidence, approved_at
+         assert_eq!(EscrowAgreement::INIT_SPACE, expected);
+         // Phases 3 and 4 fit inside the original reserved block, so the account
+         // stayed at 278 bytes. Phase 5 needed more than it had left and grew
+diff --git a/programs/ppv_escrow/src/state/proof.rs b/programs/ppv_escrow/src/state/proof.rs
+index 29fa0fe..e207e99 100644
+--- a/programs/ppv_escrow/src/state/proof.rs
++++ b/programs/ppv_escrow/src/state/proof.rs
+@@ -236,7 +236,8 @@ mod tests {
+             milestones_settled: 0,
+             milestone_total: 0,
+             settled_total: 0,
+-            reserved: [0; 40],
++            approved_evidence: Pubkey::default(),
++            approved_at: 0,
+         }
+     }
+ 
+diff --git a/tests/finality/remediation/README.md b/tests/finality/remediation/README.md
+new file mode 100644
+index 0000000..51cba73
+--- /dev/null
++++ b/tests/finality/remediation/README.md
+@@ -0,0 +1,10 @@
++# OF-ESC-01 prototype tests (unapproved proposal)
++
++    PPV_ANCHOR_TEST_GLOB=tests/finality/remediation/authorization.ts anchor test
++    PPV_INVARIANT_SEEDS=20260912,20260913,20260914 PPV_ANCHOR_TEST_GLOB=tests/finality/remediation/authorization.invariant.ts anchor test
++
++Mutation, for each guard G1 to G11, from a committed tree:
++
++    python3 -I tests/finality/remediation/mutate.py G1   # remove one guard
++    anchor build                                         # then both suites must fail
++    git checkout -- programs
+diff --git a/tests/finality/remediation/authorization.invariant.ts b/tests/finality/remediation/authorization.invariant.ts
+new file mode 100644
+index 0000000..d309b9c
+--- /dev/null
++++ b/tests/finality/remediation/authorization.invariant.ts
+@@ -0,0 +1,254 @@
++/**
++ * OF-ESC-01 randomized extension. The model is written from the design note,
++ * not from the program.
++ *
++ *   A1  success or refusal matches the model;
++ *   A2  a refused action changes no observed account;
++ *   A3  value is conserved and the vault holds exactly what was not paid out;
++ *   A4  the seller is paid only after a buyer signature authorized that money:
++ *       a settlement approval, a tranche approval or a concession.
++ */
++import assert from "node:assert/strict";
++import fc from "fast-check";
++import { AMOUNT, errorCode, harness, TRANCHE, type Actor, type Kind } from "./world";
++
++const SEQUENCES = Number(process.env.PPV_AUTH_SEQUENCES ?? 60);
++const SEEDS = (process.env.PPV_INVARIANT_SEEDS || "20260912").split(",").map(Number);
++
++type Wrong = "none" | "amount" | "recipient" | "terms";
++type Action =
++  | { kind: "fund" | "complete" | "refund" }
++  | { kind: "approve"; actor: Actor; wrong: Wrong; cite: number | null }
++  | { kind: "settle"; actor: Actor; cite: number | null }
++  | { kind: "dispute"; actor: Actor }
++  | { kind: "concede"; actor: "buyer" | "seller" }
++  | { kind: "mSubmit" | "mApprove"; index: number }
++  | { kind: "mSettle"; actor: Actor; index: number };
++
++type Model = {
++  type: Kind;
++  state: "open" | "funded" | "completed" | "disputed" | "settled" | "refunded";
++  approved: null | { cite: number | null };
++  tranches: ("pending" | "submitted" | "approved" | "settled")[];
++  paid: bigint;
++  buyerAuthorized: bigint;
++};
++
++/** Proof 0 is approved by the buyer; proof 1 is submitted only. */
++function refusal(m: Model, a: Action): string | null {
++  const party = (x: Actor) => x !== "attacker";
++  switch (a.kind) {
++    case "fund":
++      return m.state === "open" ? null : "state";
++    case "complete":
++      return m.type !== "milestone" && m.state === "funded" ? null : "state";
++    case "refund":
++      return m.state === "funded" || m.state === "completed" ? null : "state";
++    case "approve":
++      if (a.actor !== "buyer") return "NotTheBuyer";
++      if (m.state !== "completed") return "state";
++      if (m.approved) return "SettlementAlreadyApproved";
++      if (a.wrong !== "none") return "ApprovalMismatch";
++      return a.cite === 1 ? "ProofNotApproved" : null;
++    case "settle":
++      if (!party(a.actor) || m.state !== "completed") return "state";
++      if (a.cite === 1) return "ProofNotApproved";
++      if (!m.approved) return "SettlementNotApproved";
++      return a.cite !== null && a.cite !== m.approved.cite ? "ApprovedEvidenceMismatch" : null;
++    case "dispute":
++      if (!party(a.actor) || (m.state !== "funded" && m.state !== "completed")) return "state";
++      return m.approved ? "SettlementAlreadyApproved" : null;
++    case "concede":
++      return m.state === "disputed" ? null : "state";
++    case "mSubmit":
++    case "mApprove": {
++      if (m.type !== "milestone" || m.state !== "funded") return "state";
++      return m.tranches[a.index] === (a.kind === "mSubmit" ? "pending" : "submitted") ? null : "state";
++    }
++    case "mSettle":
++      if (m.type !== "milestone" || (m.state !== "funded" && m.state !== "disputed")) return "state";
++      return party(a.actor) && m.tranches[a.index] === "approved" ? null : "state";
++  }
++}
++
++function apply(m: Model, a: Action): void {
++  const remaining = AMOUNT - m.paid;
++  switch (a.kind) {
++    case "fund": m.state = "funded"; break;
++    case "complete": m.state = "completed"; break;
++    case "refund": m.state = "refunded"; break;
++    case "approve": m.approved = { cite: a.cite }; m.buyerAuthorized += remaining; break;
++    case "settle": m.paid = AMOUNT; m.state = "settled"; break;
++    case "dispute": m.state = "disputed"; break;
++    case "concede":
++      if (a.actor === "buyer") {
++        // Tranches already approved were counted then; the concession covers the rest.
++        m.buyerAuthorized = AMOUNT;
++        m.paid = AMOUNT;
++        m.state = "settled";
++      } else m.state = "refunded";
++      break;
++    case "mSubmit": m.tranches[a.index] = "submitted"; break;
++    case "mApprove": m.tranches[a.index] = "approved"; m.buyerAuthorized += TRANCHE; break;
++    case "mSettle":
++      m.tranches[a.index] = "settled";
++      m.paid += TRANCHE;
++      if (m.tranches.every((t) => t === "settled")) m.state = "settled";
++      break;
++  }
++}
++
++const actor = fc.oneof(
++  { weight: 5, arbitrary: fc.constant<Actor>("buyer") },
++  { weight: 5, arbitrary: fc.constant<Actor>("seller") },
++  { weight: 1, arbitrary: fc.constant<Actor>("attacker") },
++);
++const cite = fc.oneof(
++  { weight: 4, arbitrary: fc.constant<number | null>(null) },
++  { weight: 3, arbitrary: fc.constant<number | null>(0) },
++  { weight: 1, arbitrary: fc.constant<number | null>(1) },
++);
++const wrong = fc.oneof(
++  { weight: 4, arbitrary: fc.constant<Wrong>("none") },
++  { weight: 3, arbitrary: fc.constantFrom<Wrong>("amount", "recipient", "terms") },
++);
++const index = fc.constantFrom(0, 1);
++const approval = fc.record({ kind: fc.constant("approve" as const), actor, wrong, cite });
++// A well-formed approval resting on evidence nobody approved: too rare by chance.
++const unapprovedEvidence = fc.constant<Extract<Action, { kind: "approve" }>>({ kind: "approve", actor: "buyer", wrong: "none", cite: 1 });
++const settlement = fc.record({ kind: fc.constant("settle" as const), actor, cite });
++// Well-formed versions, so that the paying paths are reached on every seed.
++const validApproval = fc.record({
++  kind: fc.constant("approve" as const),
++  actor: fc.constant<Actor>("buyer"),
++  wrong: fc.constant<Wrong>("none"),
++  cite: fc.constantFrom<number | null>(null, 0),
++});
++const plainSettlement = fc.record({
++  kind: fc.constant("settle" as const),
++  actor: fc.constantFrom<Actor>("buyer", "seller"),
++  cite: fc.constant<number | null>(null),
++});
++const tranche = fc.record({ kind: fc.constant("mSettle" as const), actor, index });
++const action: fc.Arbitrary<Action> = fc.oneof(
++  { weight: 1, arbitrary: fc.record({ kind: fc.constantFrom("fund" as const, "complete" as const, "refund" as const) }) },
++  { weight: 4, arbitrary: approval },
++  { weight: 4, arbitrary: settlement },
++  { weight: 2, arbitrary: fc.record({ kind: fc.constant("dispute" as const), actor }) },
++  { weight: 1, arbitrary: fc.record({ kind: fc.constant("concede" as const), actor: fc.constantFrom("buyer" as const, "seller" as const) }) },
++  { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom("mSubmit" as const, "mApprove" as const), index }) },
++  { weight: 3, arbitrary: tranche },
++);
++// What is tried between an approval and its payout: a second approval or a dispute.
++const followUp: fc.Arbitrary<Action> = fc.oneof(
++  { weight: 2, arbitrary: validApproval },
++  { weight: 1, arbitrary: approval },
++  { weight: 1, arbitrary: fc.record({ kind: fc.constant("dispute" as const), actor }) },
++);
++// Refusals each guard exists for, offered at the point where only that guard applies.
++const approvalWith = (wrong: fc.Arbitrary<Wrong>, who: Actor = "buyer") =>
++  fc.record({ kind: fc.constant("approve" as const), actor: fc.constant(who), wrong, cite: fc.constant<number | null>(null) });
++const probes = fc.record({
++  early: fc.option(approvalWith(fc.constant<Wrong>("none")), { nil: null, freq: 2 }),
++  stranger: fc.option(approvalWith(fc.constant<Wrong>("none"), "seller"), { nil: null, freq: 2 }),
++  wrong: fc.option(approvalWith(fc.constantFrom<Wrong>("amount", "recipient", "terms")), { nil: null, freq: 4 }),
++  unapproved: fc.option(unapprovedEvidence, { nil: null, freq: 2 }),
++});
++const scenario = fc.record({
++  probes,
++  followUp,
++  type: fc.constantFrom<Kind>("escrow", "bounty", "milestone"),
++  depth: fc.integer({ min: 1, max: 4 }),
++  strikes: fc.tuple(
++    fc.oneof({ weight: 3, arbitrary: validApproval }, { weight: 2, arbitrary: approval }, { weight: 1, arbitrary: unapprovedEvidence }),
++    fc.oneof({ weight: 2, arbitrary: plainSettlement }, { weight: 1, arbitrary: settlement }),
++    tranche,
++  ),
++  tail: fc.array(action, { minLength: 2, maxLength: 12 }),
++});
++
++describe("OF-ESC-01 authorization invariants", () => {
++  const h = harness();
++  const coverage = new Map<string, number>();
++  const count = (name: string) => coverage.set(name, (coverage.get(name) ?? 0) + 1);
++  before(h.setup);
++
++  for (const seed of SEEDS) {
++    it(`holds A1 … A4 (seed ${seed})`, async () => {
++      await fc.assert(
++        fc.asyncProperty(scenario, async ({ type, depth, strikes, probes, followUp, tail }) => {
++          const w = await h.open(type);
++          await w.fund();
++          await w.submitProof(0);
++          await w.approveProof(0);
++          await w.submitProof(1);
++          const m: Model = { type, state: "funded", approved: null, tranches: ["pending", "pending"], paid: 0n, buyerAuthorized: 0n };
++          const [approve, settle, pay] = strikes;
++          const delivery = [probes.early, { kind: "complete" }, probes.stranger, probes.wrong, probes.unapproved]
++            .filter((x): x is Action => x !== null);
++          const prefix: Action[] = type === "milestone"
++            ? ([{ kind: "mSubmit", index: pay.index }, { kind: "mApprove", index: pay.index }, { kind: "dispute", actor: "buyer" }] as Action[]).slice(0, depth).concat(pay)
++            : delivery.concat(([approve, followUp, settle] as Action[]).slice(0, depth - 1), settle);
++          const seller = await h.sellerBalance();
++          const buyer = await h.buyerBalance();
++
++          for (const [step, a] of [...prefix, ...tail].entries()) {
++            const expected = refusal(m, a);
++            const before = await w.observe();
++            let error: any = null;
++            try {
++              if (a.kind === "approve") {
++                await w.approve(a.actor, {
++                  cite: a.cite,
++                  amount: a.wrong === "amount" ? AMOUNT - 1n : AMOUNT,
++                  recipient: a.wrong === "recipient" ? h.wallets.attacker.publicKey : h.wallets.seller.publicKey,
++                  terms: Array(32).fill(a.wrong === "terms" ? 8 : 7),
++                });
++              } else if (a.kind === "settle") await w.settle(a.actor, a.cite);
++              else if (a.kind === "dispute") await w.dispute(a.actor);
++              else if (a.kind === "concede") await w.concede(a.actor);
++              else if (a.kind === "mSubmit") await w.submitMilestone(a.index);
++              else if (a.kind === "mApprove") await w.approveMilestone(a.index);
++              else if (a.kind === "mSettle") await w.settleMilestone(a.index, a.actor);
++              else await w[a.kind]();
++            } catch (caught) {
++              error = caught;
++            }
++            const where = `step ${step} ${JSON.stringify(a)} ${type} model=${expected}`;
++            count("attempted");
++            assert.equal(error === null, expected === null, `${where}: program ${error ? `refused ${errorCode(error) ?? error}` : "accepted"}`);
++            if (expected !== null) {
++              assert.equal(await w.observe(), before, `${where}: A2`);
++              if (expected !== "state") count(`refused:${a.kind}:${expected}`);
++              continue;
++            }
++            apply(m, a);
++            count(`ok:${a.kind}${type === "bounty" && a.kind === "settle" ? ":bounty" : ""}`);
++            const vault = await h.vaultBalance(w.vault);
++            const paidToSeller = (await h.sellerBalance()) - seller;
++            const returnedToBuyer = (await h.buyerBalance()) - buyer;
++            const held = m.state === "refunded" ? 0n : AMOUNT - m.paid;
++            assert.equal(vault, held, `${where}: A3 vault`);
++            assert.equal(paidToSeller, m.paid, `${where}: A3 seller`);
++            assert.equal(paidToSeller + returnedToBuyer + vault, AMOUNT, `${where}: A3 conservation`);
++            assert.ok(paidToSeller <= m.buyerAuthorized, `${where}: A4`);
++          }
++        }),
++        { seed, numRuns: SEQUENCES, endOnFailure: true },
++      );
++    });
++  }
++
++  after(() => {
++    const got = Object.fromEntries([...coverage].sort());
++    console.log(`AUTH_COVERAGE ${JSON.stringify(got)}`);
++    const floors = [
++      "ok:approve", "ok:settle", "ok:settle:bounty", "ok:mSettle", "ok:dispute", "ok:concede", "ok:refund",
++      "refused:approve:NotTheBuyer", "refused:approve:ApprovalMismatch", "refused:approve:ProofNotApproved",
++      "refused:approve:SettlementAlreadyApproved", "refused:settle:SettlementNotApproved",
++      "refused:settle:ApprovedEvidenceMismatch", "refused:settle:ProofNotApproved",
++      "refused:dispute:SettlementAlreadyApproved",
++    ];
++    assert.deepEqual(floors.filter((name) => !got[name]), [], "authorization paths never reached");
++  });
++});
+diff --git a/tests/finality/remediation/authorization.ts b/tests/finality/remediation/authorization.ts
+new file mode 100644
+index 0000000..8416946
+--- /dev/null
++++ b/tests/finality/remediation/authorization.ts
+@@ -0,0 +1,147 @@
++/** OF-ESC-01 deterministic regressions. The [Gn] tag names the guard each one protects. */
++import assert from "node:assert/strict";
++import { Transaction } from "@solana/web3.js";
++import { AMOUNT, errorCode, harness, TERMS, TRANCHE, type Kind } from "./world";
++
++describe("OF-ESC-01 settlement authorization", () => {
++  const h = harness();
++  before(h.setup);
++
++  async function delivered(kind: Kind = "escrow") {
++    const w = await h.open(kind);
++    await w.fund();
++    await w.complete();
++    return w;
++  }
++  async function refuses(world: { observe(): Promise<string> }, run: () => Promise<unknown>, code: string) {
++    const before = await world.observe();
++    await assert.rejects(run(), (error) => (assert.equal(errorCode(error), code, String(error)), true));
++    assert.equal(await world.observe(), before, "a refused action changed state");
++  }
++
++  for (const kind of ["escrow", "bounty"] as const) {
++    it(`[G1] ${kind}: neither party can settle without the buyer's approval`, async () => {
++      const w = await delivered(kind);
++      await refuses(w, () => w.settle("seller"), "SettlementNotApproved");
++      await refuses(w, () => w.settle("buyer"), "SettlementNotApproved");
++    });
++
++    it(`${kind}: approval then payout happens exactly once, by either party`, async () => {
++      const w = await delivered(kind);
++      const before = await h.sellerBalance();
++      await w.approve();
++      assert.equal(await h.sellerBalance(), before, "approval moved money");
++      await w.settle("seller");
++      assert.equal((await h.sellerBalance()) - before, AMOUNT);
++      await refuses(w, () => w.settle("seller"), "BadState");
++      await refuses(w, () => w.approve(), "BadState");
++    });
++  }
++
++  it("[G2] only the buyer can approve", async () => {
++    const w = await delivered();
++    await refuses(w, () => w.approve("seller"), "NotTheBuyer");
++    await refuses(w, () => w.approve("attacker"), "NotTheBuyer");
++  });
++
++  it("[G3] nothing can be approved before delivery", async () => {
++    const w = await h.open("escrow");
++    await w.fund();
++    await refuses(w, () => w.approve(), "BadState");
++  });
++
++  it("[G4] an approval cannot be replaced or repeated", async () => {
++    const w = await delivered();
++    await w.submitProof(0);
++    await w.approveProof(0);
++    await w.approve();
++    await refuses(w, () => w.approve("buyer", { cite: 0 }), "SettlementAlreadyApproved");
++  });
++
++  it("[G5] the approval is bound to the amount", async () => {
++    const w = await delivered();
++    await refuses(w, () => w.approve("buyer", { amount: AMOUNT - 1n }), "ApprovalMismatch");
++  });
++
++  it("[G6] the approval is bound to the recipient", async () => {
++    const w = await delivered();
++    await refuses(w, () => w.approve("buyer", { recipient: h.wallets.attacker.publicKey }), "ApprovalMismatch");
++  });
++
++  it("[G7] the approval is bound to the terms", async () => {
++    const w = await delivered();
++    await refuses(w, () => w.approve("buyer", { terms: Array(32).fill(8) }), "ApprovalMismatch");
++  });
++
++  it("[G8] settlement cannot cite evidence the buyer did not name", async () => {
++    const w = await delivered();
++    for (const i of [0, 1]) {
++      await w.submitProof(i);
++      await w.approveProof(i);
++    }
++    await w.approve("buyer", { cite: 0 });
++    await refuses(w, () => w.settle("seller", 1), "ApprovedEvidenceMismatch");
++    await w.settle("seller", 0);
++  });
++
++  it("[G9] approval cannot rest on unapproved or revoked evidence", async () => {
++    const w = await delivered();
++    await w.submitProof(0);
++    await refuses(w, () => w.approve("buyer", { cite: 0 }), "ProofNotApproved");
++    await w.approveProof(0);
++    await w.revoke(0);
++    await refuses(w, () => w.approve("buyer", { cite: 0 }), "CoreProofRevoked");
++  });
++
++  it("revoking approved evidence removes the citation, not the payment", async () => {
++    const w = await delivered();
++    await w.submitProof(0);
++    await w.approveProof(0);
++    await w.approve("buyer", { cite: 0 });
++    await w.revoke(0);
++    await refuses(w, () => w.settle("seller", 0), "CoreProofRevoked");
++    await w.settle("seller");
++  });
++
++  it("[G10] approval cannot be taken back by opening a dispute", async () => {
++    const w = await delivered();
++    await w.approve();
++    await refuses(w, () => w.dispute("buyer"), "SettlementAlreadyApproved");
++    await w.settle("seller");
++  });
++
++  it("[G11] an approved tranche survives a later dispute", async () => {
++    const w = await h.open("milestone");
++    await w.fund();
++    await w.submitMilestone(0);
++    await w.approveMilestone(0);
++    await w.dispute("buyer");
++    const before = await h.sellerBalance();
++    await w.settleMilestone(0);
++    assert.equal((await h.sellerBalance()) - before, TRANCHE);
++    await refuses(w, () => w.settleMilestone(0), "MilestoneBadState");
++  });
++
++  it("an unapproved tranche is still not payable, disputed or not", async () => {
++    const w = await h.open("milestone");
++    await w.fund();
++    await w.submitMilestone(0);
++    await refuses(w, () => w.settleMilestone(0), "MilestoneBadState");
++    await w.dispute("buyer");
++    await refuses(w, () => w.settleMilestone(0), "MilestoneBadState");
++  });
++
++  it("keeps the seller's refund and both concessions", async () => {
++    const refunded = await delivered();
++    await refunded.approve();
++    await refunded.refund();
++    const sellerConcedes = await delivered();
++    await sellerConcedes.dispute("buyer");
++    await sellerConcedes.concede("seller");
++    const buyerConcedes = await delivered();
++    await buyerConcedes.dispute("seller");
++    const before = await h.sellerBalance();
++    await buyerConcedes.concede("buyer");
++    assert.equal((await h.sellerBalance()) - before, AMOUNT);
++  });
++});
+diff --git a/tests/finality/remediation/mutate.py b/tests/finality/remediation/mutate.py
+new file mode 100644
+index 0000000..a6131b8
+--- /dev/null
++++ b/tests/finality/remediation/mutate.py
+@@ -0,0 +1,25 @@
++import sys
++B='programs/ppv_escrow/src/'
++A=B+'state/agreement.rs'
++M={
++'G1':(B+'instructions/settle.rs','        .require_settlement_approved(cited_proof)?;','        .require_settleable(&signer)?;'),
++'G2':(A,'require_keys_eq!(*signer, self.creator, EscrowError::NotTheBuyer);\n        require!(self.state == AgreementState::Completed','require!(self.state == AgreementState::Completed'),
++'G3':(A,'require!(self.state == AgreementState::Completed, EscrowError::BadState);\n        require!(self.approved_at == 0','require!(self.approved_at == 0'),
++'G4':(A,'require!(self.approved_at == 0, EscrowError::SettlementAlreadyApproved);\n        require!(amount','require!(amount'),
++'G5':(A,'require!(amount == self.remaining(), EscrowError::ApprovalMismatch);',''),
++'G6':(A,'require!(*recipient == self.counterparty, EscrowError::ApprovalMismatch);',''),
++'G7':(A,'require!(*terms_hash == self.terms_hash, EscrowError::ApprovalMismatch);',''),
++'G8':(A,'require!(cited.map_or(true, |proof| proof == self.approved_evidence), EscrowError::ApprovedEvidenceMismatch);',''),
++'G9':(B+'instructions/approve_settlement.rs','require_cited_proof(&ctx.accounts.settlement_proof, &ctx.accounts.core_proof, &agreement_key,)?;','ctx.accounts.settlement_proof.as_ref().map(|p| p.key());'),
++'G10':(A,'        // Approval is final: a later dispute cannot take it back.\n','        #[cfg(any())]\n'),
++'G11':(B+'instructions/milestone.rs','ctx.accounts.agreement.require_milestone_payable()?;','ctx.accounts.agreement.require_milestone_active()?;'),
++}
++path,old,new=M[sys.argv[1]]
++s=open(path).read()
++# rustfmt may have re-wrapped a line: match ignoring whitespace runs.
++import re
++pat=r'\s*'.join(re.escape(t) for t in re.findall(r'\w+|[^\w\s]',old.replace('// Approval is final: a later dispute cannot take it back.','COMMENT')))
++pat=pat.replace('COMMENT',re.escape('// Approval is final: a later dispute cannot take it back.'))
++n,c=re.subn(pat,lambda m:new,s,count=1)
++assert c==1,(sys.argv[1],path)
++open(path,'w').write(n)
+diff --git a/tests/finality/remediation/world.ts b/tests/finality/remediation/world.ts
+new file mode 100644
+index 0000000..e4b73e6
+--- /dev/null
++++ b/tests/finality/remediation/world.ts
+@@ -0,0 +1,169 @@
++import * as anchor from "@coral-xyz/anchor";
++import { BN } from "@coral-xyz/anchor";
++import { createAssociatedTokenAccount, createMint, getAccount, mintTo, TOKEN_PROGRAM_ID } from "@solana/spl-token";
++import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
++import { createHash, randomBytes } from "node:crypto";
++
++export const AMOUNT = 1_000_000n;
++export const TRANCHE = AMOUNT / 2n;
++export const TERMS = Array(32).fill(7);
++export type Actor = "buyer" | "seller" | "attacker";
++export type Kind = "escrow" | "bounty" | "milestone";
++const u32 = (n: number) => {
++  const b = Buffer.alloc(4);
++  b.writeUInt32LE(n);
++  return b;
++};
++const commitment = { commitment: "confirmed" as const };
++
++export function harness() {
++  const provider = anchor.AnchorProvider.env();
++  anchor.setProvider(provider);
++  const escrow = anchor.workspace.PpvEscrow as any;
++  const core = anchor.workspace.PpvCore as any;
++  const connection = provider.connection;
++  const payer = (provider.wallet as anchor.Wallet).payer;
++  const wallets = { buyer: Keypair.generate(), seller: Keypair.generate(), attacker: Keypair.generate() };
++  let mint: PublicKey;
++  let buyerTokens: PublicKey;
++  let sellerTokens: PublicKey;
++
++  const pda = (program: PublicKey, ...seeds: (Buffer | Uint8Array)[]) =>
++    PublicKey.findProgramAddressSync(seeds, program)[0];
++
++  async function setup() {
++    for (const wallet of Object.values(wallets)) {
++      const latest = await connection.getLatestBlockhash("confirmed");
++      const signature = await connection.requestAirdrop(wallet.publicKey, 50 * LAMPORTS_PER_SOL);
++      await connection.confirmTransaction({ signature, ...latest }, "confirmed");
++    }
++    mint = await createMint(connection, payer, payer.publicKey, null, 6);
++    buyerTokens = await createAssociatedTokenAccount(connection, payer, mint, wallets.buyer.publicKey);
++    sellerTokens = await createAssociatedTokenAccount(connection, payer, mint, wallets.seller.publicKey);
++    await mintTo(connection, payer, mint, buyerTokens, payer, AMOUNT * 10_000n);
++  }
++
++  async function open(kind: Kind) {
++    const id = new BN(randomBytes(7));
++    const creator = wallets.buyer.publicKey;
++    const agreement = pda(escrow.programId, Buffer.from("agreement"), creator.toBuffer(), id.toArrayLike(Buffer, "le", 8));
++    const vaultAuthority = pda(escrow.programId, Buffer.from("vault"), agreement.toBuffer());
++    const vault = pda(escrow.programId, Buffer.from("vault_token"), agreement.toBuffer());
++    const type = kind === "escrow" ? { escrow: {} } : kind === "bounty" ? { bounty: {} } : { milestoneContract: {} };
++    await escrow.methods
++      .initializeAgreement(id, wallets.seller.publicKey, type, new BN(AMOUNT.toString()), TERMS)
++      .accounts({ creator, mint, agreement, vaultAuthority, vault, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId })
++      .signers([wallets.buyer])
++      .rpc(commitment);
++
++    const proof = (i: number) => pda(escrow.programId, Buffer.from("proof"), agreement.toBuffer(), u32(i));
++    const coreProof = (i: number) => {
++      const proofId = createHash("sha256")
++        .update(Buffer.concat([Buffer.from("ppv:escrow:core-proof:v1"), agreement.toBuffer(), u32(i)]))
++        .digest()
++        .subarray(0, 16);
++      return pda(core.programId, Buffer.from("proof"), wallets.seller.publicKey.toBuffer(), proofId);
++    };
++    const milestone = (i: number) => pda(escrow.programId, Buffer.from("milestone"), agreement.toBuffer(), u32(i));
++    const citation = (i: number | null) => ({
++      settlementProof: i === null ? null : proof(i),
++      coreProof: i === null ? null : coreProof(i),
++    });
++
++    if (kind === "milestone") {
++      for (const i of [0, 1]) {
++        await escrow.methods
++          .createMilestone(new BN(TRANCHE.toString()), Array(32).fill(31 + i))
++          .accounts({ creator, agreement, milestone: milestone(i), systemProgram: SystemProgram.programId })
++          .signers([wallets.buyer])
++          .rpc(commitment);
++      }
++    }
++
++    const signed = (builder: any, actor: Actor): Promise<string> => builder.signers([wallets[actor]]).rpc(commitment);
++    const world = {
++      agreement,
++      vault,
++      proof,
++      milestone,
++      fund: () =>
++        signed(escrow.methods.fund().accounts({ buyer: creator, agreement, mint, vault, funderTokenAccount: buyerTokens, tokenProgram: TOKEN_PROGRAM_ID }), "buyer"),
++      complete: () =>
++        signed(escrow.methods.markCompleted().accounts({ seller: wallets.seller.publicKey, agreement }), "seller"),
++      submitProof: (i: number) =>
++        signed(
++          escrow.methods.submitProof(Array(32).fill(12), Array(32).fill(0)).accounts({
++            submitter: wallets.seller.publicKey,
++            agreement,
++            proof: proof(i),
++            coreProof: coreProof(i),
++            coreEventAuthority: pda(core.programId, Buffer.from("__event_authority")),
++            ppvCoreProgram: core.programId,
++            systemProgram: SystemProgram.programId,
++          }),
++          "seller",
++        ),
++      approveProof: (i: number) =>
++        signed(escrow.methods.approveProof().accounts({ decider: creator, agreement, proof: proof(i) }), "buyer"),
++      revoke: (i: number) =>
++        signed(core.methods.revokeProof().accounts({ authority: wallets.seller.publicKey, proof: coreProof(i) }), "seller"),
++      approve: (
++        actor: Actor = "buyer",
++        over: { amount?: bigint; recipient?: PublicKey; terms?: number[]; cite?: number | null } = {},
++      ) =>
++        signed(
++          escrow.methods
++            .approveSettlement(
++              new BN((over.amount ?? AMOUNT).toString()),
++              over.recipient ?? wallets.seller.publicKey,
++              over.terms ?? TERMS,
++            )
++            .accounts({ buyer: wallets[actor].publicKey, agreement, ...citation(over.cite ?? null) }),
++          actor,
++        ),
++      settle: (actor: Actor = "seller", cite: number | null = null) =>
++        signed(
++          escrow.methods.settle().accounts({ signer: wallets[actor].publicKey, agreement, mint, vault, vaultAuthority, sellerTokenAccount: sellerTokens, ...citation(cite), tokenProgram: TOKEN_PROGRAM_ID }),
++          actor,
++        ),
++      dispute: (actor: Actor) =>
++        signed(escrow.methods.openDispute(Array(32).fill(5)).accounts({ party: wallets[actor].publicKey, agreement }), actor),
++      concede: (actor: "buyer" | "seller") =>
++        signed(
++          escrow.methods.resolveDispute().accounts({ signer: wallets[actor].publicKey, agreement, mint, vault, vaultAuthority, destination: actor === "buyer" ? sellerTokens : buyerTokens, tokenProgram: TOKEN_PROGRAM_ID }),
++          actor,
++        ),
++      refund: () =>
++        signed(escrow.methods.refund().accounts({ seller: wallets.seller.publicKey, agreement, mint, vault, vaultAuthority, buyerTokenAccount: buyerTokens, tokenProgram: TOKEN_PROGRAM_ID }), "seller"),
++      submitMilestone: (i: number) =>
++        signed(escrow.methods.submitMilestone().accounts({ signer: wallets.seller.publicKey, agreement, milestone: milestone(i) }), "seller"),
++      approveMilestone: (i: number) =>
++        signed(escrow.methods.approveMilestone().accounts({ signer: creator, agreement, milestone: milestone(i) }), "buyer"),
++      settleMilestone: (i: number, actor: Actor = "seller") =>
++        signed(
++          escrow.methods.settleMilestone().accounts({ signer: wallets[actor].publicKey, agreement, milestone: milestone(i), mint, vault, vaultAuthority, sellerTokenAccount: sellerTokens, ...citation(null), tokenProgram: TOKEN_PROGRAM_ID }),
++          actor,
++        ),
++      /** Every account an action could change. */
++      observe: async () => {
++        const keys = [agreement, vault, buyerTokens, sellerTokens, proof(0), proof(1), milestone(0), milestone(1)];
++        const infos = await connection.getMultipleAccountsInfo(keys, "confirmed");
++        return infos.map((info) => info?.data.toString("base64") ?? "-").join("|");
++      },
++    };
++    return world;
++  }
++
++  const balance = async (key: PublicKey) => (await getAccount(connection, key, "confirmed")).amount;
++  return {
++    escrow,
++    wallets,
++    setup,
++    open,
++    sellerBalance: () => balance(sellerTokens),
++    buyerBalance: () => balance(buyerTokens),
++    vaultBalance: balance,
++  };
++}
++
++export const errorCode = (error: any): string | undefined => error?.error?.errorCode?.code;

@@ -21,6 +21,15 @@ throwaway keys. A source-text test asserts that code exists, not that it behaves
 | Wrong connected wallet at handoff | unit and source-text checks only | partial |
 | Two real wallets on devnet, desktop and mobile | never run | **blocked** on founder |
 
+## Localnet run, 2026-12-22
+
+Local validator, ephemeral program ids and keys. App harness at web `2c78155`.
+
+| Program build | PPV suite | C01 | C02 | C03 | C04 | C05 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `7c4ea67` (app pin) | 100 passing | PASS | PASS | PASS | PASS | not applicable (program present) |
+| `83b5e88` (Commerce release) | 100 passing | PASS | PASS | PASS | PASS | not applicable (program present) |
+
 ## Founder devnet checklist (each signature is yours to make)
 
 1. Two funded devnet wallets, one desktop and one mobile.

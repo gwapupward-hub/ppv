@@ -17,6 +17,11 @@ until a separate, explicit activation decision.
 The released binary predates the RR13-001 fix (settlement citing a revoked
 `ppv_core` commitment).
 
+**Hold: OF-ESC-01 (P0, open).** No upgrade is proposed or approved while the
+candidate still lets a seller settle without the buyer. See
+[finality/of-esc-01-remediation-design.md](finality/of-esc-01-remediation-design.md).
+The candidate below fixes RR13-001 only and therefore does **not** qualify.
+
 ## Candidate, as rebuilt on 2026-12-22 (not approved)
 
 Commit `e574c69570979081e34e0358673c62f87ba9220d` (frozen RR-13 target):

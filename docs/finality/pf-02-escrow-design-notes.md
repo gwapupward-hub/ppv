@@ -4,6 +4,10 @@ Design and threat analysis only. No program change is made or authorised here.
 
 ## OF-ESC-01: the seller can settle without the buyer
 
+> **Superseded 2026-12-22** by
+> [of-esc-01-remediation-design.md](of-esc-01-remediation-design.md): P0 blocker,
+> explicit buyer approval instead of option B's review window.
+
 `mark_completed` is signed by the seller alone. `settle` accepts either party once
 the agreement is `Completed`. A seller can therefore send both in one transaction
 and receive the whole vault. The buyer signs nothing after `fund`, and

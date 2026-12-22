@@ -38,6 +38,15 @@ test("the manifest keeps mainnet and custody closed and counts shared signers", 
   assert.equal(shared.length, 1);
 });
 
+test("an open P0 blocker keeps custody closed and is recorded where the gate is read", () => {
+  const open = manifest.releaseBlockers.filter((blocker) => blocker.severity === "P0" && blocker.status === "OPEN");
+  assert.ok(open.some((blocker) => blocker.id === "OF-ESC-01"), "OF-ESC-01 is closed only with a reviewed fix");
+  assert.equal(manifest.custodyGate, "CLOSED");
+  for (const path of [["docs", "deployment-gates.md"], ["docs", "security", "rr13", "finding-register.md"]]) {
+    for (const blocker of open) assert.ok(read(...path).includes(blocker.id), `${path.join("/")} omits ${blocker.id}`);
+  }
+});
+
 test("status documents do not describe a deployed program as undeployed", () => {
   const stale = [
     /local validator only/i,

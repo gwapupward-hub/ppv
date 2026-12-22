@@ -67,6 +67,11 @@ authorizes nothing, and it does not move the custody gate below.
 
 **CUSTODY GATE: CLOSED.**
 
+**P0 custody-release blocker, OF-ESC-01 (OPEN).** On a plain escrow or bounty the
+seller can `mark_completed` and `settle` without the buyer. No Escrow release,
+activation or value use is permitted while it is open. See
+[finality/of-esc-01-remediation-design.md](finality/of-esc-01-remediation-design.md).
+
 `ppv_escrow` holds value. It passes F0 and F1 like any other program in the
 workspace, and that authorizes nothing beyond a local validator.
 

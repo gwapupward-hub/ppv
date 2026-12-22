@@ -5,6 +5,9 @@
   "basis": "committed deployment evidence, matched against devnet on 2026-12-22 (see pf-00-baseline.md)",
   "mainnetAuthorized": false,
   "custodyGate": "CLOSED",
+  "releaseBlockers": [
+    { "id": "OF-ESC-01", "severity": "P0", "program": "ppv_escrow", "status": "OPEN" }
+  ],
   "rr13": "OPEN",
   "legalReview": "OPEN",
   "f06": "OPEN_NARROWED",
