@@ -16,7 +16,7 @@ repository's CI, and not by any single key.
 | Program | `9cWE41ZDNQChvFrRoVuPQDeoVLg46ACTiZRCZaBZzfwU` |
 | ProgramData | `FfEQrpiQSzxUErCBkXCukbt26JivKiExA6HswMpQkiSA` |
 | Upgrade authority | `B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX` (Squads vault PDA) |
-| Multisig | `ESFGq4U2XjMtVTigLPtp4bkx9cpSVmTw39YW84wKts33`, threshold 2 of 3 |
+| Multisig | `74QtzVgvK5Ks7ttty8mWzpijyBdw145QPtLKBhDCCAxt`, threshold 2 of 3, time lock 0 (read from devnet at finalized commitment, 2026-12-22) |
 
 Sprint 1 deliberately stops at a written runbook. Automating the upgrade is its
 own piece of work, and an upgrade path that is automated before it is understood
