@@ -97,7 +97,7 @@ jobs:
           - { name: Guard mutants 1, run: ./scripts/build-programs.sh && ./scripts/mutation-qualify-guards.sh --shard 0/3 }
           - { name: Guard mutants 2, run: ./scripts/build-programs.sh && ./scripts/mutation-qualify-guards.sh --shard 1/3 }
           - { name: Guard mutants 3, run: ./scripts/build-programs.sh && ./scripts/mutation-qualify-guards.sh --shard 2/3 }
-          - { name: Local rehearsals, run: ./scripts/build-programs.sh && ./scripts/rehearse-localnet.sh }
+          - { name: Local rehearsals, run: ./scripts/build-programs.sh && ./scripts/rehearse-localnet.sh && ./scripts/build-recovery.sh "$RUNNER_TEMP/recovery" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

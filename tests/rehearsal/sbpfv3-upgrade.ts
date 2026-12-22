@@ -198,6 +198,11 @@ async function legacy(kind: "escrow" | "milestone") {
         }),
         "seller",
       ),
+    // Without evidence, which only agreements that accepted deadlines must give.
+    complete: () =>
+      run(escrow.methods.markCompleted().accounts({ seller: seller.publicKey, agreement, terms: null, evidence: null, coreProof: null }), "seller"),
+    dispute: () =>
+      run(escrow.methods.openDispute(Array(32).fill(5)).accounts({ party: buyer.publicKey, agreement, terms: null, milestone: null }), "buyer"),
     refund: () =>
       run(escrow.methods.refund().accounts({ seller: seller.publicKey, ...custody, buyerTokenAccount: buyerTokens }), "seller"),
     concedeToBuyer: () =>
@@ -262,9 +267,9 @@ async function main() {
   }
 
   console.log("\n2. State created by the released v0 programs (they still execute)");
-  const made = await Promise.all(["escrow", "escrow", "escrow", "escrow", "escrow", "milestone", "escrow", "escrow"].map((k) => legacy(k as any)));
-  const [delivered, funded, unfunded, disputed, selfSettled, tranches, evidenced, mixed] = made;
-  for (const a of [delivered, funded, disputed, selfSettled, evidenced, mixed]) await a.fund(oldEscrow);
+  const made = await Promise.all(["escrow", "escrow", "escrow", "escrow", "escrow", "milestone", "escrow", "escrow", "escrow"].map((k) => legacy(k as any)));
+  const [delivered, funded, unfunded, disputed, selfSettled, tranches, evidenced, mixed, undelivered] = made;
+  for (const a of [delivered, funded, disputed, selfSettled, evidenced, mixed, undelivered]) await a.fund(oldEscrow);
   await tranches.oldTranche(0);
   await tranches.oldTranche(1);
   await tranches.fund(oldEscrow);
@@ -358,7 +363,12 @@ async function main() {
   await funded.refund();
   assert.deepEqual([await funded.returned(), await funded.vaulted()], [AMOUNT, 0]);
   ok("funded v0 agreement: the seller's refund still returns everything");
-  await refused("unfunded v0 agreement: cannot be funded without terms", unfunded.fund(escrow, { terms: null }), /Terms/);
+  await refused("unfunded v0 agreement: cannot be funded without terms", unfunded.fund(escrow, { terms: null }), /Terms|IngressClosed/);
+  await undelivered.complete();
+  await undelivered.dispute();
+  await undelivered.concedeToBuyer();
+  assert.deepEqual([await undelivered.returned(), await undelivered.vaulted()], [AMOUNT, 0]);
+  ok("funded v0 agreement: delivered, disputed and conceded through the new program");
   await unfunded.cancel();
   ok("unfunded v0 agreement: can be cancelled");
   await disputed.concedeToBuyer();

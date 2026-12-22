@@ -53,6 +53,7 @@ pub mod ppv_escrow {
         amount: u64,
         terms_hash: [u8; 32],
     ) -> Result<()> {
+        require!(INGRESS_OPEN, errors::EscrowError::IngressClosed);
         instructions::initialize_agreement::handle_initialize_agreement(
             ctx,
             agreement_id,
@@ -66,6 +67,7 @@ pub mod ppv_escrow {
     /// Buyer-only, `Open`-only. Moves exactly `agreement.amount` into the
     /// canonical vault, then records the transition.
     pub fn fund(ctx: Context<Fund>) -> Result<()> {
+        require!(INGRESS_OPEN, errors::EscrowError::IngressClosed);
         instructions::fund::handle_fund(ctx)
     }
 

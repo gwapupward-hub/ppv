@@ -120,4 +120,6 @@ pub enum EscrowError {
     NothingDelivered,
     #[msg("Only the recipient may choose another of its token accounts")]
     DestinationNotCanonical,
+    #[msg("This build accepts no new agreements or deposits")]
+    IngressClosed,
 }

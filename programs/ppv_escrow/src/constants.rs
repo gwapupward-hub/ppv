@@ -39,6 +39,10 @@ pub const MILESTONE_SEED: &[u8] = b"milestone";
 /// Namespace of an agreement's accepted deadlines.
 pub const TERMS_SEED: &[u8] = b"terms";
 
+/// False only in the recovery build. Guards the two instructions that take on
+/// new obligations; nothing that pays, refunds, expires or decides reads it.
+pub const INGRESS_OPEN: bool = !cfg!(feature = "ingress-closed");
+
 /// The SPL Associated Token Account program, whose addresses name each wallet's
 /// canonical account for a mint. Derived here rather than through `anchor-spl`'s
 /// feature, which would add a dependency for one constant.
