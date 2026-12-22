@@ -44,6 +44,9 @@ pub enum AgreementState {
     Cancelled,
     Disputed,
     Refunded,
+    /// The buyer has authorized the payout. Appended, so earlier states keep
+    /// their bytes.
+    Approved,
 }
 
 impl AgreementState {
@@ -88,4 +91,6 @@ pub enum MilestoneState {
     Submitted,
     Approved,
     Settled,
+    /// Never delivered by its deadline; its amount went back to the buyer.
+    Expired,
 }

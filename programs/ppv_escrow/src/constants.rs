@@ -33,3 +33,6 @@ pub const CORE_PROOF_ID_DOMAIN: &[u8] = b"ppv:escrow:core-proof:v1";
 /// Namespace of a milestone. As with proofs, the agreement is in the seeds, so
 /// one agreement's milestones cannot affect another's.
 pub const MILESTONE_SEED: &[u8] = b"milestone";
+
+/// Namespace of an agreement's accepted deadlines.
+pub const TERMS_SEED: &[u8] = b"terms";

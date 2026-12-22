@@ -4,11 +4,13 @@ pub mod enums;
 mod lifecycle_model;
 pub mod milestone;
 pub mod proof;
+pub mod terms;
 
 pub use agreement::*;
 pub use enums::*;
 pub use milestone::*;
 pub use proof::*;
+pub use terms::*;
 
 #[cfg(test)]
 mod tests {
@@ -35,7 +37,7 @@ mod tests {
             + 8                   // state changed at
             + 4 * 2               // milestone count + settled count
             + 8 * 2               // milestone total + settled total
-            + 40; // reserved
+            + 32 + 8; // approved_evidence, expired_total
         assert_eq!(EscrowAgreement::INIT_SPACE, expected);
         // Phases 3 and 4 fit inside the original reserved block, so the account
         // stayed at 278 bytes. Phase 5 needed more than it had left and grew

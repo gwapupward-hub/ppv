@@ -85,6 +85,10 @@ pub fn handle_settle(ctx: Context<Settle>) -> Result<()> {
         &agreement_key,
     )?;
 
+    ctx.accounts
+        .agreement
+        .require_cited_as_approved(cited_proof)?;
+
     pay_out_of_vault(
         &ctx.accounts.token_program,
         &mut ctx.accounts.vault,

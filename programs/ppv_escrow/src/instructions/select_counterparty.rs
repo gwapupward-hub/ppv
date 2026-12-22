@@ -1,8 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::AGREEMENT_SEED;
+use crate::constants::{AGREEMENT_SEED, TERMS_SEED};
+use crate::errors::EscrowError;
 use crate::events::CounterpartyAssigned;
-use crate::state::EscrowAgreement;
+use crate::state::{AgreementState, AgreementTerms, EscrowAgreement};
 
 /// Naming the wallet a bounty will pay.
 ///
@@ -30,6 +31,8 @@ pub struct SelectCounterparty<'info> {
         bump = agreement.bump,
     )]
     pub agreement: Account<'info, EscrowAgreement>,
+    #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
+    pub terms: Option<Account<'info, AgreementTerms>>,
 }
 
 pub fn handle_select_counterparty(
@@ -42,6 +45,17 @@ pub fn handle_select_counterparty(
         .require_counterparty_assignable(&creator)?;
 
     let now = Clock::get()?.unix_timestamp;
+    // Nobody is selected into an obligation that has already run out.
+    if ctx.accounts.agreement.requires_terms()
+        && ctx.accounts.agreement.state == AgreementState::Funded
+    {
+        let terms = ctx
+            .accounts
+            .terms
+            .as_ref()
+            .ok_or(EscrowError::TermsRequired)?;
+        terms.require_window_open(terms.delivery_deadline, now)?;
+    }
     let agreement = &mut ctx.accounts.agreement;
     agreement.record_counterparty(counterparty, now)?;
 

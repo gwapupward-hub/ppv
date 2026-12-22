@@ -74,7 +74,7 @@ Deliberately narrow, and stated so it cannot be overclaimed.
 | Covered now | Not covered |
 | --- | --- |
 | `AgreementType::Escrow`, `MilestoneContract` and `Bounty` | `Invoice`, `Contract`, `ProofOnly` — refused at initialization, so unreachable |
-| `fund`, `mark_completed`, `settle`, `cancel`, `refund`, `open_dispute`, `resolve_dispute`, `select_counterparty`, `create_milestone`, `submit_milestone`, `approve_milestone`, `reject_milestone`, `settle_milestone` | **`submit_proof`, `approve_proof`, `reject_proof`, and settlement citing an approved proof** |
+| `fund`, `mark_completed`, `approve_settlement`, `settle`, `cancel`, `refund`, `open_dispute`, `resolve_dispute`, `select_counterparty`, `create_milestone`, `submit_milestone`, `approve_milestone`, `reject_milestone`, `settle_milestone` | **`submit_proof`, `approve_proof`, `reject_proof`, and settlement citing an approved proof** |
 | buyer, seller, attacker, outsider, and wrong-mint variants of buyer and seller | arbiters, third-party cranks |
 | classic SPL Token | **Token-2022 and its extensions** |
 | single-payment settlement, partial payouts, and `settled_total` accounting across tranches | fee math (no fee path exists) |
@@ -95,7 +95,11 @@ deterministic suite asserts `CannotDecideOwnProof`, `ProofAlreadyDecided`,
 `ProofNotApproved`, `ProofAgreementMismatch` and `CoreProofMismatch` against a
 real validator, and the RR-6 live run carries two escrow `Proof` PDAs, two
 `ppv_core` records and a proof-backed settlement. What it lacks is the
-randomized tier and the mutation tier that every other custody path now has.
+randomized tier and the mutation tier that every other custody path now has in
+this gate. Three further suites sit outside it: `proof-lifecycle.invariant.ts`
+(PR-1 … PR-6), `authorization.invariant.ts` (buyer authorization) and
+`maep.invariant.ts` (accepted deadlines and expiry). The model here proposes
+and accepts far-future deadlines so that expiry never fires under it.
 See `docs/security/rr13/06-test-and-evidence-map.md`.
 
 ## The invariants

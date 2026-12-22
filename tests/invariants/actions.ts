@@ -125,6 +125,7 @@ export type AccountVariant = {
 export type ActionKind =
   | "fund"
   | "complete"
+  | "approveSettlement"
   | "settle"
   | "cancel"
   | "refund"
@@ -142,6 +143,7 @@ type Common = { actor: Actor; accounts: AccountVariant };
 export type GeneratedAction =
   | ({ kind: "fund" } & Common)
   | ({ kind: "complete" } & Common)
+  | ({ kind: "approveSettlement" } & Common)
   | ({ kind: "settle" } & Common)
   | ({ kind: "cancel" } & Common)
   | ({ kind: "refund" } & Common)
@@ -164,6 +166,7 @@ export type Scenario = {
 const RELEVANT: Record<ActionKind, Array<keyof AccountVariant>> = {
   fund: ["agreement", "mint", "vault", "source"],
   complete: ["agreement"],
+  approveSettlement: ["agreement"],
   settle: ["agreement", "mint", "vault", "vaultAuthority", "destination"],
   cancel: ["agreement"],
   refund: ["agreement", "mint", "vault", "vaultAuthority", "destination"],

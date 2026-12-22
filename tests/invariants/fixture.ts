@@ -35,6 +35,8 @@ const VAULT_TOKEN_SEED = new TextEncoder().encode("vault_token");
 export const DECIMALS = 6;
 /** One token, at six decimals. Small enough to mint a large supply against. */
 export const AMOUNT = 1_000_000n;
+/** Far enough away that nothing in the property runs expires. */
+export const DEADLINE = new BN(Math.floor(Date.now() / 1000) + 90 * 86_400);
 
 export type AgreementAddresses = {
   agreement: PublicKey;
@@ -273,7 +275,12 @@ export async function buildFixture(
     0,
   );
   await escrow.methods
-    .createMilestone(new BN(AMOUNT.toString()), Array<number>(32).fill(17))
+    .proposeTerms(DEADLINE, new BN(0), new BN(0))
+    .accounts({ buyer: outsider.publicKey, agreement: unrelatedContract.agreement })
+    .signers([outsider])
+    .rpc({ commitment: "confirmed" });
+  await escrow.methods
+    .createMilestone(new BN(AMOUNT.toString()), Array<number>(32).fill(17), DEADLINE)
     .accounts({
       creator: outsider.publicKey,
       agreement: unrelatedContract.agreement,

@@ -208,6 +208,7 @@ describe("PPV protocol invariants (property-based)", function () {
     // reporting a green gate over an unexercised state machine.
     assert.ok(coverage.fundings > 0, "no funding ever succeeded");
     assert.ok(coverage.completions > 0, "no completion ever succeeded");
+    assert.ok(coverage.approvals > 0, "no settlement approval ever succeeded");
     assert.ok(
       coverage.settlements > 0,
       "no settlement ever succeeded — PPV-P3 and PPV-P4 were never exercised",

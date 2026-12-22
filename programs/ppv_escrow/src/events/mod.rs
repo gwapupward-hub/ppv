@@ -1,11 +1,13 @@
 pub mod agreement;
 pub mod dispute;
+pub mod expiry;
 pub mod milestone;
 pub mod proof;
 pub mod settlement;
 
 pub use agreement::*;
 pub use dispute::*;
+pub use expiry::*;
 pub use milestone::*;
 pub use proof::*;
 pub use settlement::*;

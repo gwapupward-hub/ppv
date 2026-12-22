@@ -1,10 +1,10 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
-use crate::constants::{AGREEMENT_SEED, VAULT_TOKEN_SEED};
+use crate::constants::{AGREEMENT_SEED, TERMS_SEED, VAULT_TOKEN_SEED};
 use crate::errors::EscrowError;
 use crate::events::AgreementFunded;
-use crate::state::EscrowAgreement;
+use crate::state::{AgreementTerms, EscrowAgreement};
 
 #[event_cpi]
 #[derive(Accounts)]
@@ -38,6 +38,8 @@ pub struct Fund<'info> {
     )]
     pub funder_token_account: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
+    #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
+    pub terms: Option<Account<'info, AgreementTerms>>,
 }
 
 pub fn handle_fund(ctx: Context<Fund>) -> Result<()> {
@@ -54,6 +56,18 @@ pub fn handle_fund(ctx: Context<Fund>) -> Result<()> {
             EscrowError::MilestonesNotFullyScheduled
         );
     }
+
+    // No money enters without an agreed way out. An unassigned bounty has no
+    // one to accept yet; its winner accepts before delivering.
+    let terms = ctx
+        .accounts
+        .terms
+        .as_ref()
+        .ok_or(EscrowError::TermsRequired)?;
+    if ctx.accounts.agreement.has_counterparty() {
+        require!(terms.is_accepted(), EscrowError::TermsNotAccepted);
+    }
+    terms.require_window_open(terms.delivery_deadline, Clock::get()?.unix_timestamp)?;
 
     let amount = ctx.accounts.agreement.amount;
     let balance_before = ctx.accounts.vault.amount;

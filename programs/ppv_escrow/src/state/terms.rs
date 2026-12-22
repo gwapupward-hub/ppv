@@ -1,0 +1,223 @@
+//! MAEP: the deadlines both parties accepted.
+//!
+//! Every rule takes `now` as an argument, so the exact boundaries are unit
+//! tested without a validator. The boundary is one rule: an obligation may be
+//! delivered while `now <= effective deadline`, and may expire only once
+//! `now > effective deadline`.
+
+use anchor_lang::prelude::*;
+
+use crate::errors::EscrowError;
+
+pub const TERMS_SCHEMA_VERSION: u8 = 1;
+
+/// No deadline or review period may reach further than this from the moment it
+/// is agreed. Without a bound, "never" could be written as a very large number.
+pub const MAX_HORIZON_SECONDS: i64 = 365 * 24 * 60 * 60;
+
+/// A separate account rather than new fields on the agreement: existing
+/// agreement accounts keep their size and need no migration.
+#[account]
+#[derive(InitSpace)]
+pub struct AgreementTerms {
+    pub schema_version: u8,
+    pub bump: u8,
+    pub agreement: Pubkey,
+    /// Bumped by every change both parties agreed to.
+    pub version: u32,
+    /// The version the seller accepted. Zero means not yet accepted.
+    pub accepted_version: u32,
+    pub delivery_deadline: i64,
+    pub grace_seconds: i64,
+    /// Recorded and accepted, but its expiry moves no money. See the MAEP
+    /// specification: the outcome of buyer silence is not yet decided.
+    pub review_seconds: i64,
+    /// A buyer-proposed longer grace awaiting the seller, or zero.
+    pub proposed_grace_seconds: i64,
+    pub accepted_at: i64,
+    pub reserved: [u8; 32],
+}
+
+impl AgreementTerms {
+    pub fn is_accepted(&self) -> bool {
+        self.accepted_version != 0 && self.accepted_version == self.version
+    }
+
+    /// `base` is the agreement's or the tranche's delivery deadline.
+    pub fn effective_deadline(&self, base: i64) -> Result<i64> {
+        Ok(base
+            .checked_add(self.grace_seconds)
+            .ok_or(EscrowError::Overflow)?)
+    }
+
+    pub fn require_window_open(&self, base: i64, now: i64) -> Result<()> {
+        require!(
+            now <= self.effective_deadline(base)?,
+            EscrowError::DeadlinePassed
+        );
+        Ok(())
+    }
+
+    pub fn require_expired(&self, base: i64, now: i64) -> Result<()> {
+        require!(
+            now > self.effective_deadline(base)?,
+            EscrowError::DeadlineNotReached
+        );
+        Ok(())
+    }
+
+    pub fn require_valid(deadline: i64, grace: i64, review: i64, now: i64) -> Result<()> {
+        require!(deadline > now && grace >= 0, EscrowError::InvalidDeadline);
+        require!(
+            (0..=MAX_HORIZON_SECONDS).contains(&review),
+            EscrowError::InvalidDeadline
+        );
+        let end = deadline
+            .checked_add(grace)
+            .ok_or(EscrowError::InvalidDeadline)?;
+        require!(
+            end.saturating_sub(now) <= MAX_HORIZON_SECONDS,
+            EscrowError::InvalidDeadline
+        );
+        Ok(())
+    }
+
+    /// The seller signs the values it saw, so acceptance cannot be applied to
+    /// different ones.
+    pub fn require_acceptable(
+        &self,
+        deadline: i64,
+        grace: i64,
+        review: i64,
+        now: i64,
+    ) -> Result<()> {
+        require!(!self.is_accepted(), EscrowError::TermsAlreadyAccepted);
+        require!(
+            deadline == self.delivery_deadline
+                && grace == self.grace_seconds
+                && review == self.review_seconds,
+            EscrowError::TermsMismatch
+        );
+        self.require_window_open(self.delivery_deadline, now)
+    }
+
+    pub fn record_accepted(&mut self, now: i64) {
+        self.accepted_version = self.version;
+        self.accepted_at = now;
+    }
+
+    /// Grace only ever grows, and only while the current window is open, so an
+    /// expired obligation is never brought back.
+    pub fn require_extension_proposable(&self, grace: i64, now: i64) -> Result<()> {
+        require!(self.is_accepted(), EscrowError::TermsNotAccepted);
+        self.require_window_open(self.delivery_deadline, now)?;
+        require!(grace > self.grace_seconds, EscrowError::InvalidDeadline);
+        let end = self
+            .delivery_deadline
+            .checked_add(grace)
+            .ok_or(EscrowError::InvalidDeadline)?;
+        require!(
+            end.saturating_sub(now) <= MAX_HORIZON_SECONDS,
+            EscrowError::InvalidDeadline
+        );
+        Ok(())
+    }
+
+    pub fn require_extension_acceptable(
+        &self,
+        expected_version: u32,
+        grace: i64,
+        now: i64,
+    ) -> Result<()> {
+        require!(expected_version == self.version, EscrowError::TermsMismatch);
+        require!(
+            self.proposed_grace_seconds != 0 && grace == self.proposed_grace_seconds,
+            EscrowError::TermsMismatch
+        );
+        self.require_window_open(self.delivery_deadline, now)
+    }
+
+    pub fn record_extension(&mut self, now: i64) -> Result<()> {
+        self.grace_seconds = self.proposed_grace_seconds;
+        self.proposed_grace_seconds = 0;
+        self.version = self.version.checked_add(1).ok_or(EscrowError::Overflow)?;
+        self.record_accepted(now);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 1_000;
+
+    fn terms() -> AgreementTerms {
+        AgreementTerms {
+            schema_version: TERMS_SCHEMA_VERSION,
+            bump: 255,
+            agreement: Pubkey::new_unique(),
+            version: 1,
+            accepted_version: 1,
+            delivery_deadline: NOW + 100,
+            grace_seconds: 10,
+            review_seconds: 50,
+            proposed_grace_seconds: 0,
+            accepted_at: NOW,
+            reserved: [0; 32],
+        }
+    }
+
+    #[test]
+    fn delivery_and_expiry_never_overlap_at_the_boundary() {
+        let t = terms();
+        for (now, open) in [(NOW + 109, true), (NOW + 110, true), (NOW + 111, false)] {
+            assert_eq!(t.require_window_open(NOW + 100, now).is_ok(), open);
+            assert_eq!(t.require_expired(NOW + 100, now).is_ok(), !open);
+        }
+    }
+
+    #[test]
+    fn deadlines_are_bounded() {
+        let ok = |d, g, r| AgreementTerms::require_valid(d, g, r, NOW).is_ok();
+        assert!(ok(NOW + 1, 0, 0));
+        assert!(ok(NOW + MAX_HORIZON_SECONDS, 0, MAX_HORIZON_SECONDS));
+        assert!(!ok(NOW, 0, 0));
+        assert!(!ok(NOW + 1, -1, 0));
+        assert!(!ok(NOW + 1, 0, -1));
+        assert!(!ok(NOW + 1, 0, MAX_HORIZON_SECONDS + 1));
+        assert!(!ok(NOW + MAX_HORIZON_SECONDS, 1, 0));
+        assert!(!ok(NOW + 1, i64::MAX, 0));
+    }
+
+    #[test]
+    fn acceptance_is_bound_to_the_values_and_happens_once() {
+        let mut t = terms();
+        t.accepted_version = 0;
+        assert!(t.require_acceptable(NOW + 100, 10, 50, NOW).is_ok());
+        assert!(t.require_acceptable(NOW + 101, 10, 50, NOW).is_err());
+        assert!(t.require_acceptable(NOW + 100, 11, 50, NOW).is_err());
+        assert!(t.require_acceptable(NOW + 100, 10, 49, NOW).is_err());
+        assert!(t.require_acceptable(NOW + 100, 10, 50, NOW + 111).is_err());
+        t.record_accepted(NOW);
+        assert!(t.require_acceptable(NOW + 100, 10, 50, NOW).is_err());
+    }
+
+    #[test]
+    fn grace_only_grows_and_never_revives_an_expired_obligation() {
+        let mut t = terms();
+        assert!(t.require_extension_proposable(10, NOW).is_err());
+        assert!(t.require_extension_proposable(9, NOW).is_err());
+        assert!(t.require_extension_proposable(20, NOW + 110).is_ok());
+        assert!(t.require_extension_proposable(20, NOW + 111).is_err());
+        t.proposed_grace_seconds = 20;
+        assert!(t.require_extension_acceptable(1, 21, NOW).is_err());
+        assert!(t.require_extension_acceptable(2, 20, NOW).is_err());
+        assert!(t.require_extension_acceptable(1, 20, NOW + 111).is_err());
+        assert!(t.require_extension_acceptable(1, 20, NOW + 110).is_ok());
+        t.record_extension(NOW).unwrap();
+        assert_eq!((t.version, t.grace_seconds), (2, 20));
+        assert!(t.is_accepted());
+        assert!(t.require_extension_acceptable(1, 20, NOW).is_err());
+    }
+}

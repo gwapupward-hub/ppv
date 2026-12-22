@@ -66,7 +66,8 @@ function encodeAgreementAccount(account: EscrowAgreementAccount): Uint8Array {
       u32(account.milestonesSettled),
       u64(account.milestoneTotal),
       u64(account.settledTotal),
-      Buffer.alloc(40),
+      pubkey(account.approvedEvidence),
+      u64(account.expiredTotal),
     ]),
   );
 }
@@ -97,6 +98,8 @@ const FIXTURE: EscrowAgreementAccount = {
   milestonesSettled: 0,
   milestoneTotal: 0n,
   settledTotal: 100_000_000n,
+  approvedEvidence: addressFromByte(8),
+  expiredTotal: 0n,
 };
 
 test("the account discriminator is the anchor derivation", () => {

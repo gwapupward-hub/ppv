@@ -70,4 +70,32 @@ pub enum EscrowError {
     UnexpectedCoreProof,
     #[msg("The cited evidence's ppv_core commitment has been revoked")]
     CoreProofRevoked,
+    #[msg("The buyer has not approved settlement")]
+    SettlementNotApproved,
+    #[msg("Settlement is already approved and the approval is final")]
+    SettlementAlreadyApproved,
+    #[msg("Approval does not match the agreement's amount, recipient or terms")]
+    ApprovalMismatch,
+    #[msg("Settlement cites evidence the buyer did not approve")]
+    ApprovedEvidenceMismatch,
+    #[msg("This agreement needs deadlines before it can proceed")]
+    TermsRequired,
+    #[msg("The seller has not accepted the deadlines")]
+    TermsNotAccepted,
+    #[msg("The deadlines are already accepted")]
+    TermsAlreadyAccepted,
+    #[msg("Values do not match the proposed terms")]
+    TermsMismatch,
+    #[msg("Deadline, grace or review period is out of bounds")]
+    InvalidDeadline,
+    #[msg("The delivery deadline has passed")]
+    DeadlinePassed,
+    #[msg("The delivery deadline has not passed")]
+    DeadlineNotReached,
+    #[msg("This obligation cannot expire")]
+    NotExpirable,
+    #[msg("That is not the current submission")]
+    SubmissionMismatch,
+    #[msg("This agreement predates deadlines")]
+    LegacyAgreement,
 }

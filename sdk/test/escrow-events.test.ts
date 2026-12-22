@@ -16,6 +16,7 @@ import {
   COUNTERPARTY_ASSIGNED_FIXTURE,
   DISPUTE_FIXTURE,
   LIFECYCLE_FIXTURE,
+  MAEP_FIXTURE,
   MILESTONE_FIXTURE,
   PROOF_APPROVED_FIXTURE,
   PROOF_FIXTURE,
@@ -35,6 +36,7 @@ test("every escrow event round-trips through the decoder", () => {
     CANCELLED_FIXTURE,
     ...MILESTONE_FIXTURE,
     COUNTERPARTY_ASSIGNED_FIXTURE,
+    ...MAEP_FIXTURE,
   ];
   for (const fixture of all) {
     assert.deepEqual(decodeEscrowEventData(encodeEscrowEvent(fixture)), fixture);
@@ -153,7 +155,7 @@ test("amounts stay bigint so a u64 cannot round", () => {
 });
 
 test("a settlement can carry a proof reference without a layout change", () => {
-  const settled = LIFECYCLE_FIXTURE[3]!;
+  const settled = LIFECYCLE_FIXTURE[4]!;
   assert.equal(settled.name, "SettlementExecuted");
   const withProof = { ...settled, proof: "11111111111111111111111111111111" } as typeof settled;
   assert.deepEqual(decodeEscrowEventData(encodeEscrowEvent(withProof)), withProof);

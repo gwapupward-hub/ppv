@@ -72,6 +72,18 @@ pub mod ppv_escrow {
         instructions::mark_completed::handle_mark_completed(ctx)
     }
 
+    /// Buyer-only. Authorizes the payout of a delivered agreement.
+    pub fn approve_settlement(
+        ctx: Context<ApproveSettlement>,
+        amount: u64,
+        recipient: Pubkey,
+        terms_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::approve_settlement::handle_approve_settlement(
+            ctx, amount, recipient, terms_hash,
+        )
+    }
+
     /// Party-triggered, `Completed`-only, seller-destined. `Settled` is
     /// terminal, which is what makes a second settlement impossible.
     pub fn settle(ctx: Context<Settle>) -> Result<()> {
@@ -97,8 +109,9 @@ pub mod ppv_escrow {
         ctx: Context<CreateMilestone>,
         amount: u64,
         terms_hash: [u8; 32],
+        delivery_deadline: i64,
     ) -> Result<()> {
-        instructions::milestone::handle_create_milestone(ctx, amount, terms_hash)
+        instructions::milestone::handle_create_milestone(ctx, amount, terms_hash, delivery_deadline)
     }
 
     /// Seller-only. Says a tranche of work is done; moves no money.
@@ -107,14 +120,22 @@ pub mod ppv_escrow {
     }
 
     /// Buyer-only. Accepts a submitted tranche; moves no money.
-    pub fn approve_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
-        instructions::milestone::handle_approve_milestone(ctx)
+    pub fn approve_milestone(
+        ctx: Context<ApproveMilestone>,
+        submission: u32,
+        amount: u64,
+        recipient: Pubkey,
+        terms_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::milestone::handle_approve_milestone(
+            ctx, submission, amount, recipient, terms_hash,
+        )
     }
 
     /// Buyer-only. Sends a submitted tranche back to `Pending` so the seller
     /// can try again.
-    pub fn reject_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
-        instructions::milestone::handle_reject_milestone(ctx)
+    pub fn reject_milestone(ctx: Context<UpdateMilestone>, submission: u32) -> Result<()> {
+        instructions::milestone::handle_reject_milestone(ctx, submission)
     }
 
     /// Releases one approved tranche to the seller. The agreement itself
@@ -170,5 +191,63 @@ pub mod ppv_escrow {
         metadata_hash: [u8; 32],
     ) -> Result<()> {
         instructions::submit_proof::handle_submit_proof(ctx, content_hash, metadata_hash)
+    }
+
+    /// Buyer-only, once, before funding.
+    pub fn propose_terms(
+        ctx: Context<ProposeTerms>,
+        delivery_deadline: i64,
+        grace_seconds: i64,
+        review_seconds: i64,
+    ) -> Result<()> {
+        instructions::terms::handle_propose_terms(
+            ctx,
+            delivery_deadline,
+            grace_seconds,
+            review_seconds,
+        )
+    }
+
+    /// Seller-only. Binds the deadlines, the amount and the written terms.
+    pub fn accept_terms(
+        ctx: Context<UpdateTerms>,
+        delivery_deadline: i64,
+        grace_seconds: i64,
+        review_seconds: i64,
+        amount: u64,
+        terms_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::terms::handle_accept_terms(
+            ctx,
+            delivery_deadline,
+            grace_seconds,
+            review_seconds,
+            amount,
+            terms_hash,
+        )
+    }
+
+    /// Buyer-only. Proposes a longer grace period.
+    pub fn propose_extension(ctx: Context<UpdateTerms>, grace_seconds: i64) -> Result<()> {
+        instructions::terms::handle_propose_extension(ctx, grace_seconds)
+    }
+
+    /// Seller-only. Accepts the pending grace period.
+    pub fn accept_extension(
+        ctx: Context<UpdateTerms>,
+        expected_version: u32,
+        grace_seconds: i64,
+    ) -> Result<()> {
+        instructions::terms::handle_accept_extension(ctx, expected_version, grace_seconds)
+    }
+
+    /// Permissionless. Returns an undelivered agreement to the buyer.
+    pub fn expire_agreement(ctx: Context<ExpireAgreement>) -> Result<()> {
+        instructions::expire::handle_expire_agreement(ctx)
+    }
+
+    /// Permissionless. Returns a never-submitted tranche to the buyer.
+    pub fn expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
+        instructions::expire::handle_expire_milestone(ctx)
     }
 }

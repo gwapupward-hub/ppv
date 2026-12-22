@@ -80,6 +80,7 @@ export function invoiceStatus(lifecycle: AgreementLifecycle): InvoiceStatus {
       return "issued";
     case "Funded":
     case "Completed":
+    case "Approved":
     case "Disputed":
       return "funded";
     case "Settled":

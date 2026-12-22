@@ -34,6 +34,9 @@ const PROOF_SEED = new TextEncoder().encode("proof");
 const MILESTONE_SEED = new TextEncoder().encode("milestone");
 const DECIMALS = 6;
 const AMOUNT = 100_000_000n; // 100 tokens
+/** Far enough away that nothing here expires; expiry has its own suite. */
+const DEADLINE = new BN(Math.floor(Date.now() / 1000) + 30 * 86_400);
+const NO_GRACE = new BN(0);
 
 let nextAgreementId = 1n;
 function freshAgreementId(): BN {
@@ -243,7 +246,52 @@ describe("PPV escrow kernel", () => {
       })
       .signers([creator])
       .rpc();
+    await escrow.methods
+      .proposeTerms(DEADLINE, NO_GRACE, NO_GRACE)
+      .accounts({ buyer: creator.publicKey, agreement: derived.agreement })
+      .signers([creator])
+      .rpc();
     return { ...derived, agreementId, signature, creator, mint: useMint };
+  }
+
+  /** The seller's acceptance, if it is due and possible. */
+  async function ensureAccepted(agreement: { agreement: PublicKey }) {
+    const account = await escrow.account.escrowAgreement.fetch(agreement.agreement);
+    const winner = [seller, buyer, attacker].find((k) => k.publicKey.equals(account.counterparty));
+    if (!winner || !("open" in account.state || "funded" in account.state)) return;
+    if (account.milestoneTotal.toNumber() !== 0 && !account.milestoneTotal.eq(account.amount)) return;
+    const [terms] = PublicKey.findProgramAddressSync(
+      [Buffer.from("terms"), agreement.agreement.toBytes()],
+      escrow.programId,
+    );
+    if ((await escrow.account.agreementTerms.fetch(terms)).acceptedVersion !== 0) return;
+    await escrow.methods
+      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, account.amount, account.termsHash)
+      .accounts({ signer: winner.publicKey, agreement: agreement.agreement })
+      .signers([winner])
+      .rpc();
+  }
+
+  /** The buyer's authorization to pay, citing evidence or not. */
+  async function approveSettlement(
+    agreement: Awaited<ReturnType<typeof initialize>>,
+    settlementProof: PublicKey | null = null,
+  ) {
+    const account = await escrow.account.escrowAgreement.fetch(agreement.agreement);
+    return escrow.methods
+      .approveSettlement(
+        account.amount.sub(account.settledTotal),
+        account.counterparty,
+        account.termsHash,
+      )
+      .accounts({
+        buyer: agreement.creator.publicKey,
+        agreement: agreement.agreement,
+        settlementProof,
+        coreProof: citedCoreProof(agreement.agreement, settlementProof),
+      })
+      .signers([agreement.creator])
+      .rpc();
   }
 
   /**
@@ -285,7 +333,7 @@ describe("PPV escrow kernel", () => {
     },
   ) {
     const signer = overrides?.signer ?? buyer;
-    return escrow.methods
+    const call = escrow.methods
       .fund()
       .accounts({
         buyer: signer.publicKey,
@@ -295,19 +343,19 @@ describe("PPV escrow kernel", () => {
         funderTokenAccount: overrides?.source ?? buyerTokens,
         tokenProgram: TOKEN_PROGRAM_ID,
       })
-      .signers([signer])
-      .rpc();
+      .signers([signer]);
+    return ensureAccepted(agreement).then(() => call.rpc());
   }
 
   function markCompleted(
     agreement: Awaited<ReturnType<typeof initialize>>,
     signer: Keypair = seller,
   ) {
-    return escrow.methods
+    const call = escrow.methods
       .markCompleted()
       .accounts({ seller: signer.publicKey, agreement: agreement.agreement })
-      .signers([signer])
-      .rpc();
+      .signers([signer]);
+    return ensureAccepted(agreement).then(() => call.rpc());
   }
 
   function settle(
@@ -376,6 +424,46 @@ describe("PPV escrow kernel", () => {
       .rpc();
   }
 
+  async function submitTranche(
+    agreement: { agreement: PublicKey },
+    index: number,
+    signer: Keypair = seller,
+  ) {
+    await ensureAccepted(agreement);
+    return escrow.methods
+      .submitMilestone()
+      .accounts({
+        signer: signer.publicKey,
+        agreement: agreement.agreement,
+        milestone: milestoneAddress(escrow.programId, agreement.agreement, index),
+      })
+      .signers([signer])
+      .rpc();
+  }
+
+  /** Approves or rejects exactly the submission now on chain. */
+  async function decideTranche(
+    approve: boolean,
+    agreement: { agreement: PublicKey },
+    index: number,
+    signer: Keypair = buyer,
+  ) {
+    const milestone = milestoneAddress(escrow.programId, agreement.agreement, index);
+    const tranche = await escrow.account.milestone.fetch(milestone);
+    const { counterparty } = await escrow.account.escrowAgreement.fetch(agreement.agreement);
+    const accounts = { signer: signer.publicKey, agreement: agreement.agreement, milestone };
+    const call = approve
+      ? escrow.methods
+          .approveMilestone(tranche.submissionCount, tranche.amount, counterparty, tranche.termsHash)
+          .accounts({ ...accounts, settlementProof: null, coreProof: null })
+      : escrow.methods.rejectMilestone(tranche.submissionCount).accounts(accounts);
+    return call.signers([signer]).rpc();
+  }
+
+  function approveTranche(agreement: { agreement: PublicKey }, index: number, signer?: Keypair) {
+    return decideTranche(true, agreement, index, signer);
+  }
+
   async function fundedAgreement() {
     const agreement = await initialize();
     await fund(agreement);
@@ -385,6 +473,12 @@ describe("PPV escrow kernel", () => {
   async function completedAgreement() {
     const agreement = await fundedAgreement();
     await markCompleted(agreement);
+    return agreement;
+  }
+
+  async function approvedAgreement() {
+    const agreement = await completedAgreement();
+    await approveSettlement(agreement);
     return agreement;
   }
 
@@ -614,7 +708,7 @@ describe("PPV escrow kernel", () => {
 
   describe("settlement", () => {
     it("pays the seller exactly once and closes the lifecycle", async () => {
-      const agreement = await completedAgreement();
+      const agreement = await approvedAgreement();
       const before = await getAccount(connection, sellerTokens);
 
       const signature = await settle(agreement);
@@ -633,7 +727,7 @@ describe("PPV escrow kernel", () => {
       assert.equal(event.destination.toBase58(), sellerTokens.toBase58());
       assert.equal(event.amount.toString(), AMOUNT.toString());
       assert.equal(event.proof, null);
-      assert.ok("completed" in event.previousState);
+      assert.ok("approved" in event.previousState);
       assert.ok("settled" in event.newState);
     });
 
@@ -644,12 +738,15 @@ describe("PPV escrow kernel", () => {
       const funded = await fundedAgreement();
       await expectAnchorError(settle(funded), "BadState");
 
+      const completed = await completedAgreement();
+      await expectAnchorError(settle(completed), "SettlementNotApproved");
+
       const vault = await getAccount(connection, funded.vault);
       assert.equal(vault.amount, AMOUNT, "a rejected settlement moves nothing");
     });
 
     it("cannot run twice", async () => {
-      const agreement = await completedAgreement();
+      const agreement = await approvedAgreement();
       await settle(agreement);
       await expectAnchorError(settle(agreement), "BadState");
 
@@ -658,7 +755,7 @@ describe("PPV escrow kernel", () => {
     });
 
     it("cannot be redirected away from the seller", async () => {
-      const agreement = await completedAgreement();
+      const agreement = await approvedAgreement();
       await expectAnchorError(
         settle(agreement, { destination: attackerTokens }),
         "DestinationNotOwnedBySeller",
@@ -673,8 +770,8 @@ describe("PPV escrow kernel", () => {
     });
 
     it("refuses a substituted vault, vault authority, or mint", async () => {
-      const agreement = await completedAgreement();
-      const other = await completedAgreement();
+      const agreement = await approvedAgreement();
+      const other = await approvedAgreement();
 
       await assert.rejects(settle(agreement, { vault: other.vault }));
       await assert.rejects(settle(agreement, { vaultAuthority: other.vaultAuthority }));
@@ -685,7 +782,7 @@ describe("PPV escrow kernel", () => {
     });
 
     it("refuses an outsider, and lets either party trigger it", async () => {
-      const outsiderAttempt = await completedAgreement();
+      const outsiderAttempt = await approvedAgreement();
       await expectAnchorError(settle(outsiderAttempt, { signer: attacker }), "NotAParty");
 
       // The destination is constrained to the seller, so a buyer-triggered
@@ -725,6 +822,7 @@ describe("PPV escrow kernel", () => {
       await fund(agreement);
       await mintTo(connection, payer, mint, agreement.vault, payer, 5_000_000n);
       await markCompleted(agreement);
+      await approveSettlement(agreement);
 
       const before = await getAccount(connection, sellerTokens);
       await settle(agreement);
@@ -876,8 +974,11 @@ describe("PPV escrow kernel", () => {
       const completed = await completedAgreement();
       await submitProof(completed);
 
+      // Approval does not close the evidence window; payment does.
+      await approveSettlement(completed);
+      await submitProof(completed, { index: 1 });
       await settle(completed);
-      await expectAnchorError(submitProof(completed, { index: 1 }), "BadState");
+      await expectAnchorError(submitProof(completed, { index: 2 }), "BadState");
     });
 
     it("refuses a commitment to nothing", async () => {
@@ -1117,6 +1218,7 @@ describe("PPV escrow kernel", () => {
       await markCompleted(agreement);
 
       const proof = proofAddress(escrow.programId, agreement.agreement, 0);
+      await approveSettlement(agreement, proof);
       const signature = await settle(agreement, { settlementProof: proof });
 
       const account = await escrow.account.escrowAgreement.fetch(agreement.agreement);
@@ -1133,12 +1235,15 @@ describe("PPV escrow kernel", () => {
       await markCompleted(agreement);
 
       const proof = proofAddress(escrow.programId, agreement.agreement, 0);
+      await expectAnchorError(approveSettlement(agreement, proof), "ProofNotApproved");
+      await approveSettlement(agreement);
       await expectAnchorError(settle(agreement, { settlementProof: proof }), "ProofNotApproved");
 
       const rejected = await fundedAgreement();
       await submitProofFor(rejected);
       await decide(rejected, false);
       await markCompleted(rejected);
+      await approveSettlement(rejected);
       await expectAnchorError(
         settle(rejected, { settlementProof: proofAddress(escrow.programId, rejected.agreement, 0) }),
         "ProofNotApproved",
@@ -1149,7 +1254,7 @@ describe("PPV escrow kernel", () => {
     });
 
     it("refuses settlement citing another agreement's evidence", async () => {
-      const mine = await completedAgreement();
+      const mine = await approvedAgreement();
       const theirs = await fundedAgreement();
       await submitProofFor(theirs);
       await decide(theirs, true);
@@ -1164,7 +1269,7 @@ describe("PPV escrow kernel", () => {
       // Citing a proof is optional on purpose: a plain escrow settles on the
       // parties' own signatures, and requiring one would fold approval into
       // custody.
-      const agreement = await completedAgreement();
+      const agreement = await approvedAgreement();
       await settle(agreement);
       const account = await escrow.account.escrowAgreement.fetch(agreement.agreement);
       assert.equal(account.settlementProof.toBase58(), PublicKey.default.toBase58());
@@ -1271,6 +1376,7 @@ describe("PPV escrow kernel", () => {
       const agreement = await fundedAgreement();
       const evidence = await approvedEvidence(agreement);
       await markCompleted(agreement);
+      await approveSettlement(agreement, evidence.proof);
 
       // The exact sequence the reviewer reported, step by step.
       const before = await core.account.proofRecord.fetch(evidence.coreProof);
@@ -1296,7 +1402,7 @@ describe("PPV escrow kernel", () => {
       const vault = await getAccount(connection, agreement.vault);
       assert.equal(vault.amount, AMOUNT, "a refused settlement moves nothing");
       const account = await escrow.account.escrowAgreement.fetch(agreement.agreement);
-      assert.ok("completed" in account.state, "and leaves the agreement where it was");
+      assert.ok("approved" in account.state, "and leaves the agreement where it was");
     });
 
     it("leaves the payment reachable, so revocation cannot strand custody", async () => {
@@ -1308,6 +1414,7 @@ describe("PPV escrow kernel", () => {
       const agreement = await fundedAgreement();
       const evidence = await approvedEvidence(agreement);
       await markCompleted(agreement);
+      await approveSettlement(agreement, evidence.proof);
       await revokeCoreProof(evidence.coreProof, seller);
 
       const before = await getAccount(connection, sellerTokens);
@@ -1326,6 +1433,7 @@ describe("PPV escrow kernel", () => {
       const agreement = await fundedAgreement();
       const evidence = await approvedEvidence(agreement);
       await markCompleted(agreement);
+      await approveSettlement(agreement, evidence.proof);
 
       const signature = await settle(agreement, { settlementProof: evidence.proof });
 
@@ -1347,7 +1455,7 @@ describe("PPV escrow kernel", () => {
       // would otherwise let one revoked commitment justify several.
       const agreement = await initialize({ agreementType: { milestoneContract: {} } });
       await escrow.methods
-        .createMilestone(new BN((AMOUNT / 2n).toString()), hash32(31))
+        .createMilestone(new BN((AMOUNT / 2n).toString()), hash32(31), DEADLINE)
         .accounts({
           creator: buyer.publicKey,
           agreement: agreement.agreement,
@@ -1357,7 +1465,7 @@ describe("PPV escrow kernel", () => {
         .signers([buyer])
         .rpc();
       await escrow.methods
-        .createMilestone(new BN((AMOUNT / 2n).toString()), hash32(32))
+        .createMilestone(new BN((AMOUNT / 2n).toString()), hash32(32), DEADLINE)
         .accounts({
           creator: buyer.publicKey,
           agreement: agreement.agreement,
@@ -1369,16 +1477,8 @@ describe("PPV escrow kernel", () => {
       await fund(agreement);
 
       const evidence = await approvedEvidence(agreement);
-      for (const method of ["submitMilestone", "approveMilestone"] as const) {
-        await escrow.methods[method]()
-          .accounts({
-            signer: (method === "submitMilestone" ? seller : buyer).publicKey,
-            agreement: agreement.agreement,
-            milestone: milestoneAddress(escrow.programId, agreement.agreement, 0),
-          })
-          .signers([method === "submitMilestone" ? seller : buyer])
-          .rpc();
-      }
+      await submitTranche(agreement, 0);
+      await approveTranche(agreement, 0);
 
       await revokeCoreProof(evidence.coreProof, seller);
 
@@ -1403,6 +1503,7 @@ describe("PPV escrow kernel", () => {
       const agreement = await fundedAgreement();
       const evidence = await approvedEvidence(agreement);
       await markCompleted(agreement);
+      await approveSettlement(agreement, evidence.proof);
 
       await expectAnchorError(
         settle(agreement, { settlementProof: evidence.proof, coreProof: null }),
@@ -1449,6 +1550,7 @@ describe("PPV escrow kernel", () => {
         .rpc();
 
       await markCompleted(agreement);
+      await approveSettlement(agreement, evidence.proof);
 
       const substitutions: Array<[string, PublicKey]> = [
         // Another proof of this same agreement — live, and not this one.
@@ -1517,6 +1619,7 @@ describe("PPV escrow kernel", () => {
       assert.ok("active" in record.status, "nobody else could revoke it");
 
       await markCompleted(agreement);
+      await approveSettlement(agreement, evidence.proof);
       await settle(agreement, { settlementProof: evidence.proof });
     });
   });
@@ -1535,11 +1638,11 @@ describe("PPV escrow kernel", () => {
       signer: Keypair = buyer,
       reason: number[] = hash32(21),
     ) {
-      return escrow.methods
+      const call = escrow.methods
         .openDispute(reason)
         .accounts({ party: signer.publicKey, agreement: agreement.agreement })
-        .signers([signer])
-        .rpc();
+        .signers([signer]);
+      return ensureAccepted(agreement).then(() => call.rpc());
     }
 
     function resolveDispute(
@@ -1798,7 +1901,7 @@ describe("PPV escrow kernel", () => {
       signer: Keypair = buyer,
     ) {
       return escrow.methods
-        .createMilestone(new BN(amount.toString()), hash32(31 + index))
+        .createMilestone(new BN(amount.toString()), hash32(31 + index), DEADLINE)
         .accounts({
           creator: signer.publicKey,
           agreement: agreement.agreement,
@@ -1815,14 +1918,8 @@ describe("PPV escrow kernel", () => {
       index: number,
       signer: Keypair,
     ) {
-      return escrow.methods[method]()
-        .accounts({
-          signer: signer.publicKey,
-          agreement: agreement.agreement,
-          milestone: milestoneAddress(escrow.programId, agreement.agreement, index),
-        })
-        .signers([signer])
-        .rpc();
+      if (method === "submitMilestone") return submitTranche(agreement, index, signer);
+      return decideTranche(method === "approveMilestone", agreement, index, signer);
     }
 
     function settleMilestone(
@@ -2077,7 +2174,8 @@ describe("PPV escrow kernel", () => {
         .rpc();
 
       await expectAnchorError(step("approveMilestone", agreement, 0, buyer), "BadState");
-      await expectAnchorError(settleMilestone(agreement, 0), "BadState");
+      // An approved tranche stays payable in a dispute; this one never was.
+      await expectAnchorError(settleMilestone(agreement, 0), "MilestoneBadState");
       const vault = await getAccount(connection, agreement.vault);
       assert.equal(vault.amount, AMOUNT);
     });
@@ -2119,6 +2217,7 @@ describe("PPV escrow kernel", () => {
       assert.equal(event.counterparty.toBase58(), seller.publicKey.toBase58());
 
       await markCompleted(bounty);
+      await approveSettlement(bounty);
       const before = await getAccount(connection, sellerTokens);
       await settle(bounty);
       const after = await getAccount(connection, sellerTokens);
@@ -2283,6 +2382,7 @@ describe("PPV escrow kernel", () => {
       const agreement = await initialize();
       const fundSignature = await fund(agreement);
       const completeSignature = await markCompleted(agreement);
+      await approveSettlement(agreement);
       const settleSignature = await settle(agreement);
 
       const steps: Array<[string, string]> = [

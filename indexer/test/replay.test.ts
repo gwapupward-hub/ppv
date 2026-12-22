@@ -40,12 +40,12 @@ test("an agreement's whole lifecycle is rebuilt from chain data alone", async ()
   assert.equal(result.lifecycle.fundedAmount, 100_000_000n);
   assert.equal(result.lifecycle.settledAmount, 100_000_000n);
   assert.equal(result.lifecycle.settlementDestination, FIXTURE_ADDRESSES.SELLER_ATA);
-  assert.equal(result.lifecycle.lastSlot, 103);
+  assert.equal(result.lifecycle.lastSlot, 104);
   assert.deepEqual(
     result.lifecycle.receipts.map((receipt) => receipt.action),
-    ["AGREEMENT_OPENED", "AGREEMENT_FUNDED", "WORK_COMPLETED", "SETTLEMENT_EXECUTED"],
+    ["AGREEMENT_OPENED", "AGREEMENT_FUNDED", "WORK_COMPLETED", "SETTLEMENT_APPROVED", "SETTLEMENT_EXECUTED"],
   );
-  assert.equal(result.transactionsScanned, 4);
+  assert.equal(result.transactionsScanned, 5);
   assert.equal(result.failedTransactionsSkipped, 0);
 });
 
@@ -68,8 +68,8 @@ test("failed transactions are skipped and counted, not read as history", async (
   source.add(
     transactionFor({
       signature: signatureFor(50),
-      slot: 104,
-      events: [LIFECYCLE_FIXTURE[3]!],
+      slot: 105,
+      events: [LIFECYCLE_FIXTURE[4]!],
       err: { InstructionError: [0, { Custom: 6003 }] },
     }),
     [AGREEMENT],
@@ -77,7 +77,7 @@ test("failed transactions are skipped and counted, not read as history", async (
 
   const result = await replayAgreement(source, AGREEMENT, options);
   assert.equal(result.failedTransactionsSkipped, 1);
-  assert.equal(result.events.length, 4, "the failed settlement contributed no event");
+  assert.equal(result.events.length, 5, "the failed settlement contributed no event");
   assert.equal(result.lifecycle.state, "Settled");
 });
 
@@ -97,7 +97,7 @@ test("events for other agreements in the same transaction are left alone", async
   });
 
   const result = await replayAgreement(source, AGREEMENT, options);
-  assert.equal(result.events.length, 4);
+  assert.equal(result.events.length, 5);
   assert.ok(result.events.every((envelope) => envelope.event.agreement === AGREEMENT));
   assert.equal(result.lifecycle.state, "Settled");
 });
@@ -108,7 +108,7 @@ test("history is paged, oldest first, however small the page", async () => {
 
   assert.deepEqual(
     history.map((entry) => entry.slot),
-    [100, 101, 102, 103],
+    [100, 101, 102, 103, 104],
   );
   assert.ok(source.signatureCalls > 1, "a page size of one must page");
 
@@ -128,7 +128,7 @@ test("an `until` cursor stops the walk at a signature already indexed", async ()
   // those.
   assert.deepEqual(
     history.map((entry) => entry.slot),
-    [102, 103],
+    [102, 103, 104],
   );
 });
 
@@ -163,6 +163,6 @@ test("the wrong program id says so, rather than reporting an empty agreement", a
   const source = lifecycleChain();
   await assert.rejects(
     replayAgreement(source, AGREEMENT, { programId: addressFromByte(40) }),
-    /in 4 transactions/,
+    /in 5 transactions/,
   );
 });

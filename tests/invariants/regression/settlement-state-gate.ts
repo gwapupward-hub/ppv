@@ -55,6 +55,9 @@ const SETTLE_BEFORE_COMPLETION: GeneratedAction[] = [
 const SETTLE_TWICE: GeneratedAction[] = [
   { kind: "fund", actor: "buyer", accounts: { ...CANONICAL } },
   { kind: "complete", actor: "seller", accounts: { ...CANONICAL } },
+  // Delivery alone does not pay.
+  { kind: "settle", actor: "seller", accounts: { ...CANONICAL } },
+  { kind: "approveSettlement", actor: "buyer", accounts: { ...CANONICAL } },
   { kind: "settle", actor: "seller", accounts: { ...CANONICAL } },
   { kind: "settle", actor: "seller", accounts: { ...CANONICAL } },
   { kind: "settle", actor: "buyer", accounts: { ...CANONICAL } },

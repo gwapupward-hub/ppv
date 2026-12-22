@@ -111,7 +111,8 @@ pub fn handle_initialize_agreement(
     agreement.milestones_settled = 0;
     agreement.milestone_total = 0;
     agreement.settled_total = 0;
-    agreement.reserved = [0; 40];
+    agreement.approved_evidence = Pubkey::default();
+    agreement.expired_total = 0;
 
     emit_cpi!(AgreementOpened {
         agreement: agreement_key,

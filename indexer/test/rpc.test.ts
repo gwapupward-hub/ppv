@@ -91,7 +91,7 @@ test("a lifecycle is rebuilt over plain JSON-RPC", async () => {
     programId: PROGRAM_ID,
   });
   assert.equal(result.lifecycle.state, "Settled");
-  assert.equal(result.lifecycle.receipts.length, 4);
+  assert.equal(result.lifecycle.receipts.length, 5);
 });
 
 test("transactions are requested in a form a versioned chain can answer", () => {

@@ -96,11 +96,23 @@ function mapEscrowEvent(event: PpvEscrowEvent): Mapped | null {
         ppvProofId: event.proof,
         proofHash: null,
       };
+    // Authorization and deadline bookkeeping: the conduct they lead to is
+    // reported by the settlement or refund events.
+    case "SettlementApproved":
+    case "TermsProposed":
+    case "TermsAccepted":
+    case "ExtensionProposed":
+    case "ObligationExpired":
+    case "MilestoneApprovalBound":
+      return null;
     case "RefundExecuted":
+      // Only the seller can give money back by choice. Anyone else executing a
+      // refund is permissionless expiry, and says nothing about the caller.
+      if (event.refundedBy !== event.seller) return null;
       return {
         eventType: "agreement.refunded",
         actorWallet: event.refundedBy,
-        counterpartyWallet: event.refundedBy === event.seller ? event.buyer : event.seller,
+        counterpartyWallet: event.buyer,
         // The money went to the party the actor is not. That is the fact; who
         // deserved it is not PPV's to say.
         outcome: "resolved_for_counterparty",

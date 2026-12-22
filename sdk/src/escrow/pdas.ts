@@ -17,6 +17,7 @@ export const VAULT_AUTHORITY_SEED = new TextEncoder().encode("vault");
 export const VAULT_TOKEN_SEED = new TextEncoder().encode("vault_token");
 export const PROOF_SEED = new TextEncoder().encode("proof");
 export const MILESTONE_SEED = new TextEncoder().encode("milestone");
+export const TERMS_SEED = new TextEncoder().encode("terms");
 
 /**
  * `ppv_core`'s proof namespace. The same word as {@link PROOF_SEED}, under a
@@ -210,6 +211,11 @@ export function deriveMilestone(
     [MILESTONE_SEED, addressBytes(agreement), proofIndexSeed(milestoneIndex)],
     programId,
   );
+}
+
+/** One terms account per agreement: the deadlines both parties accepted. */
+export function deriveTerms(programId: Address, agreement: Address): { address: Address; bump: number } {
+  return findProgramAddress([TERMS_SEED, addressBytes(agreement)], programId);
 }
 
 export type AgreementAddresses = {

@@ -12,7 +12,9 @@
  *         has not been released;
  *   PR-4  value never leaves on a citation that is unapproved, foreign,
  *         missing its Core record, or revoked (RR13-001);
- *   PR-5  a settlement records the proof it cited, and nothing else.
+ *   PR-5  a settlement records the proof it cited, and nothing else;
+ *   PR-6  a payment cites only the evidence the buyer named when approving it,
+ *         or none.
  *
  * Budget: PPV_PROOF_SEQUENCES, PPV_INVARIANT_SEEDS / PPV_INVARIANT_SEED,
  * PPV_PROOF_ACTIONS.
@@ -33,6 +35,7 @@ import fc from "fast-check";
 
 const AMOUNT = 1_000_000n;
 const TRANCHE = AMOUNT / 2n;
+const DEADLINE = new BN(Math.floor(Date.now() / 1000) + 90 * 86_400);
 
 const SEQUENCES = Number(process.env.PPV_PROOF_SEQUENCES ?? 60);
 const ACTIONS = Number(process.env.PPV_PROOF_ACTIONS ?? 14);
@@ -48,22 +51,30 @@ type Action =
   | { kind: "approve" | "reject" | "revoke"; actor: Actor; proof: number }
   | { kind: "fund" | "complete" | "cancel" | "refund" }
   | { kind: "settle"; actor: Actor; cite: Citation; core: CoreChoice }
-  | { kind: "milestone"; step: "submit" | "approve"; index: number }
+  | { kind: "approveSettlement"; actor: Actor; cite: Citation; core: CoreChoice }
+  | { kind: "milestone"; step: "submit"; index: number }
+  | { kind: "milestone"; step: "approve"; index: number; cite: Citation; core: CoreChoice }
   | { kind: "settleMilestone"; actor: Actor; index: number; cite: Citation; core: CoreChoice };
 
 type ModelProof = { submitter: Actor; status: "submitted" | "approved" | "rejected"; revoked: boolean };
 type Model = {
   milestoneContract: boolean;
-  state: "open" | "funded" | "completed" | "settled" | "cancelled" | "refunded";
+  state: "open" | "funded" | "completed" | "approved" | "settled" | "cancelled" | "refunded";
   proofs: ModelProof[];
   tranches: ("pending" | "submitted" | "approved" | "settled")[];
   paid: bigint;
+  /** What the buyer's approval named: the settlement's, and each tranche's. */
+  approvedCite: number | null;
+  trancheCite: (number | null)[];
   citedBySettlement: number | null;
 };
 
-// docs/state-machines.md: proofs are legal from Funded and Completed (and Disputed, not modelled here).
-const live = (m: Model) => m.state === "funded" || m.state === "completed";
+// docs/state-machines.md: proofs are legal from Funded, Completed and Approved (and Disputed, not modelled here).
+const live = (m: Model) => m.state === "funded" || m.state === "completed" || m.state === "approved";
 const isParty = (a: Actor) => a !== "attacker";
+const indexOf = (cite: Citation) => (cite === "p0" ? 0 : cite === "p1" ? 1 : null);
+const asApproved = (cite: Citation, approved: number | null) =>
+  cite === "none" || indexOf(cite) === approved ? null : "ApprovedEvidenceMismatch";
 
 /** Why a citation must be refused, or null when it is acceptable. */
 function citationRefusal(m: Model, cite: Citation, core: CoreChoice): string | null {
@@ -103,19 +114,23 @@ function refusal(m: Model, a: Action): string | null {
     case "cancel":
       return m.state === "open" ? null : "refused";
     case "refund":
-      return m.state === "funded" || m.state === "completed" ? null : "refused";
-    case "settle":
-      if (!isParty(a.actor) || m.state !== "completed") return "refused";
+      return live(m) ? null : "refused";
+    case "approveSettlement":
+      if (a.actor !== "buyer" || m.state !== "completed") return "refused";
       return citationRefusal(m, a.cite, a.core);
+    case "settle":
+      if (!isParty(a.actor) || m.state !== "approved") return "refused";
+      return citationRefusal(m, a.cite, a.core) ?? asApproved(a.cite, m.approvedCite);
     case "milestone": {
       if (!m.milestoneContract || m.state !== "funded") return "refused";
       const from = a.step === "submit" ? "pending" : "submitted";
-      return m.tranches[a.index] === from ? null : "refused";
+      if (m.tranches[a.index] !== from) return "refused";
+      return a.step === "submit" ? null : citationRefusal(m, a.cite, a.core);
     }
     case "settleMilestone":
       if (!m.milestoneContract || m.state !== "funded") return "refused";
       if (!isParty(a.actor) || m.tranches[a.index] !== "approved") return "refused";
-      return citationRefusal(m, a.cite, a.core);
+      return citationRefusal(m, a.cite, a.core) ?? asApproved(a.cite, m.trancheCite[a.index]!);
   }
 }
 
@@ -145,6 +160,10 @@ function apply(m: Model, a: Action): void {
     case "refund":
       m.state = "refunded";
       break;
+    case "approveSettlement":
+      m.state = "approved";
+      m.approvedCite = indexOf(a.cite);
+      break;
     case "settle":
       m.paid = AMOUNT;
       m.state = "settled";
@@ -152,6 +171,7 @@ function apply(m: Model, a: Action): void {
       break;
     case "milestone":
       m.tranches[a.index] = a.step === "submit" ? "submitted" : "approved";
+      if (a.step === "approve") m.trancheCite[a.index] = indexOf(a.cite);
       break;
     case "settleMilestone":
       m.tranches[a.index] = "settled";
@@ -188,12 +208,16 @@ const action: fc.Arbitrary<Action> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ kind: fc.constant("revoke" as const), actor, proof: proofIndex }) },
   { weight: 1, arbitrary: fc.record({ kind: fc.constantFrom("fund" as const, "complete" as const, "cancel" as const, "refund" as const) }) },
   { weight: 5, arbitrary: fc.record({ kind: fc.constant("settle" as const), actor, cite: citation, core: coreChoice }) },
-  { weight: 2, arbitrary: fc.record({ kind: fc.constant("milestone" as const), step: fc.constantFrom("submit" as const, "approve" as const), index: proofIndex }) },
+  { weight: 3, arbitrary: fc.record({ kind: fc.constant("approveSettlement" as const), actor, cite: citation, core: coreChoice }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("milestone" as const), step: fc.constant("submit" as const), index: proofIndex }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("milestone" as const), step: fc.constant("approve" as const), index: proofIndex, cite: citation, core: coreChoice }) },
   { weight: 5, arbitrary: fc.record({ kind: fc.constant("settleMilestone" as const), actor, index: proofIndex, cite: citation, core: coreChoice }) },
 );
 
 /** The canonical path to a settleable, proof-backed state; a random prefix of it is replayed first. */
-function prefix(milestoneContract: boolean, approve: boolean, revoke: boolean): Action[] {
+function prefix(milestoneContract: boolean, approve: boolean, revoke: boolean, cited: boolean): Action[] {
+  // The buyer's approval can only name evidence it has already accepted.
+  const named = { cite: (approve && cited ? "p0" : "none") as Citation, core: "matching" as const };
   const evidence: Action[] = [
     { kind: "fund" },
     { kind: "submit", actor: "seller" },
@@ -202,9 +226,9 @@ function prefix(milestoneContract: boolean, approve: boolean, revoke: boolean): 
   const ready: Action[] = milestoneContract
     ? [
         { kind: "milestone", step: "submit", index: 0 },
-        { kind: "milestone", step: "approve", index: 0 },
+        { kind: "milestone", step: "approve", index: 0, ...named },
       ]
-    : [{ kind: "complete" }];
+    : [{ kind: "complete" }, { kind: "approveSettlement", actor: "buyer", ...named }];
   return [...evidence, ...ready, ...(revoke ? [{ kind: "revoke", actor: "seller", proof: 0 } as Action] : [])];
 }
 
@@ -213,6 +237,7 @@ const scenario = fc.record({
   milestoneContract: fc.boolean(),
   approve: fc.oneof({ weight: 3, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
   revoke: fc.boolean(),
+  cited: fc.oneof({ weight: 3, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
   depth: fc.oneof({ weight: 4, arbitrary: fc.constant(7) }, { weight: 1, arbitrary: fc.integer({ min: 0, max: 6 }) }),
   strike: fc.record({ actor, cite: citation, core: coreChoice }),
   tail: fc.array(action, { minLength: 1, maxLength: ACTIONS }),
@@ -275,15 +300,25 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       .accounts({ creator, mint, agreement, vaultAuthority, vault, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId })
       .signers([wallets.buyer])
       .rpc({ commitment: "confirmed" });
+    await escrow.methods
+      .proposeTerms(DEADLINE, new BN(0), new BN(0))
+      .accounts({ buyer: creator, agreement })
+      .signers([wallets.buyer])
+      .rpc({ commitment: "confirmed" });
     if (milestoneContract) {
       for (const i of [0, 1]) {
         await escrow.methods
-          .createMilestone(new BN(TRANCHE.toString()), Array(32).fill(31 + i))
+          .createMilestone(new BN(TRANCHE.toString()), Array(32).fill(31 + i), DEADLINE)
           .accounts({ creator, agreement, milestone: milestonePda(agreement, i), systemProgram: SystemProgram.programId })
           .signers([wallets.buyer])
           .rpc({ commitment: "confirmed" });
       }
     }
+    await escrow.methods
+      .acceptTerms(DEADLINE, new BN(0), new BN(0), new BN(AMOUNT.toString()), Array(32).fill(7))
+      .accounts({ signer: wallets.seller.publicKey, agreement })
+      .signers([wallets.seller])
+      .rpc({ commitment: "confirmed" });
     return { agreement, vaultAuthority, vault };
   }
 
@@ -375,12 +410,26 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
           .accounts({ signer: wallets[a.actor].publicKey, agreement: world.agreement, mint, vault: world.vault, vaultAuthority: world.vaultAuthority, sellerTokenAccount: sellerTokens, ...citationAccounts(a.cite, a.core), tokenProgram: TOKEN_PROGRAM_ID })
           .signers([wallets[a.actor]])
           .rpc(commitment);
+      case "approveSettlement":
+        return escrow.methods
+          .approveSettlement(new BN(AMOUNT.toString()), wallets.seller.publicKey, Array(32).fill(7))
+          .accounts({ buyer: wallets[a.actor].publicKey, agreement: world.agreement, ...citationAccounts(a.cite, a.core) })
+          .signers([wallets[a.actor]])
+          .rpc(commitment);
       case "milestone": {
-        const signer = a.step === "submit" ? wallets.seller : wallets.buyer;
-        const method = a.step === "submit" ? escrow.methods.submitMilestone() : escrow.methods.approveMilestone();
-        return method
-          .accounts({ signer: signer.publicKey, agreement: world.agreement, milestone: milestonePda(world.agreement, a.index) })
-          .signers([signer])
+        const milestone = milestonePda(world.agreement, a.index);
+        if (a.step === "submit") {
+          return escrow.methods
+            .submitMilestone()
+            .accounts({ signer: wallets.seller.publicKey, agreement: world.agreement, milestone })
+            .signers([wallets.seller])
+            .rpc(commitment);
+        }
+        // Nothing is rejected here, so a submitted tranche is on submission 1.
+        return escrow.methods
+          .approveMilestone(1, new BN(TRANCHE.toString()), wallets.seller.publicKey, Array(32).fill(31 + a.index))
+          .accounts({ signer: wallets.buyer.publicKey, agreement: world.agreement, milestone, ...citationAccounts(a.cite, a.core) })
+          .signers([wallets.buyer])
           .rpc(commitment);
       }
       case "settleMilestone":
@@ -439,17 +488,17 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
   });
 
   for (const seed of SEEDS) {
-    it(`holds PR-1 … PR-5 (seed ${seed})`, async () => {
+    it(`holds PR-1 … PR-6 (seed ${seed})`, async () => {
       await fc.assert(
-        fc.asyncProperty(scenario, async ({ milestoneContract, approve, revoke, depth, strike, tail }) => {
+        fc.asyncProperty(scenario, async ({ milestoneContract, approve, revoke, cited, depth, strike, tail }) => {
           const world = await newAgreement(milestoneContract);
-          const m: Model = { milestoneContract, state: "open", proofs: [], tranches: ["pending", "pending"], paid: 0n, citedBySettlement: null };
+          const m: Model = { milestoneContract, state: "open", proofs: [], tranches: ["pending", "pending"], paid: 0n, approvedCite: null, trancheCite: [null, null], citedBySettlement: null };
           const total = (await balance(sellerTokens)) + (await balance(world.vault));
           const sellerStart = await balance(sellerTokens);
           let funded = false;
 
           for (const [step, a] of [
-            ...prefix(milestoneContract, approve, revoke).slice(0, depth),
+            ...prefix(milestoneContract, approve, revoke, cited).slice(0, depth),
             (milestoneContract ? { kind: "settleMilestone", index: 0, ...strike } : { kind: "settle", ...strike }) as Action,
             ...tail,
           ].entries()) {
@@ -472,7 +521,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
             if (expected !== null) {
               // PR-2
               assert.equal(await observe(world), before, `${where}: refused action changed state`);
-              if (a.kind === "settle" || a.kind === "settleMilestone") {
+              if (a.kind === "settle" || a.kind === "settleMilestone" || a.kind === "approveSettlement") {
                 count(`refused:${expected}`);
                 // The revocation must be the reason, not an incidental failure.
                 if (expected === "CoreProofRevoked") assert.equal(code, "CoreProofRevoked", where);
@@ -519,12 +568,15 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       "ok:submit",
       "ok:approve",
       "ok:revoke",
+      "ok:approveSettlement:cited",
+      "ok:milestone:cited",
       "ok:settle:cited",
       "ok:settleMilestone:cited",
       "refused:CoreProofRevoked",
       "refused:CoreProofRequired",
       "refused:CoreProofMismatch",
       "refused:ProofNotApproved",
+      "refused:ApprovedEvidenceMismatch",
       "refused:ProofAgreementMismatch",
     ];
     const missed = floors.filter((name) => !got[name]);

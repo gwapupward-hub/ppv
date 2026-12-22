@@ -15,6 +15,8 @@ export const AGREEMENT_STATES = [
   "Cancelled",
   "Disputed",
   "Refunded",
+  // The buyer has authorized payment; only paying or refunding remains.
+  "Approved",
 ] as const;
 export type AgreementState = (typeof AGREEMENT_STATES)[number];
 
@@ -44,7 +46,7 @@ export function proofStatusFromIndex(index: number): ProofStatus {
   return status;
 }
 
-export const MILESTONE_STATES = ["Pending", "Submitted", "Approved", "Settled"] as const;
+export const MILESTONE_STATES = ["Pending", "Submitted", "Approved", "Settled", "Expired"] as const;
 export type MilestoneState = (typeof MILESTONE_STATES)[number];
 
 export function milestoneStateFromIndex(index: number): MilestoneState {
@@ -58,6 +60,7 @@ export const MILESTONE_ACTIONS = [
   "approve_milestone",
   "reject_milestone",
   "settle_milestone",
+  "expire_milestone",
 ] as const;
 export type MilestoneAction = (typeof MILESTONE_ACTIONS)[number];
 
@@ -69,15 +72,18 @@ const MILESTONE_TRANSITIONS: Readonly<
   // A refusal sends the tranche back to be redone, unlike a proof decision.
   reject_milestone: { from: "Submitted", to: "Pending" },
   settle_milestone: { from: "Approved", to: "Settled" },
+  // Also requires the accepted deadline to have passed with no submission ever.
+  expire_milestone: { from: "Pending", to: "Expired" },
 };
 
 export const MILESTONE_ACTION_SIGNER: Readonly<
-  Record<MilestoneAction, "buyer" | "seller" | "either_party">
+  Record<MilestoneAction, "buyer" | "seller" | "either_party" | "anyone">
 > = {
   submit_milestone: "seller",
   approve_milestone: "buyer",
   reject_milestone: "buyer",
   settle_milestone: "either_party",
+  expire_milestone: "anyone",
 };
 
 export function isLegalMilestoneTransition(
@@ -107,11 +113,13 @@ export const ESCROW_ACTIONS = [
   "select_counterparty",
   "fund",
   "mark_completed",
+  "approve_settlement",
   "settle",
   "cancel",
   "open_dispute",
   "resolve_dispute",
   "refund",
+  "expire_agreement",
 ] as const;
 export type EscrowAction = (typeof ESCROW_ACTIONS)[number];
 
@@ -124,28 +132,33 @@ const TRANSITIONS: Readonly<
   select_counterparty: { from: ["Open", "Funded"], to: ["Open", "Funded"] },
   fund: { from: ["Open"], to: ["Funded"] },
   mark_completed: { from: ["Funded"], to: ["Completed"] },
-  settle: { from: ["Completed"], to: ["Settled"] },
+  approve_settlement: { from: ["Completed"], to: ["Approved"] },
+  settle: { from: ["Approved"], to: ["Settled"] },
   cancel: { from: ["Open"], to: ["Cancelled"] },
   open_dispute: { from: ["Funded", "Completed"], to: ["Disputed"] },
   // The outcome depends on which party concedes, so this is the one action
   // whose destination is not fixed by its source.
   resolve_dispute: { from: ["Disputed"], to: ["Settled", "Refunded"] },
-  refund: { from: ["Funded", "Completed"], to: ["Refunded"] },
+  refund: { from: ["Funded", "Completed", "Approved"], to: ["Refunded"] },
+  // Also requires the accepted deadline to have passed.
+  expire_agreement: { from: ["Funded"], to: ["Refunded"] },
 };
 
 /** Who the program requires as the signer of each action. */
 export const ACTION_SIGNER: Readonly<
-  Record<EscrowAction, "buyer" | "seller" | "either_party" | "conceding_party">
+  Record<EscrowAction, "buyer" | "seller" | "either_party" | "conceding_party" | "anyone">
 > = {
   select_counterparty: "buyer",
   fund: "buyer",
   mark_completed: "seller",
+  approve_settlement: "buyer",
   settle: "either_party",
   cancel: "buyer",
   open_dispute: "either_party",
   // The signer gives up its own claim; the money goes to the other party.
   resolve_dispute: "conceding_party",
   refund: "seller",
+  expire_agreement: "anyone",
 };
 
 /** Every way an agreement can end: paid, refunded, or abandoned unfunded. */

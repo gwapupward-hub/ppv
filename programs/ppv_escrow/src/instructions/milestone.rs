@@ -1,15 +1,20 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::constants::{AGREEMENT_SEED, MILESTONE_SEED, VAULT_AUTHORITY_SEED, VAULT_TOKEN_SEED};
+use crate::constants::{
+    AGREEMENT_SEED, MILESTONE_SEED, TERMS_SEED, VAULT_AUTHORITY_SEED, VAULT_TOKEN_SEED,
+};
 use crate::errors::EscrowError;
 use crate::events::{
-    MilestoneApproved, MilestoneCreated, MilestoneRejected, MilestoneSettled, MilestoneSubmitted,
-    SettlementExecuted,
+    MilestoneApprovalBound, MilestoneApproved, MilestoneCreated, MilestoneRejected,
+    MilestoneSettled, MilestoneSubmitted, SettlementExecuted,
 };
 use crate::instructions::custody::pay_out_of_vault;
 use crate::instructions::settlement_proof::require_cited_proof;
-use crate::state::{EscrowAgreement, Milestone, Proof, MILESTONE_SCHEMA_VERSION};
+use crate::state::{
+    AgreementTerms, EscrowAgreement, Milestone, Proof, MAX_HORIZON_SECONDS,
+    MILESTONE_SCHEMA_VERSION,
+};
 
 #[event_cpi]
 #[derive(Accounts)]
@@ -41,12 +46,16 @@ pub struct CreateMilestone<'info> {
     )]
     pub milestone: Account<'info, Milestone>,
     pub system_program: Program<'info, System>,
+    /// The seller accepts one date, so no tranche may fall due before it.
+    #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
+    pub terms: Account<'info, AgreementTerms>,
 }
 
 pub fn handle_create_milestone(
     ctx: Context<CreateMilestone>,
     amount: u64,
     terms_hash: [u8; 32],
+    delivery_deadline: i64,
 ) -> Result<()> {
     let creator = ctx.accounts.creator.key();
     ctx.accounts
@@ -59,6 +68,12 @@ pub fn handle_create_milestone(
     );
 
     let now = Clock::get()?.unix_timestamp;
+    require!(
+        delivery_deadline >= ctx.accounts.terms.delivery_deadline
+            && delivery_deadline > now
+            && delivery_deadline.saturating_sub(now) <= MAX_HORIZON_SECONDS,
+        EscrowError::InvalidDeadline
+    );
     let agreement_key = ctx.accounts.agreement.key();
     let milestone_index = ctx.accounts.agreement.record_milestone(amount)?;
 
@@ -75,7 +90,9 @@ pub fn handle_create_milestone(
     milestone.submitted_at = 0;
     milestone.approved_at = 0;
     milestone.settled_at = 0;
-    milestone.reserved = [0; 32];
+    milestone.submission_count = 0;
+    milestone.delivery_deadline = delivery_deadline;
+    milestone.reserved = [0; 20];
 
     let milestone_key = milestone.key();
     let agreement = &ctx.accounts.agreement;
@@ -95,8 +112,7 @@ pub fn handle_create_milestone(
     Ok(())
 }
 
-/// Submission, approval and rejection all move a milestone and nothing else, so
-/// they share one accounts struct and take no token accounts at all.
+/// Submission and rejection move a milestone and nothing else.
 #[event_cpi]
 #[derive(Accounts)]
 pub struct UpdateMilestone<'info> {
@@ -120,6 +136,37 @@ pub struct UpdateMilestone<'info> {
         bump = milestone.bump,
     )]
     pub milestone: Account<'info, Milestone>,
+    #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
+    pub terms: Option<Account<'info, AgreementTerms>>,
+}
+
+/// An approval also names the evidence it rests on, if any.
+#[event_cpi]
+#[derive(Accounts)]
+pub struct ApproveMilestone<'info> {
+    pub signer: Signer<'info>,
+    #[account(
+        seeds = [
+            AGREEMENT_SEED,
+            agreement.creator.as_ref(),
+            &agreement.agreement_id.to_le_bytes()
+        ],
+        bump = agreement.bump,
+    )]
+    pub agreement: Box<Account<'info, EscrowAgreement>>,
+    #[account(
+        mut,
+        seeds = [
+            MILESTONE_SEED,
+            agreement.key().as_ref(),
+            &milestone.milestone_index.to_le_bytes()
+        ],
+        bump = milestone.bump,
+    )]
+    pub milestone: Box<Account<'info, Milestone>>,
+    pub settlement_proof: Option<Box<Account<'info, Proof>>>,
+    /// CHECK: validated in `require_cited_proof`.
+    pub core_proof: Option<UncheckedAccount<'info>>,
 }
 
 pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
@@ -131,6 +178,19 @@ pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
         .require_submittable(&ctx.accounts.agreement, &agreement_key, &signer)?;
 
     let now = Clock::get()?.unix_timestamp;
+    if ctx.accounts.agreement.requires_terms() {
+        let terms = ctx
+            .accounts
+            .terms
+            .as_ref()
+            .ok_or(EscrowError::TermsRequired)?;
+        require!(terms.is_accepted(), EscrowError::TermsNotAccepted);
+        // Only the first submission is held to the deadline. Once delivered
+        // on time, a tranche can be resubmitted after a rejection.
+        if ctx.accounts.milestone.submission_count == 0 {
+            terms.require_window_open(ctx.accounts.milestone.delivery_deadline, now)?;
+        }
+    }
     let agreement = &ctx.accounts.agreement;
     let (creator, counterparty, agreement_state) =
         (agreement.creator, agreement.counterparty, agreement.state);
@@ -153,13 +213,32 @@ pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
     Ok(())
 }
 
-pub fn handle_approve_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
+pub fn handle_approve_milestone(
+    ctx: Context<ApproveMilestone>,
+    submission: u32,
+    amount: u64,
+    recipient: Pubkey,
+    terms_hash: [u8; 32],
+) -> Result<()> {
     let signer = ctx.accounts.signer.key();
     let agreement_key = ctx.accounts.agreement.key();
     ctx.accounts.agreement.require_milestone_active()?;
     ctx.accounts
         .milestone
         .require_decidable(&ctx.accounts.agreement, &agreement_key, &signer)?;
+
+    ctx.accounts.milestone.require_approval_of(
+        &ctx.accounts.agreement,
+        submission,
+        amount,
+        &recipient,
+        &terms_hash,
+    )?;
+    let cited_proof = require_cited_proof(
+        &ctx.accounts.settlement_proof.as_deref().cloned(),
+        &ctx.accounts.core_proof,
+        &agreement_key,
+    )?;
 
     let now = Clock::get()?.unix_timestamp;
     let agreement = &ctx.accounts.agreement;
@@ -168,6 +247,16 @@ pub fn handle_approve_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
 
     let milestone = &mut ctx.accounts.milestone;
     let previous_state = milestone.record_approved(now);
+    milestone.proof = cited_proof.unwrap_or_default();
+    emit_cpi!(MilestoneApprovalBound {
+        agreement: agreement_key,
+        milestone: milestone.key(),
+        submission,
+        amount,
+        recipient,
+        proof: cited_proof,
+        timestamp: now,
+    });
 
     emit_cpi!(MilestoneApproved {
         agreement: agreement_key,
@@ -184,13 +273,15 @@ pub fn handle_approve_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
     Ok(())
 }
 
-pub fn handle_reject_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
+pub fn handle_reject_milestone(ctx: Context<UpdateMilestone>, submission: u32) -> Result<()> {
     let signer = ctx.accounts.signer.key();
     let agreement_key = ctx.accounts.agreement.key();
     ctx.accounts.agreement.require_milestone_active()?;
     ctx.accounts
         .milestone
         .require_decidable(&ctx.accounts.agreement, &agreement_key, &signer)?;
+
+    ctx.accounts.milestone.require_submission(submission)?;
 
     let now = Clock::get()?.unix_timestamp;
     let agreement = &ctx.accounts.agreement;
@@ -273,7 +364,7 @@ pub struct SettleMilestone<'info> {
 pub fn handle_settle_milestone(ctx: Context<SettleMilestone>) -> Result<()> {
     let signer = ctx.accounts.signer.key();
     let agreement_key = ctx.accounts.agreement.key();
-    ctx.accounts.agreement.require_milestone_active()?;
+    ctx.accounts.agreement.require_milestone_payable()?;
     ctx.accounts
         .milestone
         .require_settleable(&ctx.accounts.agreement, &agreement_key, &signer)?;
@@ -287,6 +378,10 @@ pub fn handle_settle_milestone(ctx: Context<SettleMilestone>) -> Result<()> {
         &ctx.accounts.core_proof,
         &agreement_key,
     )?;
+
+    ctx.accounts
+        .milestone
+        .require_cited_as_approved(cited_proof)?;
 
     let amount = ctx.accounts.milestone.amount;
     // A tranche can never exceed what the vault still owes, whatever the

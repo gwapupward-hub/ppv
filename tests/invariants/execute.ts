@@ -9,6 +9,7 @@ import type {
   ResolvedAccounts,
 } from "./actions";
 import type { AgreementAddresses, Fixture } from "./fixture";
+import { DEADLINE } from "./fixture";
 import { allocationFor } from "./model";
 
 /**
@@ -164,13 +165,21 @@ async function send(build: () => Promise<string>): Promise<ActionResult> {
   }
 }
 
-export function executeAction(
+/** Actions the program only allows once the seller has accepted the deadlines. */
+const NEEDS_ACCEPTANCE = new Set(["fund", "complete", "dispute", "submitMilestone"]);
+
+export async function executeAction(
   fixture: Fixture,
   world: SequenceWorld,
   action: GeneratedAction,
   /** The tranche index the agreement's counter is at, per the model. */
   nextSlot = 0,
 ): Promise<ActionResult> {
+  // Acceptance is setup, like minting: it moves nothing and changes neither the
+  // agreement nor a balance. The deadline rules have their own suite.
+  if (NEEDS_ACCEPTANCE.has(action.kind) && action.accounts.agreement === "canonical") {
+    await acceptIfDue(fixture, world.agreement);
+  }
   const { escrow } = fixture;
   const signer = signerFor(fixture, action.actor);
   const agreement = agreementFor(fixture, world, action);
@@ -200,6 +209,20 @@ export function executeAction(
           .signers([signer])
           .rpc({ commitment: "confirmed" }),
       );
+
+    case "approveSettlement":
+      return send(async () => {
+        const account = await escrow.account.escrowAgreement.fetch(agreement, "confirmed");
+        return escrow.methods
+          .approveSettlement(
+            account.amount.sub(account.settledTotal),
+            account.counterparty,
+            account.termsHash,
+          )
+          .accounts({ buyer: signer.publicKey, agreement, settlementProof: null, coreProof: null })
+          .signers([signer])
+          .rpc({ commitment: "confirmed" });
+      });
 
     case "settle":
       return send(() =>
@@ -287,6 +310,7 @@ export function executeAction(
           .createMilestone(
             new anchor.BN(allocationFor(action, nextSlot).toString()),
             TRANCHE_TERMS,
+            DEADLINE,
           )
           .accounts({
             creator: signer.publicKey,
@@ -313,30 +337,38 @@ export function executeAction(
       );
 
     case "approveMilestone":
-      return send(() =>
-        escrow.methods
-          .approveMilestone()
+      return send(async () => {
+        const milestone = milestoneFor(fixture, world, action);
+        const tranche = await escrow.account.milestone.fetchNullable(milestone, "confirmed");
+        const account = await escrow.account.escrowAgreement.fetch(agreement, "confirmed");
+        return escrow.methods
+          .approveMilestone(
+            tranche?.submissionCount ?? 0,
+            tranche?.amount ?? new anchor.BN(0),
+            account.counterparty,
+            tranche?.termsHash ?? TRANCHE_TERMS,
+          )
           .accounts({
             signer: signer.publicKey,
             agreement,
-            milestone: milestoneFor(fixture, world, action),
+            milestone,
+            settlementProof: null,
+            coreProof: null,
           })
           .signers([signer])
-          .rpc({ commitment: "confirmed" }),
-      );
+          .rpc({ commitment: "confirmed" });
+      });
 
     case "rejectMilestone":
-      return send(() =>
-        escrow.methods
-          .rejectMilestone()
-          .accounts({
-            signer: signer.publicKey,
-            agreement,
-            milestone: milestoneFor(fixture, world, action),
-          })
+      return send(async () => {
+        const milestone = milestoneFor(fixture, world, action);
+        const tranche = await escrow.account.milestone.fetchNullable(milestone, "confirmed");
+        return escrow.methods
+          .rejectMilestone(tranche?.submissionCount ?? 0)
+          .accounts({ signer: signer.publicKey, agreement, milestone })
           .signers([signer])
-          .rpc({ commitment: "confirmed" }),
-      );
+          .rpc({ commitment: "confirmed" });
+      });
 
     case "settleMilestone":
       return send(() =>
@@ -376,3 +408,23 @@ export function executeAction(
 
 /** A non-zero terms hash: the program refuses an all-zero one. */
 const TRANCHE_TERMS = Array<number>(32).fill(3);
+
+async function acceptIfDue(fixture: Fixture, agreement: PublicKey): Promise<void> {
+  const { escrow, seller } = fixture;
+  const account = await escrow.account.escrowAgreement.fetch(agreement, "confirmed");
+  if (!account.counterparty.equals(seller.publicKey)) return;
+  if (!("open" in account.state) && !("funded" in account.state)) return;
+  const total = account.milestoneTotal.toString();
+  if ("milestoneContract" in account.agreementType && total !== account.amount.toString()) return;
+  const [terms] = PublicKey.findProgramAddressSync(
+    [Buffer.from("terms"), agreement.toBytes()],
+    escrow.programId,
+  );
+  const current = await escrow.account.agreementTerms.fetch(terms, "confirmed");
+  if (current.acceptedVersion !== 0) return;
+  await escrow.methods
+    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), account.amount, account.termsHash)
+    .accounts({ signer: seller.publicKey, agreement })
+    .signers([seller])
+    .rpc({ commitment: "confirmed" });
+}

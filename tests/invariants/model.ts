@@ -21,6 +21,7 @@ export type EscrowModelState =
   | "open"
   | "funded"
   | "completed"
+  | "approved"
   | "settled"
   | "cancelled"
   | "disputed"
@@ -87,7 +88,9 @@ export const LEGAL_EDGES: ReadonlyArray<readonly [EscrowModelState, EscrowModelS
   ["open", "funded"],
   ["open", "cancelled"],
   ["funded", "completed"],
-  ["completed", "settled"],
+  ["completed", "approved"],
+  ["approved", "settled"],
+  ["approved", "refunded"],
   // A milestone contract settles when its last tranche is released, straight
   // from `funded`: it never passes through `completed`.
   ["funded", "settled"],
@@ -154,18 +157,21 @@ function custodyAccountsAreCanonical(action: GeneratedAction): Prediction | null
  *     the agreement's mint. A milestone contract must be fully scheduled.
  *   * `mark_completed` is the seller's, from `Funded`, and never for a
  *     milestone contract.
- *   * `settle` is either party's, from `Completed`, crediting a token account
+ *   * `approve_settlement` is the buyer's, from `Completed`, once.
+ *   * `settle` is either party's, from `Approved`, crediting a token account
  *     the *seller* owns (PPV-P4).
  *   * `cancel` is the buyer's, from `Open`, and moves nothing.
- *   * `refund` is the seller's, from `Funded` or `Completed`, crediting the
- *     *buyer* (PPV-D4).
- *   * `open_dispute` is either party's, from `Funded` or `Completed`.
+ *   * `refund` is the seller's, from `Funded`, `Completed` or `Approved`,
+ *     crediting the *buyer* (PPV-D4).
+ *   * `open_dispute` is either party's, from `Funded` or `Completed`. An
+ *     approval is final.
  *   * `resolve_dispute` is either party's, from `Disputed`, crediting the
  *     *other* party (PPV-D2, PPV-D5).
  *   * milestone scheduling is the buyer's, from `Open`, milestone contracts
  *     only, and may never over-promise the escrow (PPV-M1).
  *   * a tranche is submitted by the seller, decided by the buyer, and released
- *     to the seller once (PPV-M3, PPV-M4), only while `Funded`.
+ *     to the seller once (PPV-M3, PPV-M4), while `Funded`; an already approved
+ *     tranche can also be released while `Disputed`.
  *   * a bounty's winner is named by the sponsor, once, and never replaced
  *     (PPV-B1). Every payee-dependent action needs one to exist.
  *
@@ -225,10 +231,21 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
       return OK;
     }
 
-    case "settle": {
+    case "approveSettlement": {
       if (!model.payeeAssigned) return no("the agreement has no payee yet");
       if (model.state !== "completed") {
-        return no(`settlement requires state completed, model is ${model.state}`);
+        return no(`approval requires state completed, model is ${model.state}`);
+      }
+      if (action.actor !== "buyer") {
+        return no(`only the buyer may approve, actor is ${action.actor}`);
+      }
+      return OK;
+    }
+
+    case "settle": {
+      if (!model.payeeAssigned) return no("the agreement has no payee yet");
+      if (model.state !== "approved") {
+        return no(`settlement requires state approved, model is ${model.state}`);
       }
       if (action.actor !== "buyer" && action.actor !== "seller") {
         return no(`only a party may settle, actor is ${action.actor}`);
@@ -258,7 +275,11 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
       // over the seller's objection has to dispute, which is why this is a
       // separate instruction rather than a branch of one.
       if (!model.payeeAssigned) return no("the agreement has no payee yet");
-      if (model.state !== "funded" && model.state !== "completed") {
+      if (
+        model.state !== "funded" &&
+        model.state !== "completed" &&
+        model.state !== "approved"
+      ) {
         return no(`a refund requires escrowed money, model is ${model.state}`);
       }
       if (action.actor !== "seller") {
@@ -346,8 +367,10 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
         return no(`only a milestone contract has tranches, this is a ${model.flavour}`);
       }
       // Tranche work happens against escrowed money and stops for anything
-      // else: a disputed, refunded or settled contract releases nothing.
-      if (model.state !== "funded") {
+      // else. The one exception: a release the buyer already approved.
+      const approvedRelease =
+        action.kind === "settleMilestone" && model.state === "disputed";
+      if (model.state !== "funded" && !approvedRelease) {
         return no(`tranche work requires state funded, model is ${model.state}`);
       }
       const slot = slotOf(accounts.milestone);
@@ -451,6 +474,8 @@ export function applySuccess(model: EscrowModel, action: GeneratedAction): Escro
       };
     case "complete":
       return { ...model, state: "completed" };
+    case "approveSettlement":
+      return { ...model, state: "approved" };
     case "settle":
       return paid(model, "settled", "seller", model.amount - model.releasedTotal);
     case "cancel":

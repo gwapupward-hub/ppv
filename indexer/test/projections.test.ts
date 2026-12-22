@@ -31,10 +31,10 @@ test("the same delivery seen many times is one receipt", () => {
   const store = new ReceiptStore();
   const found = envelopes();
 
-  assert.equal(store.addEvents(found), 4);
+  assert.equal(store.addEvents(found), 5);
   assert.equal(store.addEvents(found), 0, "a redelivery adds nothing");
   assert.equal(store.addEvents([...found].reverse()), 0);
-  assert.equal(store.size, 4);
+  assert.equal(store.size, 5);
 });
 
 test("a store converges on the same projection whatever order it was fed", () => {

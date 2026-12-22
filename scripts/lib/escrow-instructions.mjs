@@ -94,6 +94,19 @@ export function deriveVault(agreement, programId = ESCROW_PROGRAM_ID) {
   );
 }
 
+export function deriveTerms(agreement, programId = ESCROW_PROGRAM_ID) {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("terms"), agreement.toBuffer()],
+    programId,
+  );
+}
+
+export function i64(value) {
+  const out = Buffer.alloc(8);
+  out.writeBigInt64LE(BigInt(value));
+  return out;
+}
+
 export function deriveProof(agreement, proofIndex, programId = ESCROW_PROGRAM_ID) {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("proof"), agreement.toBuffer(), u32(proofIndex)],
@@ -157,9 +170,10 @@ export const AGREEMENT_STATE = Object.freeze([
   "Cancelled",
   "Disputed",
   "Refunded",
+  "Approved",
 ]);
 
-export const MILESTONE_STATE = Object.freeze(["Pending", "Submitted", "Approved", "Settled"]);
+export const MILESTONE_STATE = Object.freeze(["Pending", "Submitted", "Approved", "Settled", "Expired"]);
 
 /* ------------------------------------------------------------ instructions */
 
@@ -200,6 +214,15 @@ function escrowIx(name, keys, data = Buffer.alloc(0), programId = ESCROW_PROGRAM
  */
 function optionalAccount(account, programId = ESCROW_PROGRAM_ID) {
   return ro(account ?? programId);
+}
+
+/**
+ * The optional terms account. Derived unless the caller says `null`, which is
+ * right only for an agreement created before deadlines existed: the program
+ * refuses a newer one without it.
+ */
+function optionalTerms(terms, agreement, programId) {
+  return terms === null ? ro(programId) : ro(terms ?? deriveTerms(agreement, programId)[0]);
 }
 
 export function initializeAgreementInstruction({
@@ -246,6 +269,7 @@ export function fundInstruction({
   mint,
   vault,
   funderTokenAccount,
+  terms,
   programId = ESCROW_PROGRAM_ID,
   tokenProgram = TOKEN_PROGRAM_ID,
 }) {
@@ -258,14 +282,20 @@ export function fundInstruction({
       rw(vault),
       rw(funderTokenAccount),
       ro(tokenProgram),
+      optionalTerms(terms, agreement, programId),
     ],
     Buffer.alloc(0),
     programId,
   );
 }
 
-export function markCompletedInstruction({ seller, agreement, programId = ESCROW_PROGRAM_ID }) {
-  return escrowIx("mark_completed", [signer(seller), rw(agreement)], Buffer.alloc(0), programId);
+export function markCompletedInstruction({ seller, agreement, terms, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "mark_completed",
+    [signer(seller), rw(agreement), optionalTerms(terms, agreement, programId)],
+    Buffer.alloc(0),
+    programId,
+  );
 }
 
 export function settleInstruction({
@@ -332,11 +362,12 @@ export function openDisputeInstruction({
   party,
   agreement,
   reasonHash,
+  terms,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "open_dispute",
-    [signer(party), rw(agreement)],
+    [signer(party), rw(agreement), optionalTerms(terms, agreement, programId)],
     Buffer.from(reasonHash),
     programId,
   );
@@ -372,11 +403,12 @@ export function selectCounterpartyInstruction({
   creator,
   agreement,
   counterparty,
+  terms,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "select_counterparty",
-    [signer(creator), rw(agreement)],
+    [signer(creator), rw(agreement), optionalTerms(terms, agreement, programId)],
     counterparty.toBuffer(),
     programId,
   );
@@ -388,30 +420,210 @@ export function createMilestoneInstruction({
   milestone,
   amount,
   termsHash,
+  deliveryDeadline,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "create_milestone",
-    [signer(creator, true), rw(agreement), rw(milestone), ro(SystemProgram.programId)],
-    Buffer.concat([u64(amount), Buffer.from(termsHash)]),
+    [
+      signer(creator, true),
+      rw(agreement),
+      rw(milestone),
+      ro(SystemProgram.programId),
+      ro(deriveTerms(agreement, programId)[0]),
+    ],
+    Buffer.concat([u64(amount), Buffer.from(termsHash), i64(deliveryDeadline)]),
     programId,
   );
 }
 
-/** submit / approve / reject share one accounts struct, so one builder. */
+/** submit and reject share one accounts struct; reject names the submission. */
 export function updateMilestoneInstruction({
   name,
   signerKey,
   agreement,
   milestone,
+  submission,
+  terms,
   programId = ESCROW_PROGRAM_ID,
 }) {
-  if (!["submit_milestone", "approve_milestone", "reject_milestone"].includes(name)) {
+  if (!["submit_milestone", "reject_milestone"].includes(name)) {
     throw new Error(`not a milestone update instruction: ${name}`);
   }
   return escrowIx(
     name,
-    [signer(signerKey), ro(agreement), rw(milestone)],
+    [signer(signerKey), ro(agreement), rw(milestone), optionalTerms(terms, agreement, programId)],
+    name === "reject_milestone" ? u32(submission) : Buffer.alloc(0),
+    programId,
+  );
+}
+
+export function approveMilestoneInstruction({
+  signerKey,
+  agreement,
+  milestone,
+  submission,
+  amount,
+  recipient,
+  termsHash,
+  settlementProof = null,
+  coreProof = null,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "approve_milestone",
+    [
+      signer(signerKey),
+      ro(agreement),
+      rw(milestone),
+      optionalAccount(settlementProof, programId),
+      optionalAccount(coreProof, programId),
+    ],
+    Buffer.concat([u32(submission), u64(amount), recipient.toBuffer(), Buffer.from(termsHash)]),
+    programId,
+  );
+}
+
+export function approveSettlementInstruction({
+  buyer,
+  agreement,
+  amount,
+  recipient,
+  termsHash,
+  settlementProof = null,
+  coreProof = null,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "approve_settlement",
+    [
+      signer(buyer),
+      rw(agreement),
+      optionalAccount(settlementProof, programId),
+      optionalAccount(coreProof, programId),
+    ],
+    Buffer.concat([u64(amount), recipient.toBuffer(), Buffer.from(termsHash)]),
+    programId,
+  );
+}
+
+export function proposeTermsInstruction({
+  buyer,
+  agreement,
+  deliveryDeadline,
+  graceSeconds = 0,
+  reviewSeconds = 0,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "propose_terms",
+    [
+      signer(buyer, true),
+      ro(agreement),
+      rw(deriveTerms(agreement, programId)[0]),
+      ro(SystemProgram.programId),
+    ],
+    Buffer.concat([i64(deliveryDeadline), i64(graceSeconds), i64(reviewSeconds)]),
+    programId,
+  );
+}
+
+function updateTermsIx(name, signerKey, agreement, data, programId) {
+  return escrowIx(
+    name,
+    [signer(signerKey), ro(agreement), rw(deriveTerms(agreement, programId)[0])],
+    data,
+    programId,
+  );
+}
+
+export function acceptTermsInstruction({
+  signerKey,
+  agreement,
+  deliveryDeadline,
+  graceSeconds = 0,
+  reviewSeconds = 0,
+  amount,
+  termsHash,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  const data = Buffer.concat([
+    i64(deliveryDeadline),
+    i64(graceSeconds),
+    i64(reviewSeconds),
+    u64(amount),
+    Buffer.from(termsHash),
+  ]);
+  return updateTermsIx("accept_terms", signerKey, agreement, data, programId);
+}
+
+export function proposeExtensionInstruction({ signerKey, agreement, graceSeconds, programId = ESCROW_PROGRAM_ID }) {
+  return updateTermsIx("propose_extension", signerKey, agreement, i64(graceSeconds), programId);
+}
+
+export function acceptExtensionInstruction({
+  signerKey,
+  agreement,
+  expectedVersion,
+  graceSeconds,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  const data = Buffer.concat([u32(expectedVersion), i64(graceSeconds)]);
+  return updateTermsIx("accept_extension", signerKey, agreement, data, programId);
+}
+
+/** Permissionless: the recipient and the amount are fixed by the program. */
+export function expireAgreementInstruction({
+  caller,
+  agreement,
+  mint,
+  vault,
+  vaultAuthority,
+  buyerTokenAccount,
+  programId = ESCROW_PROGRAM_ID,
+  tokenProgram = TOKEN_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "expire_agreement",
+    [
+      signer(caller),
+      rw(agreement),
+      ro(deriveTerms(agreement, programId)[0]),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(buyerTokenAccount),
+      ro(tokenProgram),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
+}
+
+export function expireMilestoneInstruction({
+  caller,
+  agreement,
+  milestone,
+  mint,
+  vault,
+  vaultAuthority,
+  buyerTokenAccount,
+  programId = ESCROW_PROGRAM_ID,
+  tokenProgram = TOKEN_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "expire_milestone",
+    [
+      signer(caller),
+      rw(agreement),
+      ro(deriveTerms(agreement, programId)[0]),
+      rw(milestone),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(buyerTokenAccount),
+      ro(tokenProgram),
+    ],
     Buffer.alloc(0),
     programId,
   );

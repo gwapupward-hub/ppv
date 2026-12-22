@@ -27,7 +27,7 @@ use crate::state::agreement::{EscrowAgreement, AGREEMENT_SCHEMA_VERSION};
 use crate::state::enums::{AgreementState, AgreementType};
 
 /// Every state an agreement account can hold.
-const STATES: [AgreementState; 7] = [
+const STATES: [AgreementState; 8] = [
     AgreementState::Open,
     AgreementState::Funded,
     AgreementState::Completed,
@@ -35,6 +35,7 @@ const STATES: [AgreementState; 7] = [
     AgreementState::Cancelled,
     AgreementState::Disputed,
     AgreementState::Refunded,
+    AgreementState::Approved,
 ];
 
 /// Every type `initialize_agreement` accepts. The reserved variants cannot be
@@ -144,7 +145,8 @@ impl World {
             milestones_settled: 0,
             milestone_total: 0,
             settled_total: 0,
-            reserved: [0; 40],
+            approved_evidence: Pubkey::default(),
+            expired_total: 0,
         }
     }
 }
@@ -190,12 +192,25 @@ const RULES: &[Rule] = &[
     },
     Rule {
         guard: "require_settleable",
-        // Either party, because the destination is the seller's regardless.
+        // Either party, because the destination is the seller's regardless,
+        // but only for a payment the buyer has approved.
         allowed_roles: &[Role::Creator, Role::Payee],
-        allowed_states: &[AgreementState::Completed],
+        allowed_states: &[AgreementState::Approved],
         requires_payee: true,
         only_types: None,
         apply: |a, s| a.require_settleable(s).is_ok(),
+    },
+    Rule {
+        guard: "require_approvable",
+        // The buyer alone, once, after delivery.
+        allowed_roles: &[Role::Creator],
+        allowed_states: &[AgreementState::Completed],
+        requires_payee: true,
+        only_types: None,
+        apply: |a, s| {
+            a.require_approvable(s, a.remaining(), &a.counterparty, &a.terms_hash)
+                .is_ok()
+        },
     },
     Rule {
         guard: "require_cancellable",
@@ -208,9 +223,13 @@ const RULES: &[Rule] = &[
     },
     Rule {
         guard: "require_refundable",
-        // The seller surrendering its own claim.
+        // The seller surrendering its own claim, approved or not.
         allowed_roles: &[Role::Payee],
-        allowed_states: &[AgreementState::Funded, AgreementState::Completed],
+        allowed_states: &[
+            AgreementState::Funded,
+            AgreementState::Completed,
+            AgreementState::Approved,
+        ],
         requires_payee: true,
         only_types: None,
         apply: |a, s| a.require_refundable(s).is_ok(),
@@ -241,6 +260,7 @@ const RULES: &[Rule] = &[
         allowed_states: &[
             AgreementState::Funded,
             AgreementState::Completed,
+            AgreementState::Approved,
             AgreementState::Disputed,
         ],
         requires_payee: false,
@@ -343,7 +363,7 @@ fn every_guard_agrees_with_the_stated_rules() {
         divergences.join("\n"),
     );
     // A model that stopped exploring would pass silently. Pin the size.
-    assert_eq!(checked, 1_008, "the configuration space changed size");
+    assert_eq!(checked, 1_280, "the configuration space changed size");
 }
 
 /// A terminal state is terminal for *every* guard, not only the ones whose

@@ -31,7 +31,12 @@ pub struct Milestone {
     pub submitted_at: i64,
     pub approved_at: i64,
     pub settled_at: i64,
-    pub reserved: [u8; 32],
+    /// How many times the seller has submitted. An approval or rejection names
+    /// the submission it answers, and a tranche ever submitted never expires.
+    pub submission_count: u32,
+    /// Zero on tranches created before deadlines existed; those never expire.
+    pub delivery_deadline: i64,
+    pub reserved: [u8; 20],
 }
 
 impl Milestone {
@@ -96,9 +101,65 @@ impl Milestone {
         Ok(())
     }
 
+    pub fn require_submission(&self, submission: u32) -> Result<()> {
+        require!(
+            submission == self.submission_count,
+            EscrowError::SubmissionMismatch
+        );
+        Ok(())
+    }
+
+    /// The buyer's approval, bound to the submission, the money and the payee.
+    pub fn require_approval_of(
+        &self,
+        agreement: &EscrowAgreement,
+        submission: u32,
+        amount: u64,
+        recipient: &Pubkey,
+        terms_hash: &[u8; 32],
+    ) -> Result<()> {
+        self.require_submission(submission)?;
+        require!(amount == self.amount, EscrowError::ApprovalMismatch);
+        require!(
+            *recipient == agreement.counterparty,
+            EscrowError::ApprovalMismatch
+        );
+        require!(
+            *terms_hash == self.terms_hash,
+            EscrowError::ApprovalMismatch
+        );
+        Ok(())
+    }
+
+    pub fn require_cited_as_approved(&self, cited: Option<Pubkey>) -> Result<()> {
+        require!(
+            !matches!(cited, Some(proof) if proof != self.proof),
+            EscrowError::ApprovedEvidenceMismatch
+        );
+        Ok(())
+    }
+
+    /// Only a tranche the seller never submitted may expire. A rejected
+    /// submission was still a delivery the buyer cannot take back alone.
+    pub fn require_expirable(&self, agreement_key: &Pubkey) -> Result<()> {
+        self.require_belongs_to(agreement_key)?;
+        require!(
+            self.state == MilestoneState::Pending
+                && self.submission_count == 0
+                && self.delivery_deadline != 0,
+            EscrowError::NotExpirable
+        );
+        Ok(())
+    }
+
+    pub fn record_expired(&mut self) {
+        self.state = MilestoneState::Expired;
+    }
+
     pub fn record_submitted(&mut self, now: i64) -> MilestoneState {
         let previous = self.state;
         self.state = MilestoneState::Submitted;
+        self.submission_count = self.submission_count.saturating_add(1);
         self.submitted_at = now;
         previous
     }
@@ -158,7 +219,8 @@ mod tests {
             milestones_settled: 0,
             milestone_total: 0,
             settled_total: 0,
-            reserved: [0; 40],
+            approved_evidence: Pubkey::default(),
+            expired_total: 0,
         }
     }
 
@@ -176,7 +238,9 @@ mod tests {
             submitted_at: 0,
             approved_at: 0,
             settled_at: 0,
-            reserved: [0; 32],
+            submission_count: 0,
+            delivery_deadline: 0,
+            reserved: [0; 20],
         }
     }
 

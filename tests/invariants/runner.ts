@@ -6,7 +6,7 @@ import type { AgreementFlavour, GeneratedAction, Scenario } from "./actions";
 import { isCanonicallyAddressed } from "./actions";
 import { assertInvariants } from "./assertions";
 import { executeAction, resolveAccounts, type SequenceWorld } from "./execute";
-import { agreementAddresses, milestoneAddress, AMOUNT, type Fixture } from "./fixture";
+import { agreementAddresses, milestoneAddress, AMOUNT, type Fixture, DEADLINE } from "./fixture";
 import type { EscrowModel } from "./model";
 import { applySuccess, emptyMilestones, predict, TERMINAL_STATES } from "./model";
 import { snapshotProtocolState, type SnapshotContext } from "./snapshots";
@@ -40,6 +40,7 @@ export type Coverage = {
   fundings: number;
   completions: number;
   /** Every path that paid the seller, including a conceded dispute. */
+  approvals: number;
   settlements: number;
   cancellations: number;
   refunds: number;
@@ -89,6 +90,7 @@ export function emptyCoverage(): Coverage {
     refusedNonCanonical: 0,
     fundings: 0,
     completions: 0,
+    approvals: 0,
     settlements: 0,
     cancellations: 0,
     refunds: 0,
@@ -185,6 +187,11 @@ export class InvariantRunner {
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
       })
+      .signers([fixture.buyer])
+      .rpc({ commitment: "confirmed" });
+    await fixture.escrow.methods
+      .proposeTerms(DEADLINE, new BN(0), new BN(0))
+      .accounts({ buyer: fixture.buyer.publicKey, agreement: derived.agreement })
       .signers([fixture.buyer])
       .rpc({ commitment: "confirmed" });
     return {
@@ -322,6 +329,7 @@ export class InvariantRunner {
           coverage.succeeded += 1;
           if (action.kind === "fund") coverage.fundings += 1;
           if (action.kind === "complete") coverage.completions += 1;
+          if (action.kind === "approveSettlement") coverage.approvals += 1;
           if (action.kind === "settle") coverage.settlements += 1;
           if (action.kind === "cancel") coverage.cancellations += 1;
           if (action.kind === "refund") coverage.refunds += 1;

@@ -1,6 +1,8 @@
+pub mod approve_settlement;
 pub mod cancel;
 pub mod custody;
 pub mod decide_proof;
+pub mod expire;
 pub mod fund;
 pub mod initialize_agreement;
 pub mod mark_completed;
@@ -12,12 +14,15 @@ pub mod select_counterparty;
 pub mod settle;
 pub mod settlement_proof;
 pub mod submit_proof;
+pub mod terms;
 
 // Anchor's `#[program]` macro resolves the generated `__client_accounts_*`
 // modules through these globs, so each handler carries its own name rather than
 // four ambiguous `handler`s.
+pub use approve_settlement::*;
 pub use cancel::*;
 pub use decide_proof::*;
+pub use expire::*;
 pub use fund::*;
 pub use initialize_agreement::*;
 pub use mark_completed::*;
@@ -29,3 +34,4 @@ pub use select_counterparty::*;
 pub use settle::*;
 pub use settlement_proof::*;
 pub use submit_proof::*;
+pub use terms::*;

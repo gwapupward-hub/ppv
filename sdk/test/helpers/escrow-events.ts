@@ -69,8 +69,8 @@ function agreementType(value: AgreementType): Buffer {
   return Buffer.from([AGREEMENT_TYPES.indexOf(value)]);
 }
 
-function milestoneState(value: "Pending" | "Submitted" | "Approved" | "Settled"): Buffer {
-  return Buffer.from([["Pending", "Submitted", "Approved", "Settled"].indexOf(value)]);
+function milestoneState(value: "Pending" | "Submitted" | "Approved" | "Settled" | "Expired"): Buffer {
+  return Buffer.from([["Pending", "Submitted", "Approved", "Settled", "Expired"].indexOf(value)]);
 }
 
 function outcome(value: "SellerPaid" | "BuyerRefunded"): Buffer {
@@ -265,6 +265,63 @@ export function encodeEscrowEvent(event: PpvEscrowEvent): Uint8Array {
         i64(event.timestamp),
       ]);
       break;
+    case "SettlementApproved":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        pubkey(event.buyer),
+        pubkey(event.seller),
+        u64(event.amount),
+        Buffer.from(event.termsHash, "hex"),
+        optionalPubkey(event.proof),
+        i64(event.timestamp),
+      ]);
+      break;
+    case "TermsProposed":
+    case "TermsAccepted":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        pubkey(event.terms),
+        u32(event.version),
+        i64(event.deliveryDeadline),
+        i64(event.graceSeconds),
+        i64(event.reviewSeconds),
+        ...(event.name === "TermsAccepted" ? [pubkey(event.acceptedBy)] : []),
+        i64(event.timestamp),
+      ]);
+      break;
+    case "ExtensionProposed":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        pubkey(event.terms),
+        u32(event.version),
+        i64(event.proposedGraceSeconds),
+        i64(event.timestamp),
+      ]);
+      break;
+    case "ObligationExpired":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        optionalPubkey(event.milestone),
+        pubkey(event.buyer),
+        pubkey(event.seller),
+        u64(event.amount),
+        i64(event.effectiveDeadline),
+        pubkey(event.executedBy),
+        state(event.agreementState),
+        i64(event.timestamp),
+      ]);
+      break;
+    case "MilestoneApprovalBound":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        pubkey(event.milestone),
+        u32(event.submission),
+        u64(event.amount),
+        pubkey(event.recipient),
+        optionalPubkey(event.proof),
+        i64(event.timestamp),
+      ]);
+      break;
     case "CounterpartyAssigned":
       body = Buffer.concat([
         pubkey(event.agreement),
@@ -328,6 +385,17 @@ export const LIFECYCLE_FIXTURE: readonly PpvEscrowEvent[] = [
   },
   {
     program: "ppv_escrow",
+    name: "SettlementApproved",
+    agreement: AGREEMENT,
+    buyer: BUYER,
+    seller: SELLER,
+    amount: 100_000_000n,
+    termsHash: "a".repeat(64),
+    proof: null,
+    timestamp: 1700000300,
+  },
+  {
+    program: "ppv_escrow",
     name: "SettlementExecuted",
     agreement: AGREEMENT,
     buyer: BUYER,
@@ -336,7 +404,7 @@ export const LIFECYCLE_FIXTURE: readonly PpvEscrowEvent[] = [
     mint: MINT,
     destination: SELLER_ATA,
     proof: null,
-    previousState: "Completed",
+    previousState: "Approved",
     newState: "Settled",
     timestamp: 1_700_000_300,
   },
@@ -449,7 +517,7 @@ export const CANCELLED_FIXTURE: PpvEscrowEvent = {
 
 /** The settlement step of the lifecycle, narrowed for tests that vary it. */
 export const SETTLEMENT_FIXTURE: EscrowSettlementExecutedEvent = (() => {
-  const event = LIFECYCLE_FIXTURE[3];
+  const event = LIFECYCLE_FIXTURE[4];
   if (event?.name !== "SettlementExecuted") throw new Error("fixture order changed");
   return event;
 })();
@@ -564,3 +632,26 @@ export const COUNTERPARTY_ASSIGNED_FIXTURE: EscrowCounterpartyAssignedEvent = {
 };
 
 export const FIXTURE_ADDRESSES = { BUYER, SELLER, MINT, VAULT, AGREEMENT, SELLER_ATA, PROOF, BUYER_ATA, MILESTONE_A, MILESTONE_B };
+
+/** The events that carry no lifecycle transition of their own. */
+export const MAEP_FIXTURE: readonly PpvEscrowEvent[] = (() => {
+  const base = { program: "ppv_escrow" as const, agreement: AGREEMENT, timestamp: 1_700_000_900 };
+  const terms = { ...base, terms: VAULT, version: 1, deliveryDeadline: 1_800_000_000, graceSeconds: 60, reviewSeconds: 120 };
+  return [
+    { ...terms, name: "TermsProposed" },
+    { ...terms, name: "TermsAccepted", acceptedBy: SELLER },
+    { ...base, name: "ExtensionProposed", terms: VAULT, version: 1, proposedGraceSeconds: 90 },
+    {
+      ...base,
+      name: "ObligationExpired",
+      milestone: null,
+      buyer: BUYER,
+      seller: SELLER,
+      amount: 100_000_000n,
+      effectiveDeadline: 1_800_000_060,
+      executedBy: MINT,
+      agreementState: "Refunded",
+    },
+    { ...base, name: "MilestoneApprovalBound", milestone: VAULT, submission: 1, amount: 50n, recipient: SELLER, proof: null },
+  ];
+})();

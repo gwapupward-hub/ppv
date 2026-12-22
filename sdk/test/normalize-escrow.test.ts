@@ -13,6 +13,7 @@ import {
   DISPUTE_FIXTURE,
   FIXTURE_ADDRESSES,
   LIFECYCLE_FIXTURE,
+  MAEP_FIXTURE,
   MILESTONE_FIXTURE,
   PROOF_APPROVED_FIXTURE,
   PROOF_FIXTURE,
@@ -45,11 +46,16 @@ const ALL_EVENTS: readonly PpvEscrowEvent[] = [
   CANCELLED_FIXTURE,
   ...MILESTONE_FIXTURE,
   COUNTERPARTY_ASSIGNED_FIXTURE,
+  ...MAEP_FIXTURE,
 ];
 
 test("every escrow event either normalizes or is deliberately silent", async () => {
   for (const event of ALL_EVENTS) {
     const normalized = await normalizeEscrowEvent(envelope(event), options);
+    if (event.name === "SettlementApproved" || MAEP_FIXTURE.some((other) => other.name === event.name)) {
+      assert.equal(normalized, null, `${event.name} is bookkeeping, not conduct`);
+      continue;
+    }
     if (event.name === "CounterpartyAssigned") {
       // A bounty naming its payee says nothing about anyone's conduct.
       // Inventing a reputation event for it would put weight on nothing.
@@ -81,7 +87,7 @@ test("nothing normalized is ever a judgement", async () => {
 });
 
 test("a settlement names the payer, the payee and the amount", async () => {
-  const settled = LIFECYCLE_FIXTURE[3]!;
+  const settled = LIFECYCLE_FIXTURE[4]!;
   const normalized = await normalizeEscrowEvent(envelope(settled), options);
   assert.equal(normalized?.eventType, "settlement.completed");
   assert.equal(normalized?.actorWallet, FIXTURE_ADDRESSES.BUYER);

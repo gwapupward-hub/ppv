@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::AGREEMENT_SEED;
+use crate::constants::{AGREEMENT_SEED, TERMS_SEED};
 use crate::errors::EscrowError;
 use crate::events::DisputeOpened;
-use crate::state::EscrowAgreement;
+use crate::state::{AgreementTerms, EscrowAgreement};
 
 /// Halting the normal path.
 ///
@@ -24,11 +24,23 @@ pub struct OpenDispute<'info> {
         bump = agreement.bump,
     )]
     pub agreement: Account<'info, EscrowAgreement>,
+    #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
+    pub terms: Option<Account<'info, AgreementTerms>>,
 }
 
 pub fn handle_open_dispute(ctx: Context<OpenDispute>, reason_hash: [u8; 32]) -> Result<()> {
     let party = ctx.accounts.party.key();
     ctx.accounts.agreement.require_disputable(&party)?;
+    // A selected bounty winner who never accepted has no standing to block the
+    // sponsor's way out.
+    if ctx.accounts.agreement.requires_terms() {
+        let terms = ctx
+            .accounts
+            .terms
+            .as_ref()
+            .ok_or(EscrowError::TermsRequired)?;
+        require!(terms.is_accepted(), EscrowError::TermsNotAccepted);
+    }
     require!(
         reason_hash.iter().any(|byte| *byte != 0),
         EscrowError::InvalidContentHash

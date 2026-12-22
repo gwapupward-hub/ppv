@@ -236,7 +236,8 @@ mod tests {
             milestones_settled: 0,
             milestone_total: 0,
             settled_total: 0,
-            reserved: [0; 40],
+            approved_evidence: Pubkey::default(),
+            expired_total: 0,
         }
     }
 

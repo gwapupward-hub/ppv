@@ -3,7 +3,10 @@ use anchor_lang::prelude::*;
 use crate::errors::EscrowError;
 use crate::state::enums::{AgreementState, AgreementType, DisputeOutcome};
 
-pub const AGREEMENT_SCHEMA_VERSION: u8 = 1;
+/// Version 2 agreements must have accepted deadlines before funding. Version 1
+/// accounts have none and keep behaving as they did, except that ordinary
+/// settlement now needs the buyer's approval.
+pub const AGREEMENT_SCHEMA_VERSION: u8 = 2;
 
 /// One agreement is one custody namespace: its own PDA, its own vault
 /// authority, its own vault. Nothing here is shared between agreements.
@@ -56,8 +59,12 @@ pub struct EscrowAgreement {
     pub milestone_total: u64,
     /// How much has left the vault for this agreement, by any path.
     pub settled_total: u64,
-    /// Reserved account space for compatible schema evolution.
-    pub reserved: [u8; 40],
+    /// The evidence the buyer cited when approving settlement, or the default
+    /// address. Occupies formerly reserved bytes; zero on existing accounts.
+    pub approved_evidence: Pubkey,
+    /// Returned to the buyer by tranche expiry. The other 8 formerly reserved
+    /// bytes.
+    pub expired_total: u64,
 }
 
 impl EscrowAgreement {
@@ -116,7 +123,9 @@ impl EscrowAgreement {
     /// not `amount`: once milestones have released part of the escrow, the
     /// remainder is all there is to settle or return.
     pub fn remaining(&self) -> u64 {
-        self.amount.saturating_sub(self.settled_total)
+        self.amount
+            .saturating_sub(self.settled_total)
+            .saturating_sub(self.expired_total)
     }
 
     /// Computed, checked, and only then written.
@@ -133,7 +142,12 @@ impl EscrowAgreement {
             .settled_total
             .checked_add(paid)
             .ok_or(EscrowError::Overflow)?;
-        require!(total <= self.amount, EscrowError::CustodyMismatch);
+        require!(
+            total
+                .checked_add(self.expired_total)
+                .is_some_and(|gone| gone <= self.amount),
+            EscrowError::CustodyMismatch
+        );
         self.settled_total = total;
         Ok(())
     }
@@ -208,9 +222,122 @@ impl EscrowAgreement {
         );
         require!(self.is_party(signer), EscrowError::NotAParty);
         require!(
+            self.state != AgreementState::Completed,
+            EscrowError::SettlementNotApproved
+        );
+        require!(
+            self.state == AgreementState::Approved,
+            EscrowError::BadState
+        );
+        Ok(())
+    }
+
+    pub fn requires_terms(&self) -> bool {
+        self.schema_version >= 2
+    }
+
+    /// OF-ESC-01: delivery (`mark_completed`), the buyer's approval and the
+    /// payout are three separate acts. The arguments are what the buyer saw,
+    /// so a signature cannot be applied to anything else.
+    pub fn require_approvable(
+        &self,
+        signer: &Pubkey,
+        amount: u64,
+        recipient: &Pubkey,
+        terms_hash: &[u8; 32],
+    ) -> Result<()> {
+        require!(
+            self.has_counterparty(),
+            EscrowError::CounterpartyNotAssigned
+        );
+        require_keys_eq!(*signer, self.creator, EscrowError::NotTheBuyer);
+        require!(
+            self.state != AgreementState::Approved,
+            EscrowError::SettlementAlreadyApproved
+        );
+        require!(
             self.state == AgreementState::Completed,
             EscrowError::BadState
         );
+        require!(amount == self.remaining(), EscrowError::ApprovalMismatch);
+        require!(
+            *recipient == self.counterparty,
+            EscrowError::ApprovalMismatch
+        );
+        require!(
+            *terms_hash == self.terms_hash,
+            EscrowError::ApprovalMismatch
+        );
+        Ok(())
+    }
+
+    pub fn record_approved(&mut self, evidence: Pubkey, now: i64) -> AgreementState {
+        let previous = self.state;
+        self.state = AgreementState::Approved;
+        self.approved_evidence = evidence;
+        self.state_changed_at = now;
+        previous
+    }
+
+    /// A citation is optional, but if there is one it must be the evidence the
+    /// buyer named.
+    pub fn require_cited_as_approved(&self, cited: Option<Pubkey>) -> Result<()> {
+        require!(
+            !matches!(cited, Some(proof) if proof != self.approved_evidence),
+            EscrowError::ApprovedEvidenceMismatch
+        );
+        Ok(())
+    }
+
+    /// Undelivered, undisputed and unapproved: the only shape that may expire.
+    pub fn require_expirable(&self) -> Result<()> {
+        require!(
+            !self.is_milestone_contract(),
+            EscrowError::WrongAgreementType
+        );
+        require!(self.state == AgreementState::Funded, EscrowError::BadState);
+        Ok(())
+    }
+
+    /// An approved tranche stays payable if a dispute is opened afterwards.
+    pub fn require_milestone_payable(&self) -> Result<()> {
+        require!(
+            self.is_milestone_contract(),
+            EscrowError::WrongAgreementType
+        );
+        require!(
+            matches!(
+                self.state,
+                AgreementState::Funded | AgreementState::Disputed
+            ),
+            EscrowError::BadState
+        );
+        Ok(())
+    }
+
+    /// Returns a tranche's share to the buyer. The agreement ends when nothing
+    /// is left: settled if any tranche was paid, otherwise refunded.
+    pub fn record_milestone_expired(&mut self, amount: u64, now: i64) -> Result<()> {
+        let expired = self
+            .expired_total
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        require!(
+            expired
+                .checked_add(self.settled_total)
+                .is_some_and(|gone| gone <= self.amount),
+            EscrowError::CustodyMismatch
+        );
+        self.expired_total = expired;
+        if self.remaining() == 0 {
+            if self.settled_total > 0 {
+                self.state = AgreementState::Settled;
+                self.settled_at = now;
+            } else {
+                self.state = AgreementState::Refunded;
+            }
+            self.state_changed_at = now;
+        }
         Ok(())
     }
 
@@ -263,7 +390,7 @@ impl EscrowAgreement {
             .ok_or(EscrowError::Overflow)?;
         self.record_payout(paid)?;
         self.milestones_settled = settled;
-        let finished = self.milestones_settled == self.milestone_count;
+        let finished = self.remaining() == 0;
         if finished {
             self.state = AgreementState::Settled;
             self.settled_at = now;
@@ -277,7 +404,10 @@ impl EscrowAgreement {
     pub fn is_live(&self) -> bool {
         matches!(
             self.state,
-            AgreementState::Funded | AgreementState::Completed | AgreementState::Disputed
+            AgreementState::Funded
+                | AgreementState::Completed
+                | AgreementState::Approved
+                | AgreementState::Disputed
         )
     }
 
@@ -317,6 +447,8 @@ impl EscrowAgreement {
             ),
             EscrowError::BadState
         );
+        // Approval is final: `Approved` is not in the list above, so a later
+        // dispute cannot take it back.
         Ok(())
     }
 
@@ -359,7 +491,7 @@ impl EscrowAgreement {
         require!(
             matches!(
                 self.state,
-                AgreementState::Funded | AgreementState::Completed
+                AgreementState::Funded | AgreementState::Completed | AgreementState::Approved
             ),
             EscrowError::BadState
         );
@@ -441,7 +573,8 @@ mod tests {
             milestones_settled: 0,
             milestone_total: 0,
             settled_total: 0,
-            reserved: [0; 40],
+            approved_evidence: Pubkey::default(),
+            expired_total: 0,
         }
     }
 
@@ -464,8 +597,16 @@ mod tests {
         agreement.require_completable(&seller).unwrap();
         assert_eq!(agreement.record_completed(30), AgreementState::Funded);
 
+        let (amount, terms) = (agreement.amount, agreement.terms_hash);
+        agreement
+            .require_approvable(&buyer, amount, &seller, &terms)
+            .unwrap();
+        assert_eq!(
+            agreement.record_approved(Pubkey::default(), 35),
+            AgreementState::Completed
+        );
         agreement.require_settleable(&buyer).unwrap();
-        assert_eq!(agreement.record_settled(40), AgreementState::Completed);
+        assert_eq!(agreement.record_settled(40), AgreementState::Approved);
 
         assert_eq!(agreement.state, AgreementState::Settled);
         assert_eq!(
@@ -529,6 +670,8 @@ mod tests {
         agreement.record_funded(20);
         assert!(agreement.require_settleable(&seller).is_err()); // Funded
         agreement.record_completed(30);
+        assert!(agreement.require_settleable(&seller).is_err()); // Completed
+        agreement.record_approved(Pubkey::default(), 35);
         assert!(agreement.require_settleable(&seller).is_ok());
     }
 
@@ -538,6 +681,7 @@ mod tests {
         let mut agreement = open(buyer, seller);
         agreement.record_funded(20);
         agreement.record_completed(30);
+        agreement.record_approved(Pubkey::default(), 35);
         agreement.require_settleable(&seller).unwrap();
         agreement.record_settled(40);
 
@@ -845,5 +989,79 @@ mod tests {
         assert!(agreement.state.is_terminal());
         assert!(agreement.require_fundable(&buyer).is_err());
         assert!(agreement.require_completable(&seller).is_err());
+    }
+
+    #[test]
+    fn only_the_buyer_approves_what_it_saw_and_only_once() {
+        let (buyer, seller, attacker) = parties();
+        let mut agreement = open(buyer, seller);
+        agreement.record_funded(20);
+        let ok = |a: &EscrowAgreement, who, amount, to, hash| {
+            a.require_approvable(&who, amount, &to, &hash).is_ok()
+        };
+        assert!(!ok(&agreement, buyer, 100, seller, TERMS)); // not delivered
+        agreement.record_completed(30);
+        assert!(!ok(&agreement, seller, 100, seller, TERMS));
+        assert!(!ok(&agreement, attacker, 100, seller, TERMS));
+        assert!(!ok(&agreement, buyer, 99, seller, TERMS));
+        assert!(!ok(&agreement, buyer, 100, attacker, TERMS));
+        assert!(!ok(&agreement, buyer, 100, seller, [8; 32]));
+        assert!(ok(&agreement, buyer, 100, seller, TERMS));
+        let evidence = Pubkey::new_unique();
+        agreement.record_approved(evidence, 35);
+        assert!(!ok(&agreement, buyer, 100, seller, TERMS));
+        assert!(agreement.require_disputable(&buyer).is_err());
+        assert!(agreement.require_refundable(&seller).is_ok());
+        assert!(agreement.require_cited_as_approved(None).is_ok());
+        assert!(agreement.require_cited_as_approved(Some(evidence)).is_ok());
+        assert!(agreement
+            .require_cited_as_approved(Some(Pubkey::new_unique()))
+            .is_err());
+    }
+
+    #[test]
+    fn only_an_undelivered_undisputed_single_payment_may_expire() {
+        let (buyer, seller, _) = parties();
+        let mut agreement = open(buyer, seller);
+        for state in [
+            AgreementState::Open,
+            AgreementState::Completed,
+            AgreementState::Approved,
+            AgreementState::Disputed,
+            AgreementState::Settled,
+            AgreementState::Cancelled,
+            AgreementState::Refunded,
+        ] {
+            agreement.state = state;
+            assert!(agreement.require_expirable().is_err(), "{state:?}");
+        }
+        agreement.state = AgreementState::Funded;
+        assert!(agreement.require_expirable().is_ok());
+        agreement.agreement_type = AgreementType::MilestoneContract;
+        assert!(agreement.require_expirable().is_err());
+    }
+
+    #[test]
+    fn expired_and_paid_tranches_never_exceed_the_escrow() {
+        let (buyer, seller, _) = parties();
+        let mut agreement = open(buyer, seller);
+        agreement.agreement_type = AgreementType::MilestoneContract;
+        agreement.milestone_count = 3;
+        agreement.milestone_total = 100;
+        agreement.record_funded(20);
+        agreement.record_milestone_expired(30, 40).unwrap();
+        assert_eq!(agreement.remaining(), 70);
+        assert!(!agreement.record_milestone_settled(50, 41).unwrap());
+        assert!(agreement.record_milestone_expired(21, 42).is_err());
+        assert!(agreement.record_payout(21).is_err());
+        assert_eq!(agreement.remaining(), 20);
+        agreement.record_milestone_expired(20, 43).unwrap();
+        assert_eq!(agreement.state, AgreementState::Settled);
+
+        let mut unpaid = open(buyer, seller);
+        unpaid.agreement_type = AgreementType::MilestoneContract;
+        unpaid.record_funded(20);
+        unpaid.record_milestone_expired(100, 40).unwrap();
+        assert_eq!(unpaid.state, AgreementState::Refunded);
     }
 }

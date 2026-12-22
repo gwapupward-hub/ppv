@@ -35,6 +35,15 @@ import {
   settleMilestoneInstruction,
   submitProofInstruction,
   updateMilestoneInstruction,
+  acceptExtensionInstruction,
+  acceptTermsInstruction,
+  approveMilestoneInstruction,
+  approveSettlementInstruction,
+  deriveTerms,
+  expireAgreementInstruction,
+  expireMilestoneInstruction,
+  proposeExtensionInstruction,
+  proposeTermsInstruction,
 } from "../lib/escrow-instructions.mjs";
 
 /**
@@ -128,7 +137,7 @@ const CASES = [
         vault,
         funderTokenAccount: otherAccount,
       }),
-    accounts: [creator, agreement, mint, vault, otherAccount, TOKEN_PROGRAM_ID],
+    accounts: [creator, agreement, mint, vault, otherAccount, TOKEN_PROGRAM_ID, deriveTerms(agreement)[0]],
     signers: [creator],
     writable: [agreement, vault, otherAccount],
   },
@@ -136,7 +145,7 @@ const CASES = [
     name: "mark_completed",
     struct: "MarkCompleted",
     instruction: () => markCompletedInstruction({ seller: counterparty, agreement }),
-    accounts: [counterparty, agreement],
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0]],
     signers: [counterparty],
     writable: [agreement],
   },
@@ -231,7 +240,7 @@ const CASES = [
     struct: "OpenDispute",
     instruction: () =>
       openDisputeInstruction({ party: creator, agreement, reasonHash: termsHash }),
-    accounts: [creator, agreement],
+    accounts: [creator, agreement, deriveTerms(agreement)[0]],
     signers: [creator],
     writable: [agreement],
   },
@@ -255,7 +264,7 @@ const CASES = [
     name: "select_counterparty",
     struct: "SelectCounterparty",
     instruction: () => selectCounterpartyInstruction({ creator, agreement, counterparty }),
-    accounts: [creator, agreement],
+    accounts: [creator, agreement, deriveTerms(agreement)[0]],
     signers: [creator],
     writable: [agreement],
   },
@@ -263,8 +272,15 @@ const CASES = [
     name: "create_milestone",
     struct: "CreateMilestone",
     instruction: () =>
-      createMilestoneInstruction({ creator, agreement, milestone, amount: 40n, termsHash }),
-    accounts: [creator, agreement, milestone, SystemProgram.programId],
+      createMilestoneInstruction({
+        creator,
+        agreement,
+        milestone,
+        amount: 40n,
+        termsHash,
+        deliveryDeadline: 1_900_000_000n,
+      }),
+    accounts: [creator, agreement, milestone, SystemProgram.programId, deriveTerms(agreement)[0]],
     signers: [creator],
     writable: [creator, agreement, milestone],
   },
@@ -278,9 +294,87 @@ const CASES = [
         agreement,
         milestone,
       }),
-    accounts: [counterparty, agreement, milestone],
+    accounts: [counterparty, agreement, milestone, deriveTerms(agreement)[0]],
     signers: [counterparty],
     writable: [milestone],
+  },
+  {
+    name: "approve_milestone",
+    struct: "ApproveMilestone",
+    instruction: () =>
+      approveMilestoneInstruction({
+        signerKey: creator,
+        agreement,
+        milestone,
+        submission: 1,
+        amount: 1n,
+        recipient: counterparty,
+        termsHash,
+      }),
+    accounts: [creator, agreement, milestone, ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
+    signers: [creator],
+    writable: [milestone],
+  },
+  {
+    name: "approve_settlement",
+    struct: "ApproveSettlement",
+    instruction: () =>
+      approveSettlementInstruction({ buyer: creator, agreement, amount: 1n, recipient: counterparty, termsHash }),
+    accounts: [creator, agreement, ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement],
+  },
+  {
+    name: "propose_terms",
+    struct: "ProposeTerms",
+    instruction: () => proposeTermsInstruction({ buyer: creator, agreement, deliveryDeadline: 1_900_000_000n }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], SystemProgram.programId],
+    signers: [creator],
+    writable: [creator, deriveTerms(agreement)[0]],
+  },
+  {
+    name: "accept_terms",
+    struct: "UpdateTerms",
+    instruction: () =>
+      acceptTermsInstruction({ signerKey: counterparty, agreement, deliveryDeadline: 1_900_000_000n, amount: 1n, termsHash }),
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0]],
+    signers: [counterparty],
+    writable: [deriveTerms(agreement)[0]],
+  },
+  {
+    name: "propose_extension",
+    struct: "UpdateTerms",
+    instruction: () => proposeExtensionInstruction({ signerKey: creator, agreement, graceSeconds: 60n }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0]],
+    signers: [creator],
+    writable: [deriveTerms(agreement)[0]],
+  },
+  {
+    name: "accept_extension",
+    struct: "UpdateTerms",
+    instruction: () =>
+      acceptExtensionInstruction({ signerKey: counterparty, agreement, expectedVersion: 1, graceSeconds: 60n }),
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0]],
+    signers: [counterparty],
+    writable: [deriveTerms(agreement)[0]],
+  },
+  {
+    name: "expire_agreement",
+    struct: "ExpireAgreement",
+    instruction: () =>
+      expireAgreementInstruction({ caller: creator, agreement, mint, vault, vaultAuthority, buyerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, vault, otherAccount],
+  },
+  {
+    name: "expire_milestone",
+    struct: "ExpireMilestone",
+    instruction: () =>
+      expireMilestoneInstruction({ caller: creator, agreement, milestone, mint, vault, vaultAuthority, buyerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], milestone, mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, milestone, vault, otherAccount],
   },
   {
     name: "settle_milestone",
@@ -501,16 +595,18 @@ test("select_counterparty encodes exactly one pubkey", () => {
   assert.equal(new PublicKey(instruction.data.subarray(8)).toBase58(), counterparty.toBase58());
 });
 
-test("create_milestone encodes amount then terms hash", () => {
+test("create_milestone encodes amount, terms hash, then deadline", () => {
   const instruction = createMilestoneInstruction({
     creator,
     agreement,
     milestone,
     amount: 40n,
     termsHash,
+    deliveryDeadline: 1_900_000_000n,
   });
-  assert.equal(instruction.data.length, 8 + 8 + 32);
+  assert.equal(instruction.data.length, 8 + 8 + 32 + 8);
   assert.equal(instruction.data.readBigUInt64LE(8), 40n);
+  assert.equal(instruction.data.readBigInt64LE(48), 1_900_000_000n);
 });
 
 test("submit_proof encodes content hash then metadata hash", () => {
