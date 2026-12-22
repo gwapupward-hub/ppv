@@ -17,6 +17,23 @@ until a separate, explicit activation decision.
 The released binary predates the RR13-001 fix (settlement citing a revoked
 `ppv_core` commitment).
 
+## Candidate, as rebuilt on 2026-12-22 (not approved)
+
+Commit `e574c69570979081e34e0358673c62f87ba9220d` (frozen RR-13 target):
+
+| | |
+| --- | --- |
+| Binary | 611,864 bytes, SHA-256 `66fe88016fe56e9a4c79568c6ac2dd41a452a753bfb14ebe800330ea09591315` |
+| IDL | SHA-256 `7943fa5fdf308a0daf167e73558fa50ada8e7d0f07db3a7bb74671b2984919e5` |
+| Extend required | 24,128 bytes |
+
+The same clean rebuild reproduced the released binary and IDL hashes of all three
+deployed programs. It reproduces them only with the runner's paths
+(`CARGO_HOME=/home/runner/.cargo`, checkout at `/home/runner/work/ppv/ppv`).
+This candidate does not change OF-ESC-01 (the seller can settle without the
+buyer; `docs/finality/pf-02-escrow-design-notes.md`). Decide that first, or one
+upgrade becomes two.
+
 ## Who does what
 
 | Role | Who | Notes |
@@ -40,7 +57,8 @@ The released binary predates the RR13-001 fix (settlement citing a revoked
 ## Procedure
 
 1. **Build and hash** from a clean checkout of the candidate with Anchor 0.30.1,
-   Solana 1.18.17, Rust 1.85.1 (host) and nightly-2024-06-15 (IDL). Record the
+   Solana 1.18.17, Rust 1.85.1 (host) and nightly-2024-06-15 (IDL), using the
+   runner paths above; other paths can change the bytes. Record the
    binary and IDL SHA-256.
 2. **Check capacity.** ProgramData holds exactly the released 587,736 bytes, with
    no spare room. A larger candidate needs
