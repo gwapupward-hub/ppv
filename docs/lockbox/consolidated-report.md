@@ -42,7 +42,7 @@ request. Public clusters were read only.
 | **LB-03A** SIMD-0500 on devnet | PASS | gate read on chain, enforcement read in Agave source; mainnet not checked |
 | **LB-03B** toolchain pins and v3 binaries | PASS | source, lockfile and IDLs unchanged |
 | **LB-03C** deployment and upgrade rehearsal | PASS | local, from devnet's exact bytes and accounts; Squads path not rehearsed |
-| **LB-03D** regression on the v3 toolchain | PARTIAL | runs still in progress; see the LB-03 report |
+| **LB-03D** regression on the v3 toolchain | FAIL | one release seed failed once and is unexplained; other runs in progress |
 | **LB-03E** CI checks and amendment A4 | PARTIAL | written and tested locally; never run on GitHub |
 | **LB-03F** skill updates and SkillSpector | PARTIAL | prepared; plugin updates not installed; human review pending |
 | Hosted CI on the candidate | BLOCKED | workflows trigger only on `main` and `feat/**` |

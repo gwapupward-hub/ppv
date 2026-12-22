@@ -99,7 +99,7 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
 | Rust host tests, fmt; npm suites | pass; 177, 50, 877 (1 skip), 4 |
 | Host mutants, `94c5aa1` | 10 of 10 caught |
 | Commerce localnet C01 to C04, web `2c78155` | pass |
-| Release invariant tier, `ec8e1e8` | seeds 20260912 and 20260914 pass; three pending |
+| Release invariant tier, `ec8e1e8` | **FAIL**: 20260912 and 20260914 pass, 20260915 failed once (see below), two pending |
 | F1 gate | rerun pending after the failure below |
 | PR invariant tier, 45 guard mutants, property mutants | pending |
 
@@ -110,6 +110,13 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
    Clock sysvar, which is what the programs use. Fixed in `94c5aa1`, no retry added.
 2. **A rebuilt Escrow IDL first came out as the released one.** I had shared a
    build directory with the old source. A clean build gave the expected IDL.
+3. **OPEN: release seed 20260915 failed once at `ec8e1e8`** in the MAEP suite. After
+   an accepted `settle`, the vault still read as full (E3). Replaying the same seed
+   and actions passed (545 balance checks). Suspected cause: Agave 4.5.2 can announce
+   a confirmation just before it moves the bank that serves "confirmed" reads
+   (`optimistically_confirmed_bank_tracker.rs`, lines 401 to 443). That is **not
+   proven**: about 9,900 probe writes did not show it. The release tier is FAIL
+   until this is explained.
 
 ## CI and audit integrity
 
