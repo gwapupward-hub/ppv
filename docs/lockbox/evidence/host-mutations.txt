@@ -1,0 +1,48 @@
+PPV Escrow mutation qualification
+  suite: cargo test -p ppv_escrow --locked
+
+  authorization  any signer may open a dispute over an agreement it is not party to
+                 detected [authorization]
+                   state::agreement::tests::a_dispute_halts_settlement
+                   state::lifecycle_model::every_guard_agrees_with_the_stated_rules
+  custody        settled_total may exceed the funded amount
+                 detected [custody conservation]
+                   state::agreement::tests::expired_and_paid_tranches_never_exceed_the_escrow
+                   state::lifecycle_model::a_refused_milestone_settlement_advances_neither_counter
+                   state::lifecycle_model::no_sequence_of_payouts_can_exceed_the_funded_amount
+  destination    a disputing party may concede to itself
+                 detected [destination binding]
+                   state::agreement::tests::resolution_gives_the_money_to_the_other_party
+                   state::lifecycle_model::a_dispute_can_only_be_conceded_between_two_real_parties
+  terminal       Settled no longer reports itself terminal
+                 detected [terminal finality]
+                   state::agreement::tests::a_settled_agreement_cannot_reopen
+                   state::agreement::tests::every_ending_is_final
+                   state::lifecycle_model::no_guard_admits_a_terminal_state
+  identity       the default address counts as a party when no payee is assigned
+                 detected [party identity / cross-program binding]
+                   state::agreement::tests::an_unclaimed_bounty_cannot_be_disputed_into_a_dead_end
+                   state::lifecycle_model::every_guard_agrees_with_the_stated_rules
+  milestone      a milestone schedule may promise more than the escrow holds
+                 detected [milestone allocation]
+                   state::lifecycle_model::a_milestone_schedule_cannot_promise_more_than_the_escrow
+                   state::milestone::tests::a_schedule_cannot_promise_more_than_the_escrow_holds
+  state-machine  settlement no longer requires completion or approval
+                 detected [state-machine legality]
+                   state::agreement::tests::a_dispute_halts_settlement
+                   state::agreement::tests::double_settlement_is_impossible
+                   state::agreement::tests::every_ending_is_final
+  core-revocation a settlement may cite a revoked ppv_core commitment
+                 detected [cross-program evidence validity (RR13-001)]
+                   state::proof::tests::a_revoked_core_commitment_cannot_back_a_payout
+  core-revocation-inverted only a revoked ppv_core commitment may back a payout
+                 detected [cross-program evidence validity (RR13-001)]
+                   state::proof::tests::a_revoked_core_commitment_cannot_back_a_payout
+                   state::proof::tests::approved_evidence_on_a_live_commitment_may_back_a_payout
+  core-proof-binding any ppv_core record may stand in for this proof's commitment
+                 detected [cross-program account binding (RR13-001)]
+                   state::proof::tests::a_commitment_made_by_someone_else_cannot_back_this_evidence
+                   state::proof::tests::another_proofs_core_record_cannot_stand_in
+                   state::proof::tests::the_stored_link_is_never_the_only_thing_checked
+
+MUTATION_QUALIFICATION_PASSED (10 mutations, all detected)

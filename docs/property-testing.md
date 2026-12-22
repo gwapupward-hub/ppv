@@ -297,7 +297,7 @@ The release-tier coverage after all of it, 5 seeds × 200 sequences:
 ## Does the suite detect defects, or only pass correct code?
 
 Two harnesses, because an answer about one layer says nothing about the other.
-`scripts/mutation-qualify.sh` breaks seven defences and requires the *host*
+`scripts/mutation-qualify.sh` breaks ten defences and requires the *host*
 suite to fail. `scripts/mutation-qualify-property.sh` breaks four and requires
 *this* suite to fail, pinned to `tests/invariants/**/*.invariant.ts` so no
 deterministic test can be what noticed.

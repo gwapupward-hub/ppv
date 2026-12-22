@@ -8,8 +8,9 @@ request. Public clusters were read only.
 
 * **OF-ESC-01 and OF-ESC-02 are fixed in source, not on chain.** Both stay open
   until reviewed and deployed.
-* **MAEP and permissionless expiry are implemented.** Undelivered, undisputed
-  work always returns to the buyer without PPV's help.
+* **MAEP and permissionless expiry are implemented.** Funds for work never
+  marked delivered, and not disputed before the deadline, return to the buyer
+  without PPV's help. A false delivery claim blocks that.
 * **Delivered work with a silent buyer can still lock funds indefinitely.** That
   needs a founder decision.
 * **PF-05: not ready.**
@@ -30,7 +31,7 @@ request. Public clusters were read only.
 | **LB-02E** upgrade security | PARTIAL | procedure written; verifier never run on GitHub and does not enforce the target |
 | Emergency ingress pause | BLOCKED | needs a new authority |
 | Deterministic, randomized and invariant suites | PARTIAL | all pass so far; release tiers still running |
-| Mutation qualification | PARTIAL | new guards 45 of 45 caught; older host and property runs pending |
+| Mutation qualification | PARTIAL | new guards 45 of 45 and host 10 of 10 caught; property mutants still running |
 | Deadline boundary and concurrency tests | PASS | exact boundary in Rust tests; races on a local validator |
 | SDK and IDL compatibility | PARTIAL | SDK, indexer, scripts done; web app and devnet custody script not |
 | Commerce localnet C01 to C04 | PASS | web `2c78155` against the candidate |
@@ -78,7 +79,21 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
 | F1 gate | pass |
 | `npm test` (with the later SDK fix) | 177, 50, 867 (1 skip), 4 pass |
 | Rust host tests, fmt | pass |
-| Release invariant tiers, host and property mutation | **pending** |
+| Host mutants, at `b8d4a97` | 10 of 10 caught |
+| Release invariant tiers, property mutants | **pending** |
+
+### Failures found while qualifying
+
+1. **PR invariant tier, seed 20260914, failed at `a7eea7e`.** Every invariant
+   held on all three seeds. The MAEP suite missed one coverage floor: on that seed
+   alone it never paid out a milestone. My earlier run passed because it added up
+   three seeds; the gate checks each one. Fixed in `c3960a5` by generating more
+   full milestone paths and 64 sequences instead of 40. No floor was lowered.
+2. **Both older mutation scripts refused to run.** Four of 14 patterns named code
+   that changed with buyer approval and expiry. Fixed in `b8d4a97`; each still
+   removes the same guard.
+
+Program source is identical at `a7eea7e`, `c3960a5` and `b8d4a97`.
 
 All local, on ephemeral validators and identities. Raw summaries:
 [evidence/](evidence/). Added since the baseline: `tests/authorization.ts`,
