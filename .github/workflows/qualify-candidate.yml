@@ -1,0 +1,103 @@
+name: Qualify isolated candidate
+
+# Qualification of a candidate branch on GitHub-hosted runners, without a pull
+# request or a merge. No secrets, no write permission, no public cluster: every
+# validator is local to its runner. The coverage floors are the gate scripts'
+# own; splitting a tier across runners keeps each seed's share of the floor.
+#
+# Every push runs the host tests and an independent build. A commit message
+# containing [qualify] also runs the validator gates and the mutations.
+
+on:
+  push:
+    branches: ["claude/lockbox-**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-${{ github.ref }}-${{ github.sha }}
+
+env:
+  FULL: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[qualify]') }}
+
+jobs:
+  host:
+    name: Host and SDK tests
+    runs-on: ubuntu-24.04
+    outputs:
+      full: ${{ steps.mode.outputs.full }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: mode
+        run: echo "full=${FULL}" >> "${GITHUB_OUTPUT}"
+      - run: rustup toolchain install 1.85.1 --profile minimal --component rustfmt,clippy
+      - run: npm ci
+      - run: npm test
+      - run: cargo +1.85.1 fmt --all -- --check
+      - run: cargo +1.85.1 test --workspace --locked
+      - run: cargo +1.85.1 clippy --workspace --all-targets --locked
+      - name: Host mutants
+        run: ./scripts/mutation-qualify.sh
+
+  build:
+    name: Independent build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ppv-toolchain
+      - name: Build and record hashes
+        run: |
+          # `anchor build` checks declared ids against these; the program bytes
+          # do not depend on them.
+          ./scripts/build-programs.sh
+          {
+            echo "commit ${GITHUB_SHA}"
+            echo "runner ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            sha256sum target/deploy/ppv_{core,commerce,escrow}.so target/idl/ppv_{core,commerce,escrow}.json
+          } | tee build-hashes.txt | tee -a "${GITHUB_STEP_SUMMARY}"
+          git diff --exit-code -- Cargo.lock
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: programs-${{ github.sha }}
+          path: |
+            build-hashes.txt
+            target/deploy/*.so
+            target/idl/*.json
+
+  gates:
+    name: ${{ matrix.name }}
+    needs: [host, build]
+    if: needs.host.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: F1, run: ./scripts/verify-f1.sh }
+          - { name: PR invariants, run: npm run test:invariants:pr }
+          - { name: Release seed 20260912, run: PPV_INVARIANT_SEEDS=20260912 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
+          - { name: Release seed 20260913, run: PPV_INVARIANT_SEEDS=20260913 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
+          - { name: Release seed 20260914, run: PPV_INVARIANT_SEEDS=20260914 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
+          - { name: Release seed 20260915, run: PPV_INVARIANT_SEEDS=20260915 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
+          - { name: Release seed 20260916, run: PPV_INVARIANT_SEEDS=20260916 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
+          - { name: Property mutants, run: ./scripts/mutation-qualify-property.sh }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ppv-toolchain
+      - run: ${{ matrix.run }}
+      - run: git diff --exit-code -- Cargo.lock programs/
