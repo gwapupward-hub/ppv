@@ -1,0 +1,20 @@
+{
+ "main-2c78155": {
+  "acceptance": {
+   "C01": "PASS",
+   "C02": "PASS",
+   "C03": "PASS",
+   "C04": "PASS",
+   "C05": "NOT_APPLICABLE_LOCALNET_PROGRAM_PRESENT"
+  }
+ },
+ "patched": {
+  "acceptance": {
+   "C01": "PASS",
+   "C02": "PASS",
+   "C03": "PASS",
+   "C04": "PASS",
+   "C05": "NOT_APPLICABLE_LOCALNET_PROGRAM_PRESENT"
+  }
+ }
+}

@@ -52,6 +52,9 @@ Being completed: the full GitHub qualification of this commit is still running.
    Proved, fixed, five new guards.
 5. **Review finding: late tranches.** A seller's acceptance signed on an unfinished
    schedule could land on a longer one. Proved, fixed, one new guard.
+   The same reviewer then tried to break both fixes, including 150 random cases around
+   the review deadline, and could not. It left three low or informational notes, now in
+   the specification and the economic analysis.
 6. **Review findings left for you:** tokens whose issuer can freeze the vault
    (FD-LB-19), and rejected tranches that can be delivered again without limit (FD-LB-18).
 7. **Review findings left as designed:** settling an approved tranche without citing

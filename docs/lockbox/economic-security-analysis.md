@@ -25,6 +25,7 @@ as designed and the outcome can still hurt someone.
 | One tranche disputed | others already due or approved are paid | **Residual:** tranches under review or undelivered are held |
 | Tranche rejected, seller leaves | none | **Residual:** locked; an automatic refund would let a buyer keep good work free |
 | Evidence withdrawn or rejected in time | release refused; the buyer may still reject or dispute, even after the review | **Residual:** locks if neither party acts further |
+| Dispute over dead evidence, timed to hold other tranches | tranches already due or approved are still paid | **Residual:** undelivered tranches are held, as in any dispute |
 | Rejected tranche delivered again years later | full new review | **Residual:** no deadline on resubmission, so the buyer must keep watching |
 | Token issuer freezes the vault | none possible in the program | **Residual:** locked until the issuer thaws it. If the buyer controls the token, this is a way to avoid paying |
 | Buyer adds tranches after the seller signed | acceptance names the number of tranches | Closed |

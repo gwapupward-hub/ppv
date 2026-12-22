@@ -143,4 +143,7 @@ The program cannot enforce these. A client that skips one exposes its user.
 3. **Notify the buyer** on `DeliveryRecorded`, including years-late resubmissions.
 4. **Show the token's freeze authority, and warn if it is set.** Whoever holds it can
    freeze the vault, and then nothing can pay or refund (FD-LB-19).
-5. **Build an acceptance only from a complete schedule**, with the count just read.
+5. **Build an acceptance only from a complete schedule**, with the count just read at
+   `finalized`. Before finality a fork could replace tranches without changing the count.
+6. **"Reject" on a tranche means `reject_milestone`.** Rejecting only the evidence stops
+   the payment but leaves the seller unable to deliver again.

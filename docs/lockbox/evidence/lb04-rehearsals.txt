@@ -1,0 +1,51 @@
+# Local rehearsals at efa7c72 on Agave 4.5.2, throwaway keys
+
+## Squads: tests/rehearsal/governance.ts, then a full validator with devnet's gates
+  upgrade governance
+    ✔ Core, 2 of 3, 48 hours: upgrades only with the threshold and only after the wait (242ms)
+    ✔ Commerce, 2 of 3, 48 hours: upgrades only with the threshold and only after the wait (242ms)
+    ✔ Escrow, 3 of 5, 72 hours: upgrades only with the threshold and only after the wait (121ms)
+    ✔ the recovery build goes through the same path, and live agreements still finish (304ms)
+    Escrow custody committee, 3 of 5, 72 hours
+      ✔ the approved bytes cannot be changed during the wait (63ms)
+      ✔ a buffer the operator still controls cannot be deployed (59ms)
+      ✔ an approved upgrade can be called off while it waits (81ms)
+      ✔ the time lock cannot be shortened faster than it runs (45ms)
+      ✔ two lost signers can be replaced, and doing so voids what was pending (81ms)
+      ✔ two stolen signers cannot upgrade, and three lost ones freeze it (62ms)
+  10 passing (1s)
+  devnet's bytes 0acc61defeb2ee810cf3a4bc87f93f8ef457399fe6b52d170055ed7e0c96f9bf, 587736 long; candidate 672696
+  refused: growing 84960 bytes inside the multisig's call
+  extended by an account with no authority; the running bytes are unchanged
+  the same approved proposal executes once the program is extended
+GOVERNANCE_LOCALNET_PASSED (candidate, then recovery build)
+
+## Escrow custody and indexer versions
+CUSTODY_LOCALNET_PASSED (10 scenarios, 56 refusals)
+  ok    version legacy landed: 8szbudoXBjZMiiegYUGipNDfbFNqANZ4PLiH12FpkKPr67JBpZJQ6sGUziJZqds9Dcc94P3GqpGTBmkDUyqpuam
+  ok    version 0 landed: 5u5VGPBVdqGSWvWvs9MtHMzHBMA1pcenryVYAD1txAtbPtZGX24HmUcG2TqVUT2qXWbnmNrSH69wAojWs4i3uYgs
+  ok    version 1 landed: 5jBVUbeubYbdUfNTRr8uuQEAakXYEUefQpTSrL4oKWBuZJgaR4rUyjSxBchgLaGsGftNEhw7fkTTzs2wZ1BjzStr
+  ok    version 1 landed: 2w4X9DmBXiTZ5QVWRrFwuDoVB6hVZCx2E9NnLZeJQ1rN9CASaG7KPTGSmcJoUiQCZVzKqwLEgjVLFAJPuaPWrJmz
+INDEXER_VERSIONS_PASSED (4 transactions in three formats)
+LOCALNET_REHEARSALS_PASSED
+
+## Upgrade from devnet's bytes and 93 accounts
+candidate:
+CONTROL_PASSED
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+recovery:
+CONTROL_PASSED
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+
+## Recovery build
+ppv_escrow.so: SBPF v3, 648704 bytes, sha256 270eb3dde1dc8541a5ea68e5c1e4620f97652eca9b021995dc80d510dc9387f7
+    ✔ refuses new agreements and new deposits (51ms)
+    ✔ still delivers, approves and pays
+    ✔ still opens disputes and lets either side concede
+    ✔ still refunds, and expires what was never delivered
+    ✔ still releases after an unanswered review
+    ✔ still pays one tranche and expires the other
+  6 passing (731ms)
+270eb3dde1dc8541a5ea68e5c1e4620f97652eca9b021995dc80d510dc9387f7  /home/user/build/recovery2/ppv_escrow.so
