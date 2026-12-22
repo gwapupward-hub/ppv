@@ -175,19 +175,11 @@ MUTATIONS = {
         """        require!(
             self.state == MilestoneState::Approved,
             EscrowError::MilestoneBadState
-        );
-        Ok(())
-    }
-
-    pub fn record_submitted""",
+        );""",
         """        require!(
             matches!(self.state, MilestoneState::Approved | MilestoneState::Settled),
             EscrowError::MilestoneBadState
-        );
-        Ok(())
-    }
-
-    pub fn record_submitted""",
+        );""",
     ),
     # Destination binding: a tranche may be paid to any token account of the
     # right mint, including the attacker's.
