@@ -3,6 +3,7 @@ import {
   AGREEMENT_STATES,
   AGREEMENT_TYPES,
   EVENT_IX_TAG,
+  SETTLEMENT_POLICIES,
   decodeBase58,
   encodeBase58,
   type AgreementState,
@@ -285,6 +286,7 @@ export function encodeEscrowEvent(event: PpvEscrowEvent): Uint8Array {
         i64(event.deliveryDeadline),
         i64(event.graceSeconds),
         i64(event.reviewSeconds),
+        Buffer.from([SETTLEMENT_POLICIES.indexOf(event.settlementPolicy)]),
         ...(event.name === "TermsAccepted" ? [pubkey(event.acceptedBy)] : []),
         i64(event.timestamp),
       ]);
@@ -295,6 +297,34 @@ export function encodeEscrowEvent(event: PpvEscrowEvent): Uint8Array {
         pubkey(event.terms),
         u32(event.version),
         i64(event.proposedGraceSeconds),
+        i64(event.timestamp),
+      ]);
+      break;
+    case "DeliveryRecorded":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        optionalPubkey(event.milestone),
+        pubkey(event.proof),
+        pubkey(event.coreProof),
+        pubkey(event.seller),
+        u32(event.submission),
+        event.reviewDeadline === null
+          ? Buffer.from([0])
+          : Buffer.concat([Buffer.from([1]), i64(event.reviewDeadline)]),
+        i64(event.timestamp),
+      ]);
+      break;
+    case "ObligationReleased":
+      body = Buffer.concat([
+        pubkey(event.agreement),
+        optionalPubkey(event.milestone),
+        pubkey(event.proof),
+        pubkey(event.buyer),
+        pubkey(event.seller),
+        u64(event.amount),
+        i64(event.reviewDeadline),
+        pubkey(event.executedBy),
+        state(event.agreementState),
         i64(event.timestamp),
       ]);
       break;
@@ -636,7 +666,7 @@ export const FIXTURE_ADDRESSES = { BUYER, SELLER, MINT, VAULT, AGREEMENT, SELLER
 /** The events that carry no lifecycle transition of their own. */
 export const MAEP_FIXTURE: readonly PpvEscrowEvent[] = (() => {
   const base = { program: "ppv_escrow" as const, agreement: AGREEMENT, timestamp: 1_700_000_900 };
-  const terms = { ...base, terms: VAULT, version: 1, deliveryDeadline: 1_800_000_000, graceSeconds: 60, reviewSeconds: 120 };
+  const terms = { ...base, terms: VAULT, version: 1, deliveryDeadline: 1_800_000_000, graceSeconds: 60, reviewSeconds: 120, settlementPolicy: "ReleaseAfterReview" as const };
   return [
     { ...terms, name: "TermsProposed" },
     { ...terms, name: "TermsAccepted", acceptedBy: SELLER },
@@ -651,6 +681,20 @@ export const MAEP_FIXTURE: readonly PpvEscrowEvent[] = (() => {
       effectiveDeadline: 1_800_000_060,
       executedBy: MINT,
       agreementState: "Refunded",
+    },
+    { ...base, name: "DeliveryRecorded", milestone: null, proof: PROOF, coreProof: MINT, seller: SELLER, submission: 1, reviewDeadline: 1_800_000_120 },
+    { ...base, name: "DeliveryRecorded", milestone: VAULT, proof: PROOF, coreProof: MINT, seller: SELLER, submission: 2, reviewDeadline: null },
+    {
+      ...base,
+      name: "ObligationReleased",
+      milestone: null,
+      proof: PROOF,
+      buyer: BUYER,
+      seller: SELLER,
+      amount: 100_000_000n,
+      reviewDeadline: 1_800_000_120,
+      executedBy: MINT,
+      agreementState: "Settled",
     },
     { ...base, name: "MilestoneApprovalBound", milestone: VAULT, submission: 1, amount: 50n, recipient: SELLER, proof: null },
   ];

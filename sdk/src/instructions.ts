@@ -11,6 +11,7 @@ import {
   findProgramAddress,
   type Address,
 } from "./escrow/pdas.js";
+import { SETTLEMENT_POLICIES, type SettlementPolicy } from "./escrow/states.js";
 import { anchorDiscriminator } from "./reputation/hashing.js";
 
 export const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
@@ -396,16 +397,39 @@ export function buildFundEscrowInstruction(input: {
   ]);
 }
 
-export function buildMarkCompletedEscrowInstruction(input: {
-  programId: Address;
-  seller: Address;
-  agreement: Address;
-  terms?: Address | null;
-}): InstructionSpec {
+/**
+ * The evidence a delivery rests on: the seller's own, unused, and committed
+ * under this agreement. Commit it in the same transaction as the delivery
+ * where possible, so the buyer cannot refuse it in between. Only an agreement
+ * created before deadlines existed may pass null.
+ */
+type DeliveryEvidence = { evidence: Address | null; coreProof: Address | null };
+
+function evidenceAccounts(
+  input: { programId: Address } & DeliveryEvidence,
+): readonly [InstructionAccountSpec, InstructionAccountSpec] {
+  if ((input.evidence === null) !== (input.coreProof === null)) {
+    throw new RangeError("evidence and coreProof must be supplied together");
+  }
+  return [
+    input.evidence === null ? ro(input.programId) : rw(input.evidence),
+    ro(input.coreProof ?? input.programId),
+  ];
+}
+
+export function buildMarkCompletedEscrowInstruction(
+  input: {
+    programId: Address;
+    seller: Address;
+    agreement: Address;
+    terms?: Address | null;
+  } & DeliveryEvidence,
+): InstructionSpec {
   return escrowInstruction(input.programId, "mark_completed", [
     signer(input.seller),
     rw(input.agreement),
     optionalTerms(input),
+    ...evidenceAccounts(input),
   ]);
 }
 
@@ -469,11 +493,13 @@ export function buildOpenDisputeEscrowInstruction(input: {
   agreement: Address;
   reasonHash: Uint8Array;
   terms?: Address | null;
+  /** The tranche in dispute; required when the contract releases after review. */
+  milestone?: Address | null;
 }): InstructionSpec {
   return escrowInstruction(
     input.programId,
     "open_dispute",
-    [signer(input.party), rw(input.agreement), optionalTerms(input)],
+    [signer(input.party), rw(input.agreement), optionalTerms(input), ro(input.milestone ?? input.programId)],
     [fixed(input.reasonHash, 32, "reasonHash", true)],
   );
 }
@@ -543,28 +569,38 @@ export function buildCreateMilestoneEscrowInstruction(input: {
   );
 }
 
-/** submit and reject share one accounts struct; reject names the submission. */
-export function buildUpdateMilestoneEscrowInstruction(input: {
+export function buildSubmitMilestoneEscrowInstruction(
+  input: {
+    programId: Address;
+    signer: Address;
+    agreement: Address;
+    milestone: Address;
+    terms?: Address | null;
+  } & DeliveryEvidence,
+): InstructionSpec {
+  return escrowInstruction(input.programId, "submit_milestone", [
+    signer(input.signer),
+    ro(input.agreement),
+    rw(input.milestone),
+    optionalTerms(input),
+    ...evidenceAccounts(input),
+  ]);
+}
+
+/** Names the submission it answers. Refused once that review has ended in a release. */
+export function buildRejectMilestoneEscrowInstruction(input: {
   programId: Address;
-  action: "submit_milestone" | "reject_milestone";
   signer: Address;
   agreement: Address;
   milestone: Address;
-  submission?: number;
+  submission: number;
   terms?: Address | null;
 }): InstructionSpec {
-  let args: Uint8Array[] = [];
-  if (input.action === "reject_milestone") {
-    if (input.submission === undefined) throw new RangeError("reject_milestone needs the submission number");
-    args = [u32(input.submission, "submission")];
-  } else if (input.action !== "submit_milestone") {
-    throw new RangeError(`not a milestone update instruction: ${input.action}`);
-  }
   return escrowInstruction(
     input.programId,
-    input.action,
+    "reject_milestone",
     [signer(input.signer), ro(input.agreement), rw(input.milestone), optionalTerms(input)],
-    args,
+    [u32(input.submission, "submission")],
   );
 }
 
@@ -616,6 +652,13 @@ export function buildApproveSettlementEscrowInstruction(input: {
   );
 }
 
+/** `Manual` unless the caller says otherwise: a release is never a default. */
+function settlementPolicy(policy: SettlementPolicy = "Manual"): Uint8Array {
+  const index = SETTLEMENT_POLICIES.indexOf(policy);
+  if (index < 0) throw new RangeError(`unknown settlement policy ${policy}`);
+  return Uint8Array.of(index);
+}
+
 export function buildProposeTermsEscrowInstruction(input: {
   programId: Address;
   buyer: Address;
@@ -623,6 +666,7 @@ export function buildProposeTermsEscrowInstruction(input: {
   deliveryDeadline: bigint | string;
   graceSeconds?: bigint | string;
   reviewSeconds?: bigint | string;
+  settlementPolicy?: SettlementPolicy;
 }): InstructionSpec {
   return escrowInstruction(
     input.programId,
@@ -637,6 +681,7 @@ export function buildProposeTermsEscrowInstruction(input: {
       i64(input.deliveryDeadline, "deliveryDeadline"),
       i64(input.graceSeconds ?? 0n, "graceSeconds"),
       i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
+      settlementPolicy(input.settlementPolicy),
     ],
   );
 }
@@ -662,6 +707,7 @@ export function buildAcceptTermsEscrowInstruction(input: {
   deliveryDeadline: bigint | string;
   graceSeconds?: bigint | string;
   reviewSeconds?: bigint | string;
+  settlementPolicy?: SettlementPolicy;
   amountBaseUnits: bigint | string;
   termsHash: Uint8Array;
 }): InstructionSpec {
@@ -669,6 +715,7 @@ export function buildAcceptTermsEscrowInstruction(input: {
     i64(input.deliveryDeadline, "deliveryDeadline"),
     i64(input.graceSeconds ?? 0n, "graceSeconds"),
     i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
+      settlementPolicy(input.settlementPolicy),
     positiveU64(input.amountBaseUnits, "amountBaseUnits"),
     fixed(input.termsHash, 32, "termsHash", true),
   ]);
@@ -707,7 +754,11 @@ type ExpiryInput = {
   tokenProgram?: Address;
 };
 
-/** Permissionless: the program fixes the recipient and the amount. */
+/**
+ * Permissionless: the program fixes the recipient and the amount. Unless the
+ * caller is the buyer, `buyerTokenAccount` must be the buyer's associated
+ * token account.
+ */
 export function buildExpireAgreementEscrowInstruction(input: ExpiryInput): InstructionSpec {
   return escrowInstruction(input.programId, "expire_agreement", [
     signer(input.caller),
@@ -733,6 +784,54 @@ export function buildExpireMilestoneEscrowInstruction(
     rw(input.vault),
     ro(input.vaultAuthority),
     rw(input.buyerTokenAccount),
+    ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
+  ]);
+}
+
+type ReleaseInput = {
+  programId: Address;
+  caller: Address;
+  agreement: Address;
+  evidence: Address;
+  coreProof: Address;
+  mint: Address;
+  vault: Address;
+  vaultAuthority: Address;
+  sellerTokenAccount: Address;
+  tokenProgram?: Address;
+};
+
+/**
+ * Pays the seller after a review both parties agreed to and the buyer left
+ * unanswered. Permissionless; unless the caller is the seller,
+ * `sellerTokenAccount` must be the seller's associated token account.
+ */
+export function buildReleaseAgreementEscrowInstruction(input: ReleaseInput): InstructionSpec {
+  return releaseInstruction(input, "release_agreement", []);
+}
+
+export function buildReleaseMilestoneEscrowInstruction(
+  input: ReleaseInput & { milestone: Address },
+): InstructionSpec {
+  return releaseInstruction(input, "release_milestone", [rw(input.milestone)]);
+}
+
+function releaseInstruction(
+  input: ReleaseInput,
+  name: string,
+  tranche: readonly InstructionAccountSpec[],
+): InstructionSpec {
+  return escrowInstruction(input.programId, name, [
+    signer(input.caller),
+    rw(input.agreement),
+    ro(deriveTerms(input.programId, input.agreement).address),
+    ...tranche,
+    ro(input.evidence),
+    ro(input.coreProof),
+    ro(input.mint),
+    rw(input.vault),
+    ro(input.vaultAuthority),
+    rw(input.sellerTokenAccount),
     ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
   ]);
 }

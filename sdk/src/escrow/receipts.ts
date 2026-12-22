@@ -47,6 +47,7 @@ export const ESCROW_RECEIPT_ACTIONS = {
   CounterpartyAssigned: "COUNTERPARTY_ASSIGNED",
   SettlementApproved: "SETTLEMENT_APPROVED",
   ObligationExpired: "OBLIGATION_EXPIRED",
+  ObligationReleased: "OBLIGATION_RELEASED",
 } as const;
 
 /**
@@ -210,6 +211,25 @@ function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "
         milestoneIndex: null,
         previousState: "Completed",
         newState: "Approved",
+      };
+    case "ObligationReleased":
+      return {
+        ...common,
+        agreementId: 0n,
+        buyer: event.buyer,
+        seller: event.seller,
+        // Whoever sent the transaction. Not the buyer, who left it unanswered.
+        actor: event.executedBy,
+        mint: null,
+        // The money is reported by the SettlementExecuted emitted beside this one.
+        amount: null,
+        destination: null,
+        proof: event.proof,
+        proofIndex: null,
+        milestone: event.milestone,
+        milestoneIndex: null,
+        previousState: event.agreementState,
+        newState: event.agreementState,
       };
     case "ObligationExpired":
       return {

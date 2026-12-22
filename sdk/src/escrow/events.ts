@@ -6,6 +6,7 @@ import type {
   AgreementType,
   DisputeOutcome,
   MilestoneState,
+  SettlementPolicy,
 } from "./states.js";
 
 /**
@@ -54,6 +55,8 @@ export const PPV_ESCROW_EVENT_NAMES = [
   "ExtensionProposed",
   "ObligationExpired",
   "MilestoneApprovalBound",
+  "DeliveryRecorded",
+  "ObligationReleased",
 ] as const;
 export type PpvEscrowEventName = (typeof PPV_ESCROW_EVENT_NAMES)[number];
 
@@ -248,6 +251,7 @@ type TermsValues = Base & {
   deliveryDeadline: number;
   graceSeconds: number;
   reviewSeconds: number;
+  settlementPolicy: SettlementPolicy;
 };
 
 export type EscrowTermsProposedEvent = TermsValues & { name: "TermsProposed" };
@@ -272,6 +276,36 @@ export type EscrowObligationExpiredEvent = Base & {
   agreementState: AgreementState;
 };
 
+/**
+ * The evidence a delivery claim rests on. `reviewDeadline` is set when the
+ * buyer's silence past it releases the payment.
+ */
+export type EscrowDeliveryRecordedEvent = Base & {
+  name: "DeliveryRecorded";
+  milestone: string | null;
+  proof: string;
+  coreProof: string;
+  seller: string;
+  submission: number;
+  reviewDeadline: number | null;
+};
+
+/**
+ * Paid because the review ended unanswered, beside its `SettlementExecuted`.
+ * The buyer agreed to this before funding; it did not approve this delivery.
+ */
+export type EscrowObligationReleasedEvent = Base & {
+  name: "ObligationReleased";
+  milestone: string | null;
+  proof: string;
+  buyer: string;
+  seller: string;
+  amount: bigint;
+  reviewDeadline: number;
+  executedBy: string;
+  agreementState: AgreementState;
+};
+
 export type EscrowMilestoneApprovalBoundEvent = Base & {
   name: "MilestoneApprovalBound";
   milestone: string;
@@ -288,6 +322,8 @@ export type PpvEscrowEvent =
   | EscrowExtensionProposedEvent
   | EscrowObligationExpiredEvent
   | EscrowMilestoneApprovalBoundEvent
+  | EscrowDeliveryRecordedEvent
+  | EscrowObligationReleasedEvent
   | EscrowAgreementOpenedEvent
   | EscrowAgreementFundedEvent
   | EscrowWorkCompletedEvent
@@ -564,6 +600,7 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         deliveryDeadline: reader.i64(),
         graceSeconds: reader.i64(),
         reviewSeconds: reader.i64(),
+        settlementPolicy: reader.settlementPolicy(),
         timestamp: reader.i64(),
       };
       break;
@@ -577,6 +614,7 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         deliveryDeadline: reader.i64(),
         graceSeconds: reader.i64(),
         reviewSeconds: reader.i64(),
+        settlementPolicy: reader.settlementPolicy(),
         acceptedBy: reader.pubkey(),
         timestamp: reader.i64(),
       };
@@ -602,6 +640,36 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         seller: reader.pubkey(),
         amount: reader.u64(),
         effectiveDeadline: reader.i64(),
+        executedBy: reader.pubkey(),
+        agreementState: reader.state(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "DeliveryRecorded":
+      event = {
+        program: "ppv_escrow",
+        name: "DeliveryRecorded",
+        agreement: reader.pubkey(),
+        milestone: reader.optionalPubkey(),
+        proof: reader.pubkey(),
+        coreProof: reader.pubkey(),
+        seller: reader.pubkey(),
+        submission: reader.u32(),
+        reviewDeadline: reader.optionalI64(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "ObligationReleased":
+      event = {
+        program: "ppv_escrow",
+        name: "ObligationReleased",
+        agreement: reader.pubkey(),
+        milestone: reader.optionalPubkey(),
+        proof: reader.pubkey(),
+        buyer: reader.pubkey(),
+        seller: reader.pubkey(),
+        amount: reader.u64(),
+        reviewDeadline: reader.i64(),
         executedBy: reader.pubkey(),
         agreementState: reader.state(),
         timestamp: reader.i64(),

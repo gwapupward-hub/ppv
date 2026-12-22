@@ -5,6 +5,7 @@ import type {
   AgreementType,
   MilestoneState,
   ProofStatus,
+  SettlementPolicy,
 } from "./states.js";
 
 /** Mirrors `EscrowAgreement` in `programs/ppv_escrow/src/state/agreement.rs`. */
@@ -108,6 +109,10 @@ export type ProofAccount = {
   decidedAt: number;
   /** The default address while the proof is undecided. */
   decidedBy: string;
+  /** The tranche a delivery rested on this evidence for; `WHOLE_AGREEMENT` when none. */
+  deliveredMilestone: number;
+  /** Which delivery of it. Zero while no delivery has used this evidence. */
+  deliveredSubmission: number;
 };
 
 export const PROOF_ACCOUNT_DISCRIMINATOR = anchorDiscriminator("account", "Proof");
@@ -131,8 +136,10 @@ export function decodeProofAccount(data: Uint8Array): ProofAccount {
     createdAt: reader.i64(),
     decidedAt: reader.i64(),
     decidedBy: reader.pubkey(),
+    deliveredMilestone: reader.u32(),
+    deliveredSubmission: reader.u32(),
   };
-  reader.skip(32); // reserved
+  reader.skip(24); // reserved
   if (reader.remaining !== 0) throw new RangeError("proof account has trailing bytes");
   return account;
 }
@@ -199,10 +206,12 @@ export type AgreementTermsAccount = {
   acceptedVersion: number;
   deliveryDeadline: number;
   graceSeconds: number;
-  /** Recorded and accepted, but its expiry moves no money. */
+  /** How long the buyer may answer a delivery. See `settlementPolicy`. */
   reviewSeconds: number;
   proposedGraceSeconds: number;
   acceptedAt: number;
+  /** Whether an unanswered review pays the seller or moves no money. */
+  settlementPolicy: SettlementPolicy;
 };
 
 export const AGREEMENT_TERMS_ACCOUNT_DISCRIMINATOR = anchorDiscriminator("account", "AgreementTerms");
@@ -226,8 +235,9 @@ export function decodeAgreementTermsAccount(data: Uint8Array): AgreementTermsAcc
     reviewSeconds: reader.i64(),
     proposedGraceSeconds: reader.i64(),
     acceptedAt: reader.i64(),
+    settlementPolicy: reader.settlementPolicy(),
   };
-  reader.skip(32); // reserved
+  reader.skip(31); // reserved
   if (reader.remaining !== 0) throw new RangeError("terms account has trailing bytes");
   return account;
 }

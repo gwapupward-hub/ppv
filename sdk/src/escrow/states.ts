@@ -37,6 +37,22 @@ export const IMPLEMENTED_AGREEMENT_TYPES: readonly AgreementType[] = [
   "Bounty",
 ];
 
+/** What an unanswered review does. `ReleaseAfterReview` needs both signatures before funding. */
+export const SETTLEMENT_POLICIES = ["Manual", "ReleaseAfterReview"] as const;
+export type SettlementPolicy = (typeof SETTLEMENT_POLICIES)[number];
+
+/** The shortest review that may end in a release: 72 hours. */
+export const MIN_RELEASE_REVIEW_SECONDS = 72 * 60 * 60;
+
+/** `Proof.deliveredMilestone` for an agreement delivered as a whole. */
+export const WHOLE_AGREEMENT = 0xffff_ffff;
+
+export function settlementPolicyFromIndex(index: number): SettlementPolicy {
+  const policy = SETTLEMENT_POLICIES[index];
+  if (!policy) throw new RangeError(`unknown settlement policy ${index}`);
+  return policy;
+}
+
 export const PROOF_STATUSES = ["Submitted", "Approved", "Rejected"] as const;
 export type ProofStatus = (typeof PROOF_STATUSES)[number];
 
@@ -61,6 +77,7 @@ export const MILESTONE_ACTIONS = [
   "reject_milestone",
   "settle_milestone",
   "expire_milestone",
+  "release_milestone",
 ] as const;
 export type MilestoneAction = (typeof MILESTONE_ACTIONS)[number];
 
@@ -74,6 +91,8 @@ const MILESTONE_TRANSITIONS: Readonly<
   settle_milestone: { from: "Approved", to: "Settled" },
   // Also requires the accepted deadline to have passed with no submission ever.
   expire_milestone: { from: "Pending", to: "Expired" },
+  // Also requires an accepted `ReleaseAfterReview` and an ended review.
+  release_milestone: { from: "Submitted", to: "Settled" },
 };
 
 export const MILESTONE_ACTION_SIGNER: Readonly<
@@ -84,6 +103,7 @@ export const MILESTONE_ACTION_SIGNER: Readonly<
   reject_milestone: "buyer",
   settle_milestone: "either_party",
   expire_milestone: "anyone",
+  release_milestone: "anyone",
 };
 
 export function isLegalMilestoneTransition(
@@ -120,6 +140,7 @@ export const ESCROW_ACTIONS = [
   "resolve_dispute",
   "refund",
   "expire_agreement",
+  "release_agreement",
 ] as const;
 export type EscrowAction = (typeof ESCROW_ACTIONS)[number];
 
@@ -142,6 +163,8 @@ const TRANSITIONS: Readonly<
   refund: { from: ["Funded", "Completed", "Approved"], to: ["Refunded"] },
   // Also requires the accepted deadline to have passed.
   expire_agreement: { from: ["Funded"], to: ["Refunded"] },
+  // Also requires an accepted `ReleaseAfterReview` and an ended review.
+  release_agreement: { from: ["Completed"], to: ["Settled"] },
 };
 
 /** Who the program requires as the signer of each action. */
@@ -159,6 +182,7 @@ export const ACTION_SIGNER: Readonly<
   resolve_dispute: "conceding_party",
   refund: "seller",
   expire_agreement: "anyone",
+  release_agreement: "anyone",
 };
 
 /** Every way an agreement can end: paid, refunded, or abandoned unfunded. */

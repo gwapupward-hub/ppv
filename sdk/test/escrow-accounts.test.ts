@@ -10,6 +10,11 @@ import {
   ESCROW_AGREEMENT_ACCOUNT_SIZE,
   PROOF_ACCOUNT_DISCRIMINATOR,
   PROOF_ACCOUNT_SIZE,
+  AGREEMENT_TERMS_ACCOUNT_DISCRIMINATOR,
+  AGREEMENT_TERMS_ACCOUNT_SIZE,
+  SETTLEMENT_POLICIES,
+  WHOLE_AGREEMENT,
+  decodeAgreementTermsAccount,
   decodeEscrowAgreementAccount,
   decodeBase58,
   decodeProofAccount,
@@ -161,7 +166,9 @@ function encodeProofAccount(account: ProofAccount): Uint8Array {
       i64(account.createdAt),
       i64(account.decidedAt),
       pubkey(account.decidedBy),
-      Buffer.alloc(32),
+      u32(account.deliveredMilestone),
+      u32(account.deliveredSubmission),
+      Buffer.alloc(24),
     ]),
   );
 }
@@ -177,6 +184,8 @@ const PROOF_FIXTURE_ACCOUNT: ProofAccount = {
   createdAt: 1_700_000_150,
   decidedAt: 0,
   decidedBy: addressFromByte(0),
+  deliveredMilestone: WHOLE_AGREEMENT,
+  deliveredSubmission: 1,
 };
 
 test("a proof account round-trips at the size the program allocates", () => {
@@ -187,6 +196,27 @@ test("a proof account round-trips at the size the program allocates", () => {
   assert.equal(encoded.length, PROOF_ACCOUNT_SIZE);
   assert.equal(PROOF_ACCOUNT_SIZE, 8 + 183);
   assert.deepEqual(decodeProofAccount(encoded), PROOF_FIXTURE_ACCOUNT);
+});
+
+test("terms written before a release policy existed decode as Manual", () => {
+  const encode = (policy: number) =>
+    Uint8Array.from(
+      Buffer.concat([
+        Buffer.from(AGREEMENT_TERMS_ACCOUNT_DISCRIMINATOR),
+        Buffer.from([1, 254]),
+        pubkey(addressFromByte(5)),
+        u32(1),
+        u32(1),
+        ...[1_800_000_000, 60, 259_200, 0, 1_700_000_000].map(i64),
+        Buffer.from([policy]), // the first byte that used to be reserved
+        Buffer.alloc(31),
+      ]),
+    );
+  assert.equal(encode(0).length, AGREEMENT_TERMS_ACCOUNT_SIZE);
+  SETTLEMENT_POLICIES.forEach((policy, index) => {
+    assert.equal(decodeAgreementTermsAccount(encode(index)).settlementPolicy, policy);
+  });
+  assert.throws(() => decodeAgreementTermsAccount(encode(2)), /unknown settlement policy/);
 });
 
 test("an undecided proof reports no decision rather than a stale one", () => {
@@ -222,7 +252,7 @@ test("an agreement account is not decoded as a proof", () => {
  */
 test("no ppv_escrow account has an Option field, which is what makes the strict decoder correct", () => {
   const root = fileURLToPath(new URL("../../programs/ppv_escrow/src/state/", import.meta.url));
-  const accounts = ["agreement.rs", "milestone.rs", "proof.rs"];
+  const accounts = ["agreement.rs", "milestone.rs", "proof.rs", "terms.rs"];
 
   for (const file of accounts) {
     const source = readFileSync(join(root, file), "utf8");

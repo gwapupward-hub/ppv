@@ -580,6 +580,36 @@ test("a contract closed by a payment after an expiry adds up across both directi
   );
 });
 
+test("a release after an unanswered review reads as a payment nobody approved", () => {
+  const [created, funded, completed] = lifecycleReceipts();
+  const at = (payload: PpvEscrowEvent, index: number) =>
+    escrowReceiptFromEvent({
+      event: payload,
+      programId: PROGRAM_ID,
+      transactionSignature: signatureFromByte(210),
+      slot: 1_004,
+      instructionIndex: 0,
+      innerInstructionIndex: index,
+      blockTime: 1_800_000_121,
+    });
+  const released = MAEP_FIXTURE.find((entry) => entry.name === "ObligationReleased")!;
+  const lifecycle = reconstructAgreementLifecycle([
+    created!,
+    funded!,
+    completed!,
+    at({ ...SETTLEMENT_FIXTURE, previousState: "Completed", newState: "Settled", proof: null }, 0),
+    at(released, 1),
+  ]);
+  assert.equal(lifecycle.state, "Settled");
+  assert.equal(lifecycle.settledAmount, 100_000_000n, "the release itself reports no second amount");
+  const actions = lifecycle.receipts.map((receipt) => receipt.action);
+  assert.ok(actions.includes("OBLIGATION_RELEASED"));
+  assert.ok(!actions.includes("SETTLEMENT_APPROVED"), "silence is never recorded as an approval");
+  // Whoever sent the transaction, which need not be either party.
+  const release = lifecycle.receipts.find((receipt) => receipt.action === "OBLIGATION_RELEASED")!;
+  assert.equal(release.actor, FIXTURE_ADDRESSES.MINT);
+});
+
 test("a schedule that does not add up to the escrow is refused", () => {
   const created = escrowReceiptFromEvent(envelope(LIFECYCLE_FIXTURE[0]!, 0));
   const funded = escrowReceiptFromEvent(envelope(LIFECYCLE_FIXTURE[1]!, 1));

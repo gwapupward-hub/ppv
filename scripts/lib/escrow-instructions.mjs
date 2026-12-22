@@ -173,6 +173,9 @@ export const AGREEMENT_STATE = Object.freeze([
   "Approved",
 ]);
 
+/** What an unanswered review does. A release is never a default. */
+export const SETTLEMENT_POLICY = Object.freeze({ Manual: 0, ReleaseAfterReview: 1 });
+
 export const MILESTONE_STATE = Object.freeze(["Pending", "Submitted", "Approved", "Settled", "Expired"]);
 
 /* ------------------------------------------------------------ instructions */
@@ -289,10 +292,38 @@ export function fundInstruction({
   );
 }
 
-export function markCompletedInstruction({ seller, agreement, terms, programId = ESCROW_PROGRAM_ID }) {
+/**
+ * The evidence a delivery rests on, marked writable when present because the
+ * program records the delivery on it. Both or neither, and neither only for an
+ * agreement created before deadlines existed.
+ */
+function evidenceAccounts(evidence, coreProof, programId) {
+  if ((evidence === null) !== (coreProof === null)) {
+    throw new Error("evidence and coreProof must be supplied together");
+  }
+  return [evidence === null ? ro(programId) : rw(evidence), ro(coreProof ?? programId)];
+}
+
+/** `evidence` and `coreProof` are required arguments: `null` must be written out. */
+export function markCompletedInstruction({
+  seller,
+  agreement,
+  terms,
+  evidence,
+  coreProof,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  if (evidence === undefined || coreProof === undefined) {
+    throw new Error("mark_completed needs evidence and coreProof");
+  }
   return escrowIx(
     "mark_completed",
-    [signer(seller), rw(agreement), optionalTerms(terms, agreement, programId)],
+    [
+      signer(seller),
+      rw(agreement),
+      optionalTerms(terms, agreement, programId),
+      ...evidenceAccounts(evidence, coreProof, programId),
+    ],
     Buffer.alloc(0),
     programId,
   );
@@ -363,11 +394,17 @@ export function openDisputeInstruction({
   agreement,
   reasonHash,
   terms,
+  milestone = null,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "open_dispute",
-    [signer(party), rw(agreement), optionalTerms(terms, agreement, programId)],
+    [
+      signer(party),
+      rw(agreement),
+      optionalTerms(terms, agreement, programId),
+      optionalAccount(milestone, programId),
+    ],
     Buffer.from(reasonHash),
     programId,
   );
@@ -437,9 +474,35 @@ export function createMilestoneInstruction({
   );
 }
 
-/** submit and reject share one accounts struct; reject names the submission. */
-export function updateMilestoneInstruction({
-  name,
+/** `evidence` and `coreProof` are required arguments: `null` must be written out. */
+export function submitMilestoneInstruction({
+  signerKey,
+  agreement,
+  milestone,
+  terms,
+  evidence,
+  coreProof,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  if (evidence === undefined || coreProof === undefined) {
+    throw new Error("submit_milestone needs evidence and coreProof");
+  }
+  return escrowIx(
+    "submit_milestone",
+    [
+      signer(signerKey),
+      ro(agreement),
+      rw(milestone),
+      optionalTerms(terms, agreement, programId),
+      ...evidenceAccounts(evidence, coreProof, programId),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
+}
+
+/** Names the submission it answers. */
+export function rejectMilestoneInstruction({
   signerKey,
   agreement,
   milestone,
@@ -447,13 +510,10 @@ export function updateMilestoneInstruction({
   terms,
   programId = ESCROW_PROGRAM_ID,
 }) {
-  if (!["submit_milestone", "reject_milestone"].includes(name)) {
-    throw new Error(`not a milestone update instruction: ${name}`);
-  }
   return escrowIx(
-    name,
+    "reject_milestone",
     [signer(signerKey), ro(agreement), rw(milestone), optionalTerms(terms, agreement, programId)],
-    name === "reject_milestone" ? u32(submission) : Buffer.alloc(0),
+    u32(submission),
     programId,
   );
 }
@@ -507,12 +567,19 @@ export function approveSettlementInstruction({
   );
 }
 
+function policyByte(policy) {
+  const index = SETTLEMENT_POLICY[policy];
+  if (index === undefined) throw new Error(`unknown settlement policy: ${policy}`);
+  return Buffer.from([index]);
+}
+
 export function proposeTermsInstruction({
   buyer,
   agreement,
   deliveryDeadline,
   graceSeconds = 0,
   reviewSeconds = 0,
+  settlementPolicy = "Manual",
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
@@ -523,7 +590,12 @@ export function proposeTermsInstruction({
       rw(deriveTerms(agreement, programId)[0]),
       ro(SystemProgram.programId),
     ],
-    Buffer.concat([i64(deliveryDeadline), i64(graceSeconds), i64(reviewSeconds)]),
+    Buffer.concat([
+      i64(deliveryDeadline),
+      i64(graceSeconds),
+      i64(reviewSeconds),
+      policyByte(settlementPolicy),
+    ]),
     programId,
   );
 }
@@ -543,6 +615,7 @@ export function acceptTermsInstruction({
   deliveryDeadline,
   graceSeconds = 0,
   reviewSeconds = 0,
+  settlementPolicy = "Manual",
   amount,
   termsHash,
   programId = ESCROW_PROGRAM_ID,
@@ -551,6 +624,7 @@ export function acceptTermsInstruction({
     i64(deliveryDeadline),
     i64(graceSeconds),
     i64(reviewSeconds),
+    policyByte(settlementPolicy),
     u64(amount),
     Buffer.from(termsHash),
   ]);
@@ -572,7 +646,11 @@ export function acceptExtensionInstruction({
   return updateTermsIx("accept_extension", signerKey, agreement, data, programId);
 }
 
-/** Permissionless: the recipient and the amount are fixed by the program. */
+/**
+ * Permissionless: the recipient and the amount are fixed by the program. Unless
+ * the caller is the buyer, `buyerTokenAccount` must be the buyer's associated
+ * token account.
+ */
 export function expireAgreementInstruction({
   caller,
   agreement,
@@ -622,6 +700,55 @@ export function expireMilestoneInstruction({
       rw(vault),
       ro(vaultAuthority),
       rw(buyerTokenAccount),
+      ro(tokenProgram),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
+}
+
+/**
+ * Pays the seller after a review both parties agreed to and the buyer left
+ * unanswered. Permissionless; unless the caller is the seller,
+ * `sellerTokenAccount` must be the seller's associated token account.
+ */
+export function releaseAgreementInstruction(input) {
+  return releaseIx("release_agreement", input, []);
+}
+
+export function releaseMilestoneInstruction(input) {
+  return releaseIx("release_milestone", input, [rw(input.milestone)]);
+}
+
+function releaseIx(
+  name,
+  {
+    caller,
+    agreement,
+    evidence,
+    coreProof,
+    mint,
+    vault,
+    vaultAuthority,
+    sellerTokenAccount,
+    programId = ESCROW_PROGRAM_ID,
+    tokenProgram = TOKEN_PROGRAM_ID,
+  },
+  tranche,
+) {
+  return escrowIx(
+    name,
+    [
+      signer(caller),
+      rw(agreement),
+      ro(deriveTerms(agreement, programId)[0]),
+      ...tranche,
+      ro(evidence),
+      ro(coreProof),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(sellerTokenAccount),
       ro(tokenProgram),
     ],
     Buffer.alloc(0),

@@ -104,6 +104,11 @@ function mapEscrowEvent(event: PpvEscrowEvent): Mapped | null {
     case "ExtensionProposed":
     case "ObligationExpired":
     case "MilestoneApprovalBound":
+    // A release after an unanswered review: the payment is reported by its
+    // `settlement.completed`, which says the money moved and never that the
+    // buyer approved. Approval has its own events.
+    case "DeliveryRecorded":
+    case "ObligationReleased":
       return null;
     case "RefundExecuted":
       // Only a named seller can give money back by choice. Expiry records the

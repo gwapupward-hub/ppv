@@ -22,14 +22,32 @@ export type RpcInnerInstructions = {
   instructions: RpcInstruction[];
 };
 
+/**
+ * The transaction formats this indexer reads.
+ *
+ * One JSON shape covers all three. Version 0 adds addresses loaded from lookup
+ * tables, reported in `meta.loadedAddresses`. Version 1 (SIMD-0385) has no
+ * lookup tables and carries its compute budget in `transactionConfig` instead
+ * of in instructions, neither of which moves an event.
+ */
+export const SUPPORTED_TRANSACTION_VERSIONS: ReadonlyArray<"legacy" | number> = ["legacy", 0, 1];
+export const MAX_SUPPORTED_TRANSACTION_VERSION = 1;
+
+/** JSON-RPC's code for a transaction newer than the client said it can read. */
+const UNSUPPORTED_TRANSACTION_VERSION = -32015;
+
 export type RpcTransaction = {
   slot: number;
   blockTime: number | null;
+  /** Absent only from a node that was not told which versions the client reads. */
+  version?: "legacy" | number;
   transaction: {
     signatures: string[];
     message: {
       accountKeys: string[];
       instructions: RpcInstruction[];
+      /** Version 0 only. */
+      addressTableLookups?: Array<{ writableIndexes: number[]; readonlyIndexes: number[] }> | null;
     };
   };
   meta: {
@@ -62,9 +80,84 @@ export type ChainSource = {
 };
 
 export class RpcError extends Error {
-  constructor(message: string) {
+  /** The JSON-RPC error code, when the endpoint answered with one. */
+  readonly code: number | null;
+
+  constructor(message: string, code: number | null = null) {
     super(message);
     this.name = "RpcError";
+    this.code = code;
+  }
+}
+
+/**
+ * A transaction exists and this indexer cannot read all of it.
+ *
+ * Never skipped: whatever it did is part of the history, so a replay that went
+ * on without it would present a partial history as the whole one.
+ */
+export class UnreadableTransactionError extends RpcError {
+  readonly signature: string;
+
+  constructor(signature: string, reason: string, code: number | null = null) {
+    super(`transaction ${signature} cannot be read: ${reason}`, code);
+    this.name = "UnreadableTransactionError";
+    this.signature = signature;
+  }
+}
+
+/** Its format is newer than this indexer. The remedy is an update, not a retry. */
+export class UnsupportedTransactionVersionError extends UnreadableTransactionError {
+  constructor(signature: string, version: string, code: number | null = null) {
+    super(
+      signature,
+      `its version is ${version} and this indexer reads ${SUPPORTED_TRANSACTION_VERSIONS.join(", ")}`,
+      code,
+    );
+    this.name = "UnsupportedTransactionVersionError";
+  }
+}
+
+/**
+ * Throws unless every instruction and account of a transaction can be resolved.
+ *
+ * An account index is a position in a list whose makeup depends on the version,
+ * so a format that is only half understood does not fail: it names the wrong
+ * program and reads as "no events here".
+ */
+export function assertReadableTransaction(tx: RpcTransaction): void {
+  const signature = tx.transaction.signatures[0];
+  if (!signature) throw new UnreadableTransactionError("(unsigned)", "it carries no signature");
+  const version = tx.version ?? "legacy";
+  if (!SUPPORTED_TRANSACTION_VERSIONS.includes(version)) {
+    throw new UnsupportedTransactionVersionError(signature, String(version));
+  }
+  if (!tx.meta) throw new UnreadableTransactionError(signature, "the endpoint returned no execution metadata");
+  if (tx.meta.err != null) return;
+  if (!tx.meta.innerInstructions) {
+    throw new UnreadableTransactionError(signature, "the endpoint did not record its inner instructions");
+  }
+
+  const lookups = tx.transaction.message.addressTableLookups ?? [];
+  const loaded = tx.meta.loadedAddresses;
+  const expected = lookups.reduce(
+    (total, table) => total + table.writableIndexes.length + table.readonlyIndexes.length,
+    0,
+  );
+  const provided = (loaded?.writable.length ?? 0) + (loaded?.readonly.length ?? 0);
+  if (version !== 0 && expected + provided > 0) {
+    throw new UnreadableTransactionError(signature, `version ${version} has no address lookup tables`);
+  }
+  if (expected > provided) {
+    throw new UnreadableTransactionError(signature, "the endpoint did not resolve its lookup tables");
+  }
+  const keyCount = tx.transaction.message.accountKeys.length + provided;
+  for (const { instructions } of tx.meta.innerInstructions) {
+    for (const instruction of instructions) {
+      if ([instruction.programIdIndex, ...instruction.accounts].some((index) => index >= keyCount)) {
+        throw new UnreadableTransactionError(signature, "an instruction names an account outside its list");
+      }
+    }
   }
 }
 
@@ -277,10 +370,15 @@ export function httpChainSource(
       // correct by asking again, and a retry loop over it hides the cause.
       if (!response.ok) throw new RpcError(`${method} failed with HTTP ${response.status}`);
 
-      const body = (await response.json()) as { result?: T; error?: { message?: string } };
+      const body = (await response.json()) as { result?: T; error?: { code?: number; message?: string } };
       // A JSON-RPC error arrived with HTTP 200: the endpoint answered, and the
       // answer is "no". Retrying it is not proven safe, so it is not retried.
-      if (body.error) throw new RpcError(`${method} failed: ${body.error.message ?? "unknown error"}`);
+      if (body.error) {
+        throw new RpcError(
+          `${method} failed: ${body.error.message ?? "unknown error"}`,
+          body.error.code ?? null,
+        );
+      }
       return body.result as T;
     }
   }
@@ -293,10 +391,25 @@ export function httpChainSource(
       ]);
     },
     async transaction(signature) {
-      return call<RpcTransaction | null>("getTransaction", [
-        signature,
-        { commitment, encoding: "json", maxSupportedTransactionVersion: 0 },
-      ]);
+      try {
+        return await call<RpcTransaction | null>("getTransaction", [
+          signature,
+          {
+            commitment,
+            encoding: "json",
+            maxSupportedTransactionVersion: MAX_SUPPORTED_TRANSACTION_VERSION,
+          },
+        ]);
+      } catch (error) {
+        if (error instanceof RpcError && error.code === UNSUPPORTED_TRANSACTION_VERSION) {
+          throw new UnsupportedTransactionVersionError(
+            signature,
+            `newer than ${MAX_SUPPORTED_TRANSACTION_VERSION}`,
+            error.code,
+          );
+        }
+        throw error;
+      }
     },
   };
 }

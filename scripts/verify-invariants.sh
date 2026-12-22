@@ -316,6 +316,11 @@ for seed in "${run_seeds[@]}"; do
     stop_validator
     rm -rf "${ledger}"
   done
+
+  # Suites that move the clock run the same binaries in process.
+  echo
+  echo "=== seed ${seed} — in process ==="
+  PPV_INVARIANT_SEED="" PPV_INVARIANT_SEEDS="${seed}" npm run test:svm -- tests/svm/*.invariant.ts
 done
 
 echo

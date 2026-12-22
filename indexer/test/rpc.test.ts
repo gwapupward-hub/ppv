@@ -98,9 +98,9 @@ test("transactions are requested in a form a versioned chain can answer", () => 
   const getTransaction = requests.find((entry) => entry.method === "getTransaction");
   assert.ok(getTransaction);
   const [, config] = getTransaction.params as [string, Record<string, unknown>];
-  // Without maxSupportedTransactionVersion the RPC refuses every v0
-  // transaction outright, which would look like an agreement with no history.
-  assert.equal(config.maxSupportedTransactionVersion, 0);
+  // The RPC refuses any transaction newer than the version named here, so a
+  // lower number stops the replay at the first version 1 transaction.
+  assert.equal(config.maxSupportedTransactionVersion, 1);
   assert.equal(config.encoding, "json");
   assert.equal(config.commitment, "confirmed");
 });

@@ -23,6 +23,7 @@
     "test:invariants:release": "PPV_INVARIANT_TIER=release ./scripts/verify-invariants.sh",
     "test:invariants:seed": "PPV_INVARIANT_TIER=seed ./scripts/verify-invariants.sh",
     "test:release": "node --test scripts/test/*.test.mjs",
+    "test:svm": "PPV_CHAIN=svm node --import tsx ./node_modules/mocha/bin/mocha.js --no-config --timeout 600000",
     "test:sdk": "npm run test --workspace @gwap/ppv-sdk",
     "typecheck": "npm run typecheck --workspace @gwap/ppv-sdk && npm run build:sdk && npm run typecheck --workspace @gwap/ppv-indexer && npm run build:indexer && tsc --noEmit -p tsconfig.json && tsc --noEmit -p scripts/tsconfig.json",
     "verify:custody-preflight": "npm run build:sdk --silent && node scripts/devnet-escrow-custody.mjs",

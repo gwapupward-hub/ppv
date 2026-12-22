@@ -696,7 +696,11 @@ test("a custody defect is a different type from a harness failure", () => {
 /* -------------------------- the harness against the coverage table it feeds */
 
 import { LIFECYCLE_COVERAGE, coverageLabel } from "../devnet-smoke.mjs";
-import { SCENARIO_COVERAGE } from "../devnet-escrow-custody.mjs";
+import {
+  INTERFACE_RELEASE,
+  SCENARIO_COVERAGE,
+  requireDeployedInterface,
+} from "../devnet-escrow-custody.mjs";
 
 test("every coverage row the harness claims to establish exists in the table", () => {
   const rows = new Set(LIFECYCLE_COVERAGE.map((entry) => entry.step));
@@ -735,6 +739,19 @@ test("a completed scenario would promote exactly the rows it names", () => {
       assert.equal(label, "LIVE PROGRAM VERIFIED — CUSTODY LIFECYCLE NOT RUN", entry.step);
     }
   }
+});
+
+test("nothing is sent to a release whose instructions this harness does not build", () => {
+  // The release deployed today has no terms, no evidenced delivery and no
+  // approval step. This is what stands between it and a half-finished run.
+  assert.equal(INTERFACE_RELEASE, null);
+  assert.throws(() => requireDeployedInterface(), /not the one this harness builds/);
+  assert.throws(() => requireDeployedInterface({ releaseCommit: "a" }, "b"), CustodyHarnessFailure);
+  assert.doesNotThrow(() => requireDeployedInterface({ releaseCommit: "a" }, "a"));
+
+  const source = readFileSync(join(REPO, "scripts", "devnet-escrow-custody.mjs"), "utf8");
+  const gate = source.indexOf("  requireDeployedInterface();");
+  assert.ok(gate > 0 && gate < source.indexOf("loadFunderSecretOrThrow(funderPath)"));
 });
 
 test("the harness is preflight-only unless --execute is passed", () => {
@@ -794,13 +811,14 @@ import {
  * account, fails here instead of halfway through an authorized run.
  */
 const RENT = (size) => (128 + size) * 3480 * 2;
+const TERMS_ACCOUNT_SIZE = 130; // 8 discriminator + AgreementTerms::INIT_SPACE
 
 const AGREEMENT_ACCOUNT_SIZE = 362; // 8 discriminator + EscrowAgreement::INIT_SPACE
 const TOKEN_ACCOUNT_SIZE = 165;
 const MILESTONE_ACCOUNT_SIZE = 183;
 
 /** Every agreement the run opens; the buyer is the creator of all of them. */
-const AGREEMENTS = 10;
+const AGREEMENTS = 12;
 const VAULTS = AGREEMENTS; // one token vault per agreement, paid by the creator
 const MILESTONES = 3; // two in the milestone scenario, one for the foreign PDA
 
@@ -820,8 +838,9 @@ test("the buyer's funding covers the rent it is required to pay", () => {
   const required =
     AGREEMENTS * RENT(AGREEMENT_ACCOUNT_SIZE) +
     VAULTS * RENT(TOKEN_ACCOUNT_SIZE) +
+    AGREEMENTS * RENT(TERMS_ACCOUNT_SIZE) +
     MILESTONES * RENT(MILESTONE_ACCOUNT_SIZE) +
-    30 * 5_000; // transaction fees as the creator
+    40 * 5_000; // transaction fees as the creator
 
   assert.ok(
     WALLET_FUNDING_LAMPORTS > required,

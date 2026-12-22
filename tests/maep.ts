@@ -230,9 +230,9 @@ describe("LB-02 MAEP and permissionless expiry", () => {
         maxSupportedTransactionVersion: 0,
       });
       const events = transaction!.meta!.innerInstructions!
-        .flatMap((inner) => inner.instructions)
-        .map((instruction) => Buffer.from(anchor.utils.bytes.bs58.decode(instruction.data)).subarray(8))
-        .map((data) => h.escrow.coder.events.decode(data.toString("base64")))
+        .flatMap((inner: any) => inner.instructions)
+        .map((instruction: any) => Buffer.from(anchor.utils.bytes.bs58.decode(instruction.data)).subarray(8))
+        .map((data: Buffer) => h.escrow.coder.events.decode(data.toString("base64")))
         .filter(Boolean);
       const refunded = events.find((event: any) => /refundExecuted/i.test(event.name));
       const expired = events.find((event: any) => /obligationExpired/i.test(event.name));

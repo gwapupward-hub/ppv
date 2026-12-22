@@ -68,6 +68,9 @@ import {
   ESCROW_PROGRAM_ID,
   CORE_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
+  acceptTermsInstruction,
+  approveMilestoneInstruction,
+  approveSettlementInstruction,
   cancelInstruction,
   coreProofId,
   createMilestoneInstruction,
@@ -78,17 +81,21 @@ import {
   deriveProof,
   deriveVault,
   deriveVaultAuthority,
+  expireAgreementInstruction,
   fundInstruction,
   initializeAgreementInstruction,
   markCompletedInstruction,
   openDisputeInstruction,
+  proposeTermsInstruction,
   refundInstruction,
+  rejectMilestoneInstruction,
+  releaseAgreementInstruction,
   resolveDisputeInstruction,
   selectCounterpartyInstruction,
   settleInstruction,
   settleMilestoneInstruction,
+  submitMilestoneInstruction,
   submitProofInstruction,
-  updateMilestoneInstruction,
 } from "./lib/escrow-instructions.mjs";
 import {
   CustodyDefect,
@@ -115,7 +122,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..");
 
 /** The harness's own version, recorded in evidence so a result names its tool. */
-export const HARNESS_VERSION = "1.0.0";
+export const HARNESS_VERSION = "2.0.0";
 
 /**
  * The deployment facts this run refuses to proceed without.
@@ -144,6 +151,29 @@ export const EXPECTED = Object.freeze({
 });
 
 /**
+ * The first release whose instructions this harness builds: accepted terms,
+ * evidenced deliveries, and payment only after the buyer's approval.
+ *
+ * Null until that program is deployed and `EXPECTED` names it. The release in
+ * `EXPECTED` today predates all three, so a run against it would create
+ * agreements it could not fund. Setting this is part of the upgrade's
+ * post-deployment record (docs/ppv-escrow-upgrade-runbook.md), never a way to
+ * get a run started.
+ */
+export const INTERFACE_RELEASE = null;
+
+/** Refuses to send anything to a program that does not speak this interface. */
+export function requireDeployedInterface(expected = EXPECTED, release = INTERFACE_RELEASE) {
+  if (release === null || expected.releaseCommit !== release) {
+    throw new CustodyHarnessFailure(
+      `the deployed release ${expected.releaseCommit} is not the one this harness builds ` +
+        "instructions for. Only the read-only preflight can run until the upgraded program is " +
+        "deployed and recorded.",
+    );
+  }
+}
+
+/**
  * Which coverage rows in `scripts/devnet-smoke.mjs` a completed scenario
  * establishes.
  *
@@ -160,6 +190,8 @@ export const SCENARIO_COVERAGE = Object.freeze({
   milestones: ["milestone release"],
   bounty: ["bounty counterparty selection"],
   proofs: ["approval"],
+  expiry: [],
+  conditional: [],
 });
 
 const log = (line = "") => process.stdout.write(`${line}\n`);
@@ -174,12 +206,15 @@ export const LAMPORTS_PER_SOL = 1_000_000_000;
  * The buyer is the creator of every agreement, and a creator pays rent for
  * every account its instructions open. Over the full matrix that is:
  *
- *   10 agreements       × 0.003410 SOL = 0.03410   (EscrowAgreement, 362 bytes)
- *   10 vault token accts × 0.002039 SOL = 0.02039   (SPL token account, 165 bytes)
+ *   12 agreements        × 0.003410 SOL = 0.04092   (EscrowAgreement, 362 bytes)
+ *   12 vault token accts × 0.002039 SOL = 0.02447   (SPL token account, 165 bytes)
+ *   12 terms             × 0.001796 SOL = 0.02155   (AgreementTerms, 130 bytes)
  *    3 milestones        × 0.002165 SOL = 0.00649   (Milestone, 183 bytes)
- *   ~30 transaction fees                 = 0.00015
+ *   ~40 transaction fees                 = 0.00020
  *                                        ----------
- *                                          0.06113 SOL
+ *                                          0.09363 SOL
+ *
+ * The seller pays rent for its evidence, about 0.004 SOL for each delivery.
  *
  * The first version of this file funded each wallet with 0.05 SOL, which is
  * less than that. The run would have reached roughly the bounty scenario and
@@ -188,7 +223,7 @@ export const LAMPORTS_PER_SOL = 1_000_000_000;
  * a `fund` and its settlement, which is precisely the stranded-custody outcome
  * the accounting rules exist to prevent.
  *
- * 0.25 SOL is four times the computed need. Devnet SOL is free and meaningless,
+ * 0.25 SOL is more than twice the computed need. Devnet SOL is free and meaningless,
  * so the margin costs nothing; running out mid-matrix costs an entire authorized
  * execution.
  */
@@ -574,8 +609,118 @@ export async function readProof(ctx, proof) {
   return decodeProofAccount(Buffer.from(info.data[0], "base64"));
 }
 
+/** How long a seller has to deliver, where the scenario is not about the deadline. */
+export const DELIVERY_WINDOW_SECONDS = 3_600n;
+
 /**
- * Creates an agreement and returns everything the scenarios need to address it.
+ * The clock the program judges deadlines by. An operator's own clock would be a
+ * second opinion about the only time that counts.
+ */
+export async function chainTime(ctx) {
+  const info = await ctx.client.accountInfo("SysvarC1ock11111111111111111111111111111111");
+  if (!info) throw new CustodyHarnessFailure("the clock sysvar could not be read");
+  return Buffer.from(info.data[0], "base64").readBigInt64LE(32);
+}
+
+/** The seller agrees to the whole proposal: deadline, review, amount and terms. */
+export async function acceptTerms(ctx, handle, seller = ctx.seller) {
+  const label = `${handle.label}: accept_terms`;
+  const result = await stepWithoutValue(ctx.connection, ctx.client, {
+    label,
+    instructions: [
+      acceptTermsInstruction({
+        signerKey: seller.publicKey,
+        agreement: handle.agreement,
+        amount: handle.amount,
+        termsHash: handle.termsHash,
+        ...handle.terms,
+      }),
+    ],
+    signers: [seller],
+    watched: watched(ctx),
+  });
+  handle.signatures.push({ step: label, signature: result.signature });
+  step(true, label);
+}
+
+/** The buyer's authorization to pay, bound to what it is paying and to whom. */
+export async function approveSettlement(ctx, handle, citation = {}) {
+  const label = `${handle.label}: approve_settlement`;
+  await valueStep(ctx, handle, {
+    label,
+    invariant: "PPV-P6",
+    instructions: [approval(ctx, handle, citation)],
+    signers: [ctx.buyer],
+    expectState: "Approved",
+    expected: (before, after) => assertNoMovement(before, after, { label }),
+  });
+}
+
+function approval(ctx, handle, overrides = {}) {
+  return approveSettlementInstruction({
+    buyer: ctx.buyer.publicKey,
+    agreement: handle.agreement,
+    amount: handle.amount,
+    recipient: ctx.seller.publicKey,
+    termsHash: handle.termsHash,
+    ...overrides,
+  });
+}
+
+/**
+ * The next evidence for an agreement, and the instruction that commits it.
+ *
+ * A delivery and its evidence belong in one transaction, so the buyer never
+ * sees a commitment it could refuse before the delivery that rests on it.
+ */
+export async function nextEvidence(ctx, handle, submitter = ctx.seller) {
+  const { proofCount } = await readAgreement(ctx, handle.agreement);
+  const [evidence] = deriveProof(handle.agreement, proofCount);
+  const [coreProof] = deriveCoreProof(
+    submitter.publicKey,
+    coreProofId(handle.agreement, proofCount),
+  );
+  return {
+    evidence,
+    coreProof,
+    commit: submitProofInstruction({
+      submitter: submitter.publicKey,
+      agreement: handle.agreement,
+      proofIndex: proofCount,
+      contentHash: runHash(ctx.runId, `${handle.label}:proof:${proofCount}:content`),
+      metadataHash: runHash(ctx.runId, `${handle.label}:proof:${proofCount}:metadata`),
+    }),
+  };
+}
+
+/** The seller delivers the whole agreement, with evidence, in one transaction. */
+export async function deliver(ctx, handle, prepared = null) {
+  const label = `${handle.label}: mark_completed`;
+  const { evidence, coreProof, commit = null } = prepared ?? (await nextEvidence(ctx, handle));
+  await valueStep(ctx, handle, {
+    label,
+    invariant: "PPV-P10",
+    instructions: [
+      ...(commit ? [commit] : []),
+      markCompletedInstruction({
+        seller: ctx.seller.publicKey,
+        agreement: handle.agreement,
+        evidence,
+        coreProof,
+      }),
+    ],
+    signers: [ctx.seller],
+    expectState: "Completed",
+    expected: (before, after) => assertNoMovement(before, after, { label }),
+  });
+  return { evidence, coreProof };
+}
+
+/**
+ * Creates an agreement with its proposed terms, and returns everything the
+ * scenarios need to address it. The seller accepts here when it can: a bounty
+ * has no seller yet, and a milestone contract must be scheduled first.
+ *
  *
  * The derived vault and vault authority are asserted against what the program
  * actually wrote, rather than assumed — a client that derives a different vault
@@ -584,7 +729,17 @@ export async function readProof(ctx, proof) {
  */
 export async function openAgreement(
   ctx,
-  { label, creator, counterparty, agreementType = "Escrow", amount, mint = null },
+  {
+    label,
+    creator,
+    counterparty,
+    agreementType = "Escrow",
+    amount,
+    mint = null,
+    settlementPolicy = "Manual",
+    reviewSeconds = 0n,
+    deliverySeconds = DELIVERY_WINDOW_SECONDS,
+  },
 ) {
   const agreementId = ctx.nextAgreementId();
   const useMint = mint ?? ctx.mint;
@@ -592,6 +747,12 @@ export async function openAgreement(
   const [vaultAuthority] = deriveVaultAuthority(agreement);
   const [vault] = deriveVault(agreement);
   watch(ctx, vault.toBase58());
+  const termsHash = runHash(ctx.runId, `${label}:terms`);
+  const terms = {
+    deliveryDeadline: (await chainTime(ctx)) + deliverySeconds,
+    reviewSeconds,
+    settlementPolicy,
+  };
 
   const before = await snapshotBalances(ctx.client, watched(ctx));
   const signature = await send(
@@ -604,8 +765,9 @@ export async function openAgreement(
         counterparty,
         agreementType,
         amount,
-        termsHash: runHash(ctx.runId, `${label}:terms`),
+        termsHash,
       }),
+      proposeTermsInstruction({ buyer: creator.publicKey, agreement, ...terms }),
     ],
     [creator],
     { label: `${label}: initialize_agreement`, client: ctx.client },
@@ -628,7 +790,7 @@ export async function openAgreement(
   }
   step(true, `${label}: initialized, state=Open`, agreement.toBase58());
 
-  return {
+  const handle = {
     label,
     agreementId,
     agreement,
@@ -636,9 +798,13 @@ export async function openAgreement(
     vaultAuthority,
     mint: useMint,
     amount,
+    termsHash,
+    terms,
     signatures: [{ step: "initialize_agreement", signature }],
     account,
   };
+  if (agreementType === "Escrow") await acceptTerms(ctx, handle);
+  return handle;
 }
 
 /**
@@ -733,30 +899,75 @@ export async function scenarioOrdinaryEscrow(ctx) {
     }),
   );
 
-  // The seller cannot settle to itself before completion, and the buyer cannot
-  // mark the seller's work complete.
+  // Only the seller can say its work is delivered, and only with evidence.
+  const evidence = await submitProof(ctx, handle, 0, ctx.seller);
+  const delivery = { evidence: evidence.proof, coreProof: evidence.coreProof };
   negatives.push(
     await refuse(ctx, handle, {
       label: "ordinary: buyer marks the seller's work completed",
       invariant: "PPV-P6",
       instructions: [
-        markCompletedInstruction({ seller: ctx.buyer.publicKey, agreement: handle.agreement }),
+        markCompletedInstruction({
+          seller: ctx.buyer.publicKey,
+          agreement: handle.agreement,
+          ...delivery,
+        }),
       ],
       signers: [ctx.buyer],
     }),
   );
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "ordinary: deliver with no evidence",
+      invariant: "PPV-P10",
+      instructions: [
+        markCompletedInstruction({
+          seller: ctx.seller.publicKey,
+          agreement: handle.agreement,
+          evidence: null,
+          coreProof: null,
+        }),
+      ],
+      signers: [ctx.seller],
+    }),
+  );
+  await deliver(ctx, handle, delivery);
 
-  await valueStep(ctx, handle, {
-    label: "ordinary: mark_completed",
-    invariant: "PPV-P10",
-    instructions: [
-      markCompletedInstruction({ seller: ctx.seller.publicKey, agreement: handle.agreement }),
-    ],
-    signers: [ctx.seller],
-    expectState: "Completed",
-    expected: (before, after) =>
-      assertNoMovement(before, after, { label: "ordinary: mark_completed" }),
-  });
+  // Delivery is a claim. Without the buyer's approval it pays nobody.
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "ordinary: the seller settles its own delivery",
+      invariant: "PPV-P6",
+      instructions: [
+        settleInstruction({
+          signerKey: ctx.seller.publicKey,
+          agreement: handle.agreement,
+          mint: handle.mint,
+          vault: handle.vault,
+          vaultAuthority: handle.vaultAuthority,
+          sellerTokenAccount: ctx.ata.seller,
+        }),
+      ],
+      signers: [ctx.seller],
+    }),
+  );
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "ordinary: the seller approves its own payment",
+      invariant: "PPV-P6",
+      instructions: [approval(ctx, handle, { buyer: ctx.seller.publicKey })],
+      signers: [ctx.seller],
+    }),
+  );
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "ordinary: approve a different amount",
+      invariant: "PPV-P4",
+      instructions: [approval(ctx, handle, { amount: amount - 1n })],
+      signers: [ctx.buyer],
+    }),
+  );
+  await approveSettlement(ctx, handle);
 
   // Settlement must land in an account the seller owns, under the right mint.
   negatives.push(
@@ -1097,17 +1308,7 @@ export async function scenarioDispute(ctx, { conceder, label, expectState, viaCo
   });
 
   if (viaCompleted) {
-    await valueStep(ctx, handle, {
-      label: `${label}: mark_completed`,
-      invariant: "PPV-P10",
-      instructions: [
-        markCompletedInstruction({ seller: ctx.seller.publicKey, agreement: handle.agreement }),
-      ],
-      signers: [ctx.seller],
-      expectState: "Completed",
-      expected: (before, after) =>
-        assertNoMovement(before, after, { label: `${label}: mark_completed` }),
-    });
+    await deliver(ctx, handle);
   }
 
   negatives.push(
@@ -1297,6 +1498,7 @@ export async function scenarioMilestones(ctx) {
           milestone,
           amount,
           termsHash: runHash(ctx.runId, `milestone:${index}`),
+          deliveryDeadline: handle.terms.deliveryDeadline,
         }),
       ],
       signers: [ctx.buyer],
@@ -1304,7 +1506,7 @@ export async function scenarioMilestones(ctx) {
       expected: (before, after) =>
         assertNoMovement(before, after, { label: `milestones: create_milestone ${index}` }),
     });
-    milestones.push({ index, amount, address: milestone });
+    milestones.push({ index, amount, address: milestone, termsHash: runHash(ctx.runId, `milestone:${index}`) });
   }
 
   if (handle.account.milestoneTotal !== total) {
@@ -1326,11 +1528,13 @@ export async function scenarioMilestones(ctx) {
           milestone: overflowMilestone,
           amount: 1n,
           termsHash: runHash(ctx.runId, "milestone:overflow"),
+          deliveryDeadline: handle.terms.deliveryDeadline,
         }),
       ],
       signers: [ctx.buyer],
     }),
   );
+  await acceptTerms(ctx, handle);
 
   await valueStep(ctx, handle, {
     label: "milestones: fund",
@@ -1401,12 +1605,7 @@ export async function scenarioMilestones(ctx) {
       label: "milestones: the seller approves its own tranche",
       invariant: "PPV-P6",
       instructions: [
-        updateMilestoneInstruction({
-          name: "approve_milestone",
-          signerKey: ctx.seller.publicKey,
-          agreement: handle.agreement,
-          milestone: first.address,
-        }),
+        approveTranche(ctx, handle, first, ctx.seller, 1),
       ],
       signers: [ctx.seller],
     }),
@@ -1558,19 +1757,53 @@ export async function scenarioMilestones(ctx) {
   return finish(ctx, handle, negatives, "milestones");
 }
 
+function approveTranche(ctx, handle, milestone, signerWallet, submission) {
+  return approveMilestoneInstruction({
+    signerKey: signerWallet.publicKey,
+    agreement: handle.agreement,
+    milestone: milestone.address,
+    submission,
+    amount: milestone.amount,
+    recipient: ctx.seller.publicKey,
+    termsHash: milestone.termsHash,
+  });
+}
+
+/** The instructions for one milestone step. A submission brings its evidence. */
+async function milestoneInstructions(ctx, handle, milestone, name, signerWallet) {
+  if (name === "submit_milestone") {
+    const { evidence, coreProof, commit } = await nextEvidence(ctx, handle, signerWallet);
+    return [
+      commit,
+      submitMilestoneInstruction({
+        signerKey: signerWallet.publicKey,
+        agreement: handle.agreement,
+        milestone: milestone.address,
+        evidence,
+        coreProof,
+      }),
+    ];
+  }
+  const { submissionCount } = await readMilestone(ctx, milestone.address);
+  if (name === "approve_milestone") {
+    return [approveTranche(ctx, handle, milestone, signerWallet, submissionCount)];
+  }
+  return [
+    rejectMilestoneInstruction({
+      signerKey: signerWallet.publicKey,
+      agreement: handle.agreement,
+      milestone: milestone.address,
+      submission: submissionCount,
+    }),
+  ];
+}
+
 /** A milestone state transition: it must succeed, and it must move no tokens. */
 async function milestoneUpdate(ctx, handle, milestone, name, signerWallet, expectState) {
   const label = `milestones: ${name} ${milestone.index}`;
   const result = await stepWithoutValue(ctx.connection, ctx.client, {
     label,
-    instructions: [
-      updateMilestoneInstruction({
-        name,
-        signerKey: signerWallet.publicKey,
-        agreement: handle.agreement,
-        milestone: milestone.address,
-      }),
-    ],
+    instructions: await milestoneInstructions(ctx, handle, milestone, name, signerWallet),
     signers: [signerWallet],
     watched: watched(ctx),
   });
@@ -1672,6 +1905,7 @@ export async function scenarioBounty(ctx) {
   if (handle.account.counterparty !== ctx.seller.publicKey.toBase58()) {
     throw new CustodyDefect("bounty: the selected counterparty was not recorded");
   }
+  await acceptTerms(ctx, handle);
 
   // Selection is once. From here the payee is as frozen as anywhere else.
   negatives.push(
@@ -1727,17 +1961,8 @@ export async function scenarioBounty(ctx) {
     }),
   );
 
-  await valueStep(ctx, handle, {
-    label: "bounty: mark_completed",
-    invariant: "PPV-P10",
-    instructions: [
-      markCompletedInstruction({ seller: ctx.seller.publicKey, agreement: handle.agreement }),
-    ],
-    signers: [ctx.seller],
-    expectState: "Completed",
-    expected: (before, after) =>
-      assertNoMovement(before, after, { label: "bounty: mark_completed" }),
-  });
+  await deliver(ctx, handle);
+  await approveSettlement(ctx, handle);
 
   negatives.push(
     await refuse(ctx, handle, {
@@ -2000,19 +2225,36 @@ export async function scenarioProofs(ctx) {
   }
   step(true, "foreign-proof-source: vault emptied before the main settlement", "0");
 
-  // Settlement citing the approved proof: the payment and its justification in
-  // one transaction, which is the composition the surface document claims.
-  await valueStep(ctx, handle, {
-    label: "proofs: mark_completed",
-    invariant: "PPV-P10",
-    instructions: [
-      markCompletedInstruction({ seller: ctx.seller.publicKey, agreement: handle.agreement }),
-    ],
-    signers: [ctx.seller],
-    expectState: "Completed",
-    expected: (before, after) =>
-      assertNoMovement(before, after, { label: "proofs: mark_completed" }),
-  });
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "proofs: deliver on the rejected proof",
+      invariant: "PPV-P10",
+      instructions: [
+        markCompletedInstruction({
+          seller: ctx.seller.publicKey,
+          agreement: handle.agreement,
+          evidence: one.proof,
+          coreProof: one.coreProof,
+        }),
+      ],
+      signers: [ctx.seller],
+    }),
+  );
+  await deliver(ctx, handle, { evidence: zero.proof, coreProof: zero.coreProof });
+
+  // Approval naming its evidence, then settlement citing the same: the payment
+  // and its justification are one record.
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "proofs: approve payment on the rejected proof",
+      invariant: "PPV-P10",
+      instructions: [
+        approval(ctx, handle, { settlementProof: one.proof, coreProof: one.coreProof }),
+      ],
+      signers: [ctx.buyer],
+    }),
+  );
+  await approveSettlement(ctx, handle, { settlementProof: zero.proof, coreProof: zero.coreProof });
 
   negatives.push(
     await refuse(ctx, handle, {
@@ -2081,9 +2323,226 @@ export async function scenarioProofs(ctx) {
   return finish(ctx, handle, negatives, "proofs");
 }
 
+/**
+ * An accepted deadline that passes with nothing delivered.
+ *
+ * Anyone may return the money, and only to the buyer: the outsider signs here
+ * because the exit must not depend on the buyer, the seller, or PPV being
+ * available. The window is short because the run waits for it.
+ */
+export async function scenarioExpiry(ctx) {
+  log("\nPhase 11 — permissionless expiry");
+  const amount = 7n;
+  const handle = await openAgreement(ctx, {
+    label: "expiry",
+    creator: ctx.buyer,
+    counterparty: ctx.seller.publicKey,
+    amount,
+    deliverySeconds: ctx.expiryWindowSeconds,
+  });
+  const negatives = [];
+  await valueStep(ctx, handle, {
+    label: "expiry: fund",
+    invariant: "PPV-P8",
+    instructions: [
+      fundInstruction({
+        buyer: ctx.buyer.publicKey,
+        agreement: handle.agreement,
+        mint: handle.mint,
+        vault: handle.vault,
+        funderTokenAccount: ctx.ata.buyer,
+      }),
+    ],
+    signers: [ctx.buyer],
+    expectState: "Funded",
+    expected: (before, after) =>
+      assertFunding(before, after, {
+        buyer: ctx.ata.buyer.toBase58(),
+        vault: handle.vault.toBase58(),
+        amount,
+        label: "expiry: fund",
+      }),
+  });
+  const expire = (buyerTokenAccount) =>
+    expireAgreementInstruction({
+      caller: ctx.outsider.publicKey,
+      agreement: handle.agreement,
+      mint: handle.mint,
+      vault: handle.vault,
+      vaultAuthority: handle.vaultAuthority,
+      buyerTokenAccount,
+    });
+
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "expiry: expire before the deadline",
+      invariant: "PPV-P10",
+      instructions: [expire(ctx.ata.buyer)],
+      signers: [ctx.outsider],
+    }),
+  );
+  while ((await chainTime(ctx)) <= handle.terms.deliveryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "expiry: expire to the caller's own account",
+      invariant: "PPV-P4",
+      instructions: [expire(ctx.ata.outsider)],
+      signers: [ctx.outsider],
+    }),
+  );
+  const late = await nextEvidence(ctx, handle);
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "expiry: deliver after the deadline",
+      invariant: "PPV-P10",
+      instructions: [
+        late.commit,
+        markCompletedInstruction({
+          seller: ctx.seller.publicKey,
+          agreement: handle.agreement,
+          evidence: late.evidence,
+          coreProof: late.coreProof,
+        }),
+      ],
+      signers: [ctx.seller],
+    }),
+  );
+  await valueStep(ctx, handle, {
+    label: "expiry: expire_agreement",
+    invariant: "PPV-P4",
+    instructions: [expire(ctx.ata.buyer)],
+    signers: [ctx.outsider],
+    expectState: "Refunded",
+    expected: (before, after) =>
+      assertPayout(before, after, {
+        vault: handle.vault.toBase58(),
+        recipient: ctx.ata.buyer.toBase58(),
+        amount,
+        label: "expiry: expire_agreement",
+      }),
+  });
+  await requireEmptyVault(ctx, handle, "expiry");
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "expiry: expire a second time",
+      invariant: "PPV-P3",
+      instructions: [expire(ctx.ata.buyer)],
+      signers: [ctx.outsider],
+    }),
+  );
+  return finish(ctx, handle, negatives, "expiry");
+}
+
+/**
+ * An agreement both parties agreed would release after an unanswered review.
+ *
+ * The shortest such review is 72 hours, so no live run reaches the release
+ * itself; `tests/svm/conditional.ts` does, with a clock it controls. What a
+ * live run can show is that the release waits, and that the buyer's approval
+ * still pays at once.
+ */
+export async function scenarioConditional(ctx) {
+  log("\nPhase 11 — conditional settlement");
+  const amount = 19n;
+  const handle = await openAgreement(ctx, {
+    label: "conditional",
+    creator: ctx.buyer,
+    counterparty: ctx.seller.publicKey,
+    amount,
+    settlementPolicy: "ReleaseAfterReview",
+    reviewSeconds: 72n * 3_600n,
+  });
+  const negatives = [];
+  await valueStep(ctx, handle, {
+    label: "conditional: fund",
+    invariant: "PPV-P8",
+    instructions: [
+      fundInstruction({
+        buyer: ctx.buyer.publicKey,
+        agreement: handle.agreement,
+        mint: handle.mint,
+        vault: handle.vault,
+        funderTokenAccount: ctx.ata.buyer,
+      }),
+    ],
+    signers: [ctx.buyer],
+    expectState: "Funded",
+    expected: (before, after) =>
+      assertFunding(before, after, {
+        buyer: ctx.ata.buyer.toBase58(),
+        vault: handle.vault.toBase58(),
+        amount,
+        label: "conditional: fund",
+      }),
+  });
+  negatives.push(
+    await refuse(ctx, handle, {
+      label: "conditional: dispute before anything is delivered",
+      invariant: "PPV-P10",
+      instructions: [
+        openDisputeInstruction({
+          party: ctx.seller.publicKey,
+          agreement: handle.agreement,
+          reasonHash: runHash(ctx.runId, "conditional:reason"),
+        }),
+      ],
+      signers: [ctx.seller],
+    }),
+  );
+  const delivery = await deliver(ctx, handle);
+  for (const [who, wallet] of [["seller", ctx.seller], ["outsider", ctx.outsider]]) {
+    negatives.push(
+      await refuse(ctx, handle, {
+        label: `conditional: the ${who} releases before the review ends`,
+        invariant: "PPV-P10",
+        instructions: [
+          releaseAgreementInstruction({
+            caller: wallet.publicKey,
+            agreement: handle.agreement,
+            ...delivery,
+            mint: handle.mint,
+            vault: handle.vault,
+            vaultAuthority: handle.vaultAuthority,
+            sellerTokenAccount: ctx.ata.seller,
+          }),
+        ],
+        signers: [wallet],
+      }),
+    );
+  }
+  await approveSettlement(ctx, handle);
+  await valueStep(ctx, handle, {
+    label: "conditional: settle",
+    invariant: "PPV-P4",
+    instructions: [
+      settleInstruction({
+        signerKey: ctx.seller.publicKey,
+        agreement: handle.agreement,
+        mint: handle.mint,
+        vault: handle.vault,
+        vaultAuthority: handle.vaultAuthority,
+        sellerTokenAccount: ctx.ata.seller,
+      }),
+    ],
+    signers: [ctx.seller],
+    expectState: "Settled",
+    expected: (before, after) =>
+      assertPayout(before, after, {
+        vault: handle.vault.toBase58(),
+        recipient: ctx.ata.seller.toBase58(),
+        amount,
+        label: "conditional: settle",
+      }),
+  });
+  await requireEmptyVault(ctx, handle, "conditional");
+  return finish(ctx, handle, negatives, "conditional");
+}
+
 /** Anchors evidence, and proves the record really landed under ppv_core. */
 async function submitProof(ctx, handle, index, submitterWallet) {
-  const label = `proofs: submit_proof ${index}`;
+  const label = `${handle.label}: submit_proof ${index}`;
   const [proof] = deriveProof(handle.agreement, index);
   const proofId = coreProofId(handle.agreement, index);
   const [coreProof] = deriveCoreProof(submitterWallet.publicKey, proofId);
@@ -2476,7 +2935,7 @@ export function writeEvidence(record, path) {
 
 /* ================================================================= main ==== */
 
-function createContext({ endpoint, connection, client, funder }) {
+export function createContext({ endpoint, connection, client, funder, expiryWindowSeconds = 120n }) {
   let agreementCounter = 0n;
   const runSeed = BigInt(`0x${randomBytes(4).toString("hex")}`) * 1_000_000n;
   return {
@@ -2484,6 +2943,7 @@ function createContext({ endpoint, connection, client, funder }) {
     connection,
     client,
     funder,
+    expiryWindowSeconds,
     runId: randomBytes(8).toString("hex"),
     watched: new Set(),
     scenarios: {},
@@ -2499,6 +2959,7 @@ export async function run({ endpoint, funderPath, outPath, commit, onContext = n
   requireNoMainnetEndpoint(endpoint);
   const client = rpc(endpoint);
   const preflightFacts = await preflight(client);
+  requireDeployedInterface();
 
   const connection = new Connection(endpoint, "confirmed");
   // Not an inline `JSON.parse`. A malformed keypair throws an error whose
@@ -2515,6 +2976,28 @@ export async function run({ endpoint, funderPath, outPath, commit, onContext = n
   ctx.funderPublicKey = funderState.address;
   ctx.funderStartingLamports = funderState.lamports;
 
+  const reconstruction = await runScenarios(ctx);
+
+  const record = buildEvidence(ctx, { preflightFacts, reconstruction, commit });
+  const written = writeEvidence(record, outPath);
+  log(`\nEvidence written to ${written}`);
+
+  log("\nNegative suite");
+  log(`  attempted ${ctx.negatives.length}`);
+  log(`  refused   ${ctx.negatives.filter((n) => n.result === "refused").length}`);
+  log(`  state or balance changed by a refusal: 0`);
+
+  return { record, path: written, context: ctx };
+}
+
+/**
+ * The whole matrix against whatever cluster `ctx` is connected to.
+ *
+ * Separate from `run`, which decides whether a cluster may be written to at
+ * all, so that `tests/rehearsal/custody-localnet.mjs` can exercise the same
+ * scenarios on a local validator before any live run is considered.
+ */
+export async function runScenarios(ctx) {
   await setup(ctx);
   await cooldownBeforeScenarios();
 
@@ -2548,6 +3031,7 @@ export async function run({ endpoint, funderPath, outPath, commit, onContext = n
         milestone: foreignMilestone,
         amount: 5n,
         termsHash: runHash(ctx.runId, "foreign:milestone"),
+        deliveryDeadline: foreignMilestoneAgreement.terms.deliveryDeadline,
       }),
     ],
     [ctx.buyer],
@@ -2583,6 +3067,8 @@ export async function run({ endpoint, funderPath, outPath, commit, onContext = n
   await scenarioMilestones(ctx);
   await scenarioBounty(ctx);
   await scenarioProofs(ctx);
+  await scenarioExpiry(ctx);
+  await scenarioConditional(ctx);
 
   // The foreign milestone source was never funded, so cancelling it is all
   // that is required. The foreign proof source is funded, and is therefore
@@ -2629,17 +3115,7 @@ export async function run({ endpoint, funderPath, outPath, commit, onContext = n
     );
   }
   step(true, `all ${minted} minted units accounted for across watched accounts`);
-
-  const record = buildEvidence(ctx, { preflightFacts, reconstruction, commit });
-  const written = writeEvidence(record, outPath);
-  log(`\nEvidence written to ${written}`);
-
-  log("\nNegative suite");
-  log(`  attempted ${ctx.negatives.length}`);
-  log(`  refused   ${ctx.negatives.filter((n) => n.result === "refused").length}`);
-  log(`  state or balance changed by a refusal: 0`);
-
-  return { record, path: written, context: ctx };
+  return reconstruction;
 }
 
 /**

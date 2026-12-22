@@ -34,7 +34,10 @@ import {
   settleInstruction,
   settleMilestoneInstruction,
   submitProofInstruction,
-  updateMilestoneInstruction,
+  rejectMilestoneInstruction,
+  releaseAgreementInstruction,
+  releaseMilestoneInstruction,
+  submitMilestoneInstruction,
   acceptExtensionInstruction,
   acceptTermsInstruction,
   approveMilestoneInstruction,
@@ -144,10 +147,10 @@ const CASES = [
   {
     name: "mark_completed",
     struct: "MarkCompleted",
-    instruction: () => markCompletedInstruction({ seller: counterparty, agreement }),
-    accounts: [counterparty, agreement, deriveTerms(agreement)[0]],
+    instruction: () => markCompletedInstruction({ seller: counterparty, agreement, evidence: proof, coreProof }),
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0], proof, coreProof],
     signers: [counterparty],
-    writable: [agreement],
+    writable: [agreement, proof],
   },
   {
     name: "settle",
@@ -240,7 +243,7 @@ const CASES = [
     struct: "OpenDispute",
     instruction: () =>
       openDisputeInstruction({ party: creator, agreement, reasonHash: termsHash }),
-    accounts: [creator, agreement, deriveTerms(agreement)[0]],
+    accounts: [creator, agreement, deriveTerms(agreement)[0], ESCROW_PROGRAM_ID],
     signers: [creator],
     writable: [agreement],
   },
@@ -286,17 +289,45 @@ const CASES = [
   },
   {
     name: "submit_milestone",
-    struct: "UpdateMilestone",
+    struct: "SubmitMilestone",
     instruction: () =>
-      updateMilestoneInstruction({
-        name: "submit_milestone",
+      submitMilestoneInstruction({
         signerKey: counterparty,
         agreement,
         milestone,
+        evidence: proof,
+        coreProof,
       }),
-    accounts: [counterparty, agreement, milestone, deriveTerms(agreement)[0]],
+    accounts: [counterparty, agreement, milestone, deriveTerms(agreement)[0], proof, coreProof],
     signers: [counterparty],
+    writable: [milestone, proof],
+  },
+  {
+    name: "reject_milestone",
+    struct: "UpdateMilestone",
+    instruction: () =>
+      rejectMilestoneInstruction({ signerKey: creator, agreement, milestone, submission: 1 }),
+    accounts: [creator, agreement, milestone, deriveTerms(agreement)[0]],
+    signers: [creator],
     writable: [milestone],
+  },
+  {
+    name: "release_agreement",
+    struct: "ReleaseAgreement",
+    instruction: () =>
+      releaseAgreementInstruction({ caller: creator, agreement, evidence: proof, coreProof, mint, vault, vaultAuthority, sellerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], proof, coreProof, mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, vault, otherAccount],
+  },
+  {
+    name: "release_milestone",
+    struct: "ReleaseMilestone",
+    instruction: () =>
+      releaseMilestoneInstruction({ caller: creator, agreement, milestone, evidence: proof, coreProof, mint, vault, vaultAuthority, sellerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], milestone, proof, coreProof, mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, milestone, vault, otherAccount],
   },
   {
     name: "approve_milestone",
@@ -744,11 +775,27 @@ test("the permanent program ids are the deployed ones", () => {
   assert.ok(lib.includes(`declare_id!("${ESCROW_ID}")`));
 });
 
-test("an unknown instruction name is refused rather than encoded", () => {
+test("a delivery cannot leave out its evidence by accident", () => {
+  assert.throws(() => markCompletedInstruction({ seller: counterparty, agreement }), /needs evidence/);
   assert.throws(
-    () => updateMilestoneInstruction({ name: "settle_milestone", signerKey: creator, agreement, milestone }),
-    /not a milestone update instruction/,
+    () => submitMilestoneInstruction({ signerKey: counterparty, agreement, milestone, evidence: proof }),
+    /needs evidence/,
   );
+  assert.throws(
+    () => markCompletedInstruction({ seller: counterparty, agreement, evidence: proof, coreProof: null }),
+    /supplied together/,
+  );
+});
+
+test("a release policy is written out or it is Manual", () => {
+  const common = { buyer: creator, agreement, deliveryDeadline: 1n };
+  const policy = (instruction) => instruction.data[8 + 24];
+  assert.equal(policy(proposeTermsInstruction(common)), 0);
+  assert.equal(policy(proposeTermsInstruction({ ...common, settlementPolicy: "ReleaseAfterReview" })), 1);
+  assert.throws(() => proposeTermsInstruction({ ...common, settlementPolicy: "Auto" }), /unknown settlement policy/);
+});
+
+test("an unknown instruction name is refused rather than encoded", () => {
   assert.throws(
     () => decideProofInstruction({ name: "submit_proof", decider: creator, agreement, proof }),
     /not a proof decision instruction/,

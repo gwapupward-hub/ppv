@@ -94,6 +94,10 @@ jobs:
           - { name: Release seed 20260915, run: PPV_INVARIANT_SEEDS=20260915 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
           - { name: Release seed 20260916, run: PPV_INVARIANT_SEEDS=20260916 PPV_INVARIANT_MIN_OPERATIONS=2400 npm run test:invariants:release }
           - { name: Property mutants, run: ./scripts/mutation-qualify-property.sh }
+          - { name: Guard mutants 1, run: ./scripts/build-programs.sh && ./scripts/mutation-qualify-guards.sh --shard 0/3 }
+          - { name: Guard mutants 2, run: ./scripts/build-programs.sh && ./scripts/mutation-qualify-guards.sh --shard 1/3 }
+          - { name: Guard mutants 3, run: ./scripts/build-programs.sh && ./scripts/mutation-qualify-guards.sh --shard 2/3 }
+          - { name: Local rehearsals, run: ./scripts/build-programs.sh && ./scripts/rehearse-localnet.sh }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
