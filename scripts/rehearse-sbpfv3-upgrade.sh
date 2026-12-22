@@ -62,9 +62,9 @@ gate=B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g # SIMD-0500
 url="http://127.0.0.1:${port}"
 stop() { kill "${validator}" 2>/dev/null || true; wait "${validator}" 2>/dev/null || true; validator=""; }
 
-rehearse() { # <expected gate state> <control: 0|1> [validator flags]
-  local state="$1" control="$2"
-  shift 2
+rehearse() { # <expected gate state> <control: 0|1> <programs to upgrade> [validator flags]
+  local state="$1" control="$2" upgraded="$3"
+  shift 3
   solana-test-validator --reset --quiet --ledger "${work}/ledger" --mint "${payer}" \
     --rpc-port "${port}" --faucet-port "$((port + 1001))" --gossip-port "$((port + 2001))" \
     --dynamic-port-range "$((port + 2100))-$((port + 2200))" "$@" \
@@ -80,11 +80,14 @@ rehearse() { # <expected gate state> <control: 0|1> [validator flags]
   }
   PPV_REHEARSAL_URL="${url}" PPV_REHEARSAL_SNAPSHOT="${snapshot}" PPV_REHEARSAL_V3="${v3}" PPV_REHEARSAL_BUFFERS="${work}/buffers.json" \
   PPV_REHEARSAL_IDL="${idl}" PPV_REHEARSAL_OLD_ESCROW_IDL="${old}" PPV_REHEARSAL_PAYER="${work}/payer.json" PPV_REHEARSAL_CONTROL="${control}" \
+  PPV_REHEARSAL_PROGRAMS="${upgraded}" PPV_REHEARSAL_OUT="${PPV_REHEARSAL_OUT:+${PPV_REHEARSAL_OUT}.${upgraded//,/+}.json}" \
     node --import tsx tests/rehearsal/sbpfv3-upgrade.ts
   stop
 }
 
 # Control first: with the gate off, the same v0 buffers are accepted. So the
 # refusals in the real run are the gate's, not a fault in how they are sent.
-rehearse 'inactive' 1 --deactivate-feature "${gate}"
-rehearse 'active since' 0
+rehearse 'inactive' 1 all --deactivate-feature "${gate}"
+rehearse 'active since' 0 ppv_core,ppv_commerce,ppv_escrow
+# Core and Commerce source is unchanged, so an Escrow-only upgrade is the likely one.
+rehearse 'active since' 0 ppv_escrow

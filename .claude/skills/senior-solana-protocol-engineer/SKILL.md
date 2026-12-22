@@ -37,6 +37,7 @@ Load only the references needed for the request:
 - **Design or implementation:** Read [references/architecture-and-implementation.md](references/architecture-and-implementation.md).
 - **Security review or Mainnet readiness:** Read [references/security-review.md](references/security-review.md). Also read the architecture reference when invariants or trust boundaries are unclear.
 - **Devnet/Mainnet deployment, upgrade, authority transfer, or verification:** Read [references/deployment-runbook.md](references/deployment-runbook.md). Mainnet work also requires the security reference.
+- **Any program build, deployment or upgrade:** Read [references/sbpf.md](references/sbpf.md). A program built for the wrong SBPF version compiles, passes tests, and is refused by the cluster.
 - **Failed deployment, stuck release, or unexplained production risk:** Read [references/blocker-triage.md](references/blocker-triage.md). Add the deployment reference if a release was attempted.
 - **RPC, indexer, transaction landing, CI/CD, monitoring, custody, or incident response:** Read [references/infrastructure-and-operations.md](references/infrastructure-and-operations.md).
 

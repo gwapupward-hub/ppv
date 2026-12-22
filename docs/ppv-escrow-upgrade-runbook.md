@@ -41,20 +41,31 @@ This candidate does not change OF-ESC-01 (the seller can settle without the
 buyer; `docs/finality/pf-02-escrow-design-notes.md`). Decide that first, or one
 upgrade becomes two.
 
-## Extra conditions for a candidate with amendments A2 and A3
+## Current source candidate (amendments A2, A3 and A4; not approved)
 
-Current source candidate `a7eea7e55f3bd967e5f26174388fe68a7a6fa865` (not
-approved): 789,536 bytes, binary SHA-256
-`5f06ca6406e6605f048b2c69e61c92fffe8a0c767d95fe6867fe0dd75005125f`, IDL
-`626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365`, extend by
-201,800 bytes.
+Commit `ec8e1e8e3e56406f129634b13e83c20d18004757`, SBPF v3. The program source is
+the same as at `a7eea7e`, whose SBPF v0 build devnet would refuse.
 
+| | |
+| --- | --- |
+| Binary | 597,136 bytes, SHA-256 `d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833` |
+| IDL | SHA-256 `626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365` |
+| Growth over the released binary | 9,400 bytes |
+
+Core and Commerce source is unchanged since their releases and they keep running
+as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
+
+* **Rollback to the released bytes is impossible.** They are SBPF v0 and devnet
+  refuses them. Going back means rebuilding `231dceb` as SBPF v3: new, unreviewed
+  bytes (`f9dfc838…`, 454,728 bytes when built here) that also bring back
+  OF-ESC-01 and RR13-001. Plan to roll forward.
 * Existing funded agreements keep working but gain the approval rule; unfunded
-  v1 agreements can no longer be funded. Count both on chain before proposing.
+  v1 agreements can no longer be funded. On 2026-12-22 devnet held 3 funded, 1
+  completed and 4 unfunded; count again before proposing.
 * Every client must be upgraded first: `settle` requires `approve_settlement`.
   The web app is not updated.
-* **No rollback once any `Approved` or `Expired` state exists.** Plan to roll
-  forward.
+* Once any `Approved` or `Expired` state exists, older source cannot read it
+  either, whatever it is built as.
 * `scripts/devnet-escrow-custody.mjs` must be rewritten before target-cluster
   evidence can be produced.
 * Approved target governance (3 of 5, 48 to 72 hour time lock, independent
@@ -84,15 +95,14 @@ approved): 789,536 bytes, binary SHA-256
 
 ## Procedure
 
-1. **Build and hash** from a clean checkout of the candidate with Anchor 0.30.1,
-   Solana 1.18.17, Rust 1.85.1 (host) and nightly-2024-06-15 (IDL), using the
-   runner paths above; other paths can change the bytes. Record the
-   binary and IDL SHA-256.
-2. **Check capacity.** ProgramData holds exactly the released 587,736 bytes, with
-   no spare room. A larger candidate needs
-   `solana program extend <PROGRAM_ID> <BYTES>` before the upgrade, a separately
-   authorised transaction paid by any funded key. The verifier reports
-   `extendBytesRequired`.
+1. **Build and hash** from a clean checkout of the candidate with the pins in
+   `scripts/toolchain.env`: `scripts/install-sbf-toolchain.sh`, then
+   `scripts/build-programs.sh`. It refuses anything but SBPF v3. Record the
+   binary and IDL SHA-256. **Rehearse** with `scripts/snapshot-devnet.mjs` and
+   `scripts/rehearse-sbpfv3-upgrade.sh`, on a fresh snapshot.
+2. **Check size and rent.** No `solana program extend`: SIMD-0433 is active on
+   devnet, so the upgrade itself resizes ProgramData. Growth rent comes from the
+   buffer, so fund it. The verifier reports `programDataResizeBytes`.
 3. **Collect two approvals.** Each custody member signs exactly this message
    (`upgradeApprovalMessage` in `scripts/verify-escrow-upgrade.mjs`):
 
@@ -137,9 +147,9 @@ devnet; or an approver cannot independently verify what they are signing.
 * **Before execution:** cancel the Squads proposal and close the buffer from the
   vault (`solana program close` needs the buffer authority's signature, so this is
   also a Squads transaction).
-* **Rollback is another upgrade**, with the same checks and approvals, back to the
-  released bytes. Rebuild `231dceb` and confirm it equals `0acc61de…` first. It
-  reintroduces RR13-001, so it is only for a defect worse than that one.
+* **Rollback is another upgrade**, with the same checks and approvals, to bytes
+  that must also be SBPF v3. The released binary `0acc61de…` is not, so it cannot
+  be restored; see the candidate section.
   `PPV_ESCROW_UPGRADE_V1` approvals name the bytes being replaced, so a forward
   approval cannot authorise a rollback.
 * **State compatibility:** re-check account layouts against `231dceb` for every

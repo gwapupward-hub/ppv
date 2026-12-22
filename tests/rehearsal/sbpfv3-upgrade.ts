@@ -43,6 +43,8 @@ const BUFFERS: Record<string, string> = JSON.parse(readFileSync(env("PPV_REHEARS
 
 const NAMES = ["ppv_core", "ppv_commerce", "ppv_escrow"] as const;
 type Name = (typeof NAMES)[number];
+/** Which programs this run upgrades; the others keep running devnet's v0 bytes. */
+const UPGRADED = env("PPV_REHEARSAL_PROGRAMS").split(",") as Name[];
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const confirmed = { commitment: "confirmed" as const };
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
@@ -296,8 +298,13 @@ async function main() {
     await refused(`${name}: upgrade to a v0 build is refused`, send(upgradeInstruction(program[name].programId, buffer)), V0_REFUSED);
   }
 
-  console.log("\n4. Upgrade to the v3 candidate, Core first");
+  console.log(`\n4. Upgrade to the v3 candidate: ${UPGRADED.join(", ")}`);
   const upgrade = async (name: Name) => {
+    if (!UPGRADED.includes(name)) {
+      const kept = (await raw(programData(program[name].programId))).data.subarray(45);
+      assert.equal(sha(kept), sha(readFileSync(`${SNAPSHOT}/${name}-devnet.so`)));
+      return ok(`${name}: not upgraded, still devnet's v0 bytes`);
+    }
     const candidate = readFileSync(`${V3}/${name}.so`);
     assert.equal(elfFlags(candidate), 3);
     await send(upgradeInstruction(program[name].programId, writeBuffer(`${V3}/${name}.so`)));
@@ -314,7 +321,7 @@ async function main() {
   await upgrade("ppv_core");
   await new Promise((r) => setTimeout(r, 1500));
   await mixed.submitProof(oldEscrow, 0);
-  ok("mixed state: the v0 escrow still commits evidence through the v3 core");
+  ok("the v0 escrow commits evidence through the core that is now loaded");
   await upgrade("ppv_commerce");
   await upgrade("ppv_escrow");
   await new Promise((r) => setTimeout(r, 1500));
@@ -382,7 +389,7 @@ async function main() {
   }
   await unchanged("at the end");
   const out = process.env.PPV_REHEARSAL_OUT;
-  if (out) writeFileSync(out, JSON.stringify({ validator: (await connection.getVersion())["solana-core"], checks: results }, null, 2) + "\n");
+  if (out) writeFileSync(out, JSON.stringify({ upgraded: UPGRADED, validator: (await connection.getVersion())["solana-core"], checks: results }, null, 2) + "\n");
   console.log(`\nSBPFV3_UPGRADE_REHEARSAL_PASSED (${results.length} checks)`);
 }
 
