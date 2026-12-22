@@ -220,3 +220,11 @@ target, so the target does not move from `e574c695…`.
 RR-13 remains OPEN because RR13-001 closure is not equivalent to full audit
 closure. RR13-002, F-06, legal review, and mainnet authorization remain separate
 gates.
+
+## Amendment A1 — PROPOSED, 2026-12-22
+
+Recorded in [19-amendment-A1.md](19-amendment-A1.md) with
+`MANIFEST-A1.sha256`. It inventories drift from the 2026-09-21 manifest and
+additions made since. It is **not** a re-freeze: the frozen target remains
+`e574c69570979081e34e0358673c62f87ba9220d` and `MANIFEST.sha256` is unchanged.
+No earlier review covers the changes it lists.
