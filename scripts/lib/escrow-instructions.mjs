@@ -304,6 +304,11 @@ function evidenceAccounts(evidence, coreProof, programId) {
   return [evidence === null ? ro(programId) : rw(evidence), ro(coreProof ?? programId)];
 }
 
+/** Read, not written: only an objection made after the review ended needs them. */
+function lateObjectionAccounts(evidence, coreProof, programId) {
+  return evidenceAccounts(evidence, coreProof, programId).map(({ pubkey }) => ro(pubkey));
+}
+
 /** `evidence` and `coreProof` are required arguments: `null` must be written out. */
 export function markCompletedInstruction({
   seller,
@@ -395,6 +400,8 @@ export function openDisputeInstruction({
   reasonHash,
   terms,
   milestone = null,
+  evidence = null,
+  coreProof = null,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
@@ -404,6 +411,7 @@ export function openDisputeInstruction({
       rw(agreement),
       optionalTerms(terms, agreement, programId),
       optionalAccount(milestone, programId),
+      ...lateObjectionAccounts(evidence, coreProof, programId),
     ],
     Buffer.from(reasonHash),
     programId,
@@ -508,11 +516,19 @@ export function rejectMilestoneInstruction({
   milestone,
   submission,
   terms,
+  evidence = null,
+  coreProof = null,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "reject_milestone",
-    [signer(signerKey), ro(agreement), rw(milestone), optionalTerms(terms, agreement, programId)],
+    [
+      signer(signerKey),
+      ro(agreement),
+      rw(milestone),
+      optionalTerms(terms, agreement, programId),
+      ...lateObjectionAccounts(evidence, coreProof, programId),
+    ],
     u32(submission),
     programId,
   );
@@ -609,6 +625,7 @@ function updateTermsIx(name, signerKey, agreement, data, programId) {
   );
 }
 
+/** `milestoneCount` is the number of tranches the seller read, 0 for the other types. */
 export function acceptTermsInstruction({
   signerKey,
   agreement,
@@ -618,6 +635,7 @@ export function acceptTermsInstruction({
   settlementPolicy = "Manual",
   amount,
   termsHash,
+  milestoneCount = 0,
   programId = ESCROW_PROGRAM_ID,
 }) {
   const data = Buffer.concat([
@@ -627,6 +645,7 @@ export function acceptTermsInstruction({
     policyByte(settlementPolicy),
     u64(amount),
     Buffer.from(termsHash),
+    u32(milestoneCount),
   ]);
   return updateTermsIx("accept_terms", signerKey, agreement, data, programId);
 }

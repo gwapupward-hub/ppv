@@ -268,7 +268,7 @@ describe("PPV escrow kernel", () => {
     );
     if ((await escrow.account.agreementTerms.fetch(terms)).acceptedVersion !== 0) return;
     await escrow.methods
-      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL, account.amount, account.termsHash)
+      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL, account.amount, account.termsHash, account.milestoneCount)
       .accounts({ signer: winner.publicKey, agreement: agreement.agreement })
       .signers([winner])
       .rpc();
@@ -460,7 +460,7 @@ describe("PPV escrow kernel", () => {
       ? escrow.methods
           .approveMilestone(tranche.submissionCount, tranche.amount, counterparty, tranche.termsHash)
           .accounts({ ...accounts, settlementProof: null, coreProof: null })
-      : escrow.methods.rejectMilestone(tranche.submissionCount).accounts(accounts);
+      : escrow.methods.rejectMilestone(tranche.submissionCount).accounts({ ...accounts, evidence: null, coreProof: null });
     return call.signers([signer]).rpc();
   }
 
@@ -1645,7 +1645,7 @@ describe("PPV escrow kernel", () => {
     ) {
       const call = escrow.methods
         .openDispute(reason)
-        .accounts({ party: signer.publicKey, agreement: agreement.agreement, milestone: null })
+        .accounts({ party: signer.publicKey, agreement: agreement.agreement, milestone: null, evidence: null, coreProof: null })
         .signers([signer]);
       return ensureAccepted(agreement).then(() => call.rpc());
     }
@@ -2174,7 +2174,7 @@ describe("PPV escrow kernel", () => {
       await step("submitMilestone", agreement, 0, seller);
       await escrow.methods
         .openDispute(hash32(21))
-        .accounts({ party: buyer.publicKey, agreement: agreement.agreement, milestone: null })
+        .accounts({ party: buyer.publicKey, agreement: agreement.agreement, milestone: null, evidence: null, coreProof: null })
         .signers([buyer])
         .rpc();
 
@@ -2390,31 +2390,32 @@ describe("PPV escrow kernel", () => {
       await approveSettlement(agreement);
       const settleSignature = await settle(agreement);
 
-      const steps: Array<[string, string]> = [
-        [agreement.signature, "AgreementOpened"],
-        [fundSignature, "AgreementFunded"],
-        [completeSignature, "WorkCompleted"],
-        [settleSignature, "SettlementExecuted"],
+      const steps: Array<[string, string[]]> = [
+        [agreement.signature, ["AgreementOpened"]],
+        [fundSignature, ["AgreementFunded"]],
+        // One transaction: the evidence is committed, then the delivery names it.
+        [completeSignature, ["ProofSubmitted", "DeliveryRecorded", "WorkCompleted"]],
+        [settleSignature, ["SettlementExecuted"]],
       ];
 
-      for (const [signature, name] of steps) {
+      for (const [signature, names] of steps) {
         const tx = await rawTransaction(signature);
         assert.equal(tx.meta.err, null);
 
         const events = eventInstructions(tx, eventAuthority);
-        assert.equal(events.length, 1, `expected exactly one event in the ${name} transaction`);
-        const [event] = events;
-
-        // The wire format the SDK decoder assumes: an event-ix tag, then the
-        // discriminator derived from the event name, then the borsh fields.
-        assert.deepEqual(event!.data.subarray(0, 8), EVENT_IX_TAG);
-        assert.deepEqual(event!.data.subarray(8, 16), eventDiscriminator(name));
-        // Every escrow event opens with the agreement it describes, which is
-        // what lets an indexer attribute one without reading the account.
-        assert.equal(
-          new PublicKey(event!.data.subarray(16, 48)).toBase58(),
-          agreement.agreement.toBase58(),
-        );
+        assert.equal(events.length, names.length, `expected exactly ${names.join(", ")}`);
+        for (const [i, event] of events.entries()) {
+          // The wire format the SDK decoder assumes: an event-ix tag, then the
+          // discriminator derived from the event name, then the borsh fields.
+          assert.deepEqual(event.data.subarray(0, 8), EVENT_IX_TAG);
+          assert.deepEqual(event.data.subarray(8, 16), eventDiscriminator(names[i]!));
+          // Every escrow event opens with the agreement it describes, which is
+          // what lets an indexer attribute one without reading the account.
+          assert.equal(
+            new PublicKey(event.data.subarray(16, 48)).toBase58(),
+            agreement.agreement.toBase58(),
+          );
+        }
       }
     });
 

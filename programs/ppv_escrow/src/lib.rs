@@ -223,6 +223,7 @@ pub mod ppv_escrow {
         settlement_policy: SettlementPolicy,
         amount: u64,
         terms_hash: [u8; 32],
+        milestone_count: u32,
     ) -> Result<()> {
         instructions::terms::handle_accept_terms(
             ctx,
@@ -232,6 +233,7 @@ pub mod ppv_escrow {
             settlement_policy,
             amount,
             terms_hash,
+            milestone_count,
         )
     }
 

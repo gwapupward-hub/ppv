@@ -15,7 +15,7 @@ import * as multisig from "@sqds/multisig";
 import web3 from "@solana/web3.js";
 
 const { Connection, Keypair, PublicKey, SystemProgram, SYSVAR_CLOCK_PUBKEY, SYSVAR_RENT_PUBKEY, TransactionInstruction, TransactionMessage, Transaction } = web3;
-const [mode, work, programId, candidatePath, squadsDir] = process.argv.slice(2);
+const [mode, work, programId, candidatePath, squadsDir, recoveryPath] = process.argv.slice(2);
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const load = (path) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(path, "utf8"))));
 
@@ -73,15 +73,21 @@ const candidate = readFileSync(candidatePath);
 console.log(`  devnet's bytes ${sha(before.subarray(45))}, ${before.length - 45} long; candidate ${candidate.length}`);
 
 const cli = (...args) => JSON.parse(execFileSync("solana", ["-u", url, "-k", `${work}/payer.json`, "--output", "json", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }));
-const buffer = new PublicKey(cli("program", "write-buffer", "--use-rpc", candidatePath).buffer);
-cli("program", "set-buffer-authority", buffer.toBase58(), "--new-buffer-authority", vault.toBase58());
+const deploySlot = (data) => data.readBigUInt64LE(4);
 
 const meta = (pubkey, isWritable, isSigner = false) => ({ pubkey, isWritable, isSigner });
-const upgrade = new TransactionInstruction({
-  programId: LOADER,
-  keys: [meta(programData, true), meta(program, true), meta(buffer, true), meta(vault, true), meta(SYSVAR_RENT_PUBKEY, false), meta(SYSVAR_CLOCK_PUBKEY, false), meta(vault, false, true)],
-  data: Buffer.from([3, 0, 0, 0]),
-});
+function upgradeTo(path) {
+  const buffer = new PublicKey(cli("program", "write-buffer", "--use-rpc", path).buffer);
+  cli("program", "set-buffer-authority", buffer.toBase58(), "--new-buffer-authority", vault.toBase58());
+  return new TransactionInstruction({
+    programId: LOADER,
+    keys: [
+      meta(programData, true), meta(program, true), meta(buffer, true), meta(vault, true),
+      meta(SYSVAR_RENT_PUBKEY, false), meta(SYSVAR_CLOCK_PUBKEY, false), meta(vault, false, true),
+    ],
+    data: Buffer.from([3, 0, 0, 0]),
+  });
+}
 let next = 1n;
 async function govern(instructions) {
   const transactionIndex = next++;
@@ -109,7 +115,7 @@ async function execute(transactionIndex) {
 // What the signers would meet after the whole time lock, had nobody extended.
 const growth = candidate.length - (before.length - 45);
 assert.ok(growth > 10_240, "this candidate no longer needs the extension; the runbook and this rehearsal should change");
-await assert.rejects(govern([upgrade]), /realloc limited to 10240 in inner instructions|Failed to reallocate/);
+await assert.rejects(govern([upgradeTo(candidatePath)]), /realloc limited to 10240 in inner instructions|Failed to reallocate/);
 assert.equal(sha(await onChain()), sha(before), "the failed attempt changed nothing");
 console.log(`  refused: growing ${growth} bytes inside the multisig's call`);
 
@@ -119,6 +125,7 @@ await pause(2_000);
 const extended = await onChain();
 assert.equal(sha(extended.subarray(45, before.length)), sha(before.subarray(45)));
 assert.equal(extended.length, before.length + growth);
+assert.ok(deploySlot(extended) > deploySlot(before), "extending moves the recorded deployment slot");
 console.log("  extended by an account with no authority; the running bytes are unchanged");
 
 await execute(1n);
@@ -126,5 +133,13 @@ const after = await onChain();
 assert.equal(sha(after.subarray(45, 45 + candidate.length)), sha(candidate));
 assert.ok(new PublicKey(after.subarray(13, 45)).equals(vault), "authority unchanged");
 assert.equal(after.length, 45 + candidate.length);
-console.log("GOVERNANCE_LOCALNET_PASSED (the same approved proposal executes once the program is extended)");
+console.log("  the same approved proposal executes once the program is extended");
+
+// The incident path from there: smaller, so nothing to extend.
+const recovery = readFileSync(recoveryPath);
+await govern([upgradeTo(recoveryPath)]);
+const recovered = await onChain();
+assert.equal(sha(recovered.subarray(45, 45 + recovery.length)), sha(recovery));
+assert.equal(recovered.length, 45 + recovery.length);
+console.log("GOVERNANCE_LOCALNET_PASSED (candidate, then recovery build)");
 process.exit(0);

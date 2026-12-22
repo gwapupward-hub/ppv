@@ -345,7 +345,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       }
     }
     await escrow.methods
-      .acceptTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, new BN(AMOUNT.toString()), Array(32).fill(7))
+      .acceptTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, new BN(AMOUNT.toString()), Array(32).fill(7), milestoneContract ? 2 : 0)
       .accounts({ signer: wallets.seller.publicKey, agreement })
       .signers([wallets.seller])
       .rpc({ commitment: "confirmed" });

@@ -3,7 +3,10 @@ use anchor_lang::prelude::*;
 use crate::constants::{AGREEMENT_SEED, MILESTONE_SEED, TERMS_SEED};
 use crate::errors::EscrowError;
 use crate::events::DisputeOpened;
-use crate::state::{AgreementState, AgreementTerms, EscrowAgreement, Milestone};
+use crate::instructions::delivery::{require_objection_open, Delivery};
+use crate::state::{
+    AgreementState, AgreementTerms, EscrowAgreement, Milestone, Proof, WHOLE_AGREEMENT,
+};
 
 /// Halting the normal path.
 ///
@@ -23,7 +26,7 @@ pub struct OpenDispute<'info> {
         ],
         bump = agreement.bump,
     )]
-    pub agreement: Account<'info, EscrowAgreement>,
+    pub agreement: Box<Account<'info, EscrowAgreement>>,
     #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
     pub terms: Option<Account<'info, AgreementTerms>>,
     /// The tranche in dispute. Required for a milestone contract that releases
@@ -36,14 +39,19 @@ pub struct OpenDispute<'info> {
         ],
         bump = milestone.bump,
     )]
-    pub milestone: Option<Account<'info, Milestone>>,
+    pub milestone: Option<Box<Account<'info, Milestone>>>,
+    /// The delivery's evidence, needed only to object after the review ended.
+    pub evidence: Option<Box<Account<'info, Proof>>>,
+    /// CHECK: validated in `require_objection_open`.
+    pub core_proof: Option<UncheckedAccount<'info>>,
 }
 
 /// Which disputes are valid when the parties agreed to release after review.
 ///
 /// There must be a delivery to disagree about: before one, the buyer's way out
 /// is expiry and the seller's is a refund, and a dispute would only hold money
-/// for no stated reason. The buyer must object within the review it agreed to.
+/// for no stated reason. The buyer must object within the review it agreed to,
+/// unless the evidence is already dead (see `require_objection_open`).
 /// The seller may dispute at any time after delivering, because its own dispute
 /// can only delay its own payment.
 fn require_valid_dispute(
@@ -51,23 +59,32 @@ fn require_valid_dispute(
     agreement_key: &Pubkey,
     terms: &AgreementTerms,
     milestone: Option<&Milestone>,
+    evidence: Option<&Proof>,
+    core_proof: &Option<UncheckedAccount>,
     party: &Pubkey,
     now: i64,
 ) -> Result<()> {
-    let awaiting_answer_since = if agreement.is_milestone_contract() {
-        milestone
-            .ok_or(EscrowError::NothingDelivered)?
+    let unanswered = if agreement.is_milestone_contract() {
+        let tranche = milestone.ok_or(EscrowError::NothingDelivered)?;
+        tranche
             .require_contestable(agreement_key)?
+            .map(|since| (tranche.milestone_index, tranche.submission_count, since))
     } else {
         require!(
             agreement.state == AgreementState::Completed,
             EscrowError::NothingDelivered
         );
-        Some(agreement.completed_at)
+        Some((WHOLE_AGREEMENT, 1, agreement.completed_at))
     };
-    match awaiting_answer_since {
-        Some(delivered_at) if *party == agreement.creator => {
-            terms.require_review_open(delivered_at, now)
+    match unanswered {
+        Some((milestone, submission, delivered_at)) if *party == agreement.creator => {
+            let delivery = Delivery {
+                agreement: agreement_key,
+                milestone,
+                submission,
+                delivered_at,
+            };
+            require_objection_open(terms, delivery, now, evidence, core_proof)
         }
         _ => Ok(()),
     }
@@ -94,7 +111,9 @@ pub fn handle_open_dispute(ctx: Context<OpenDispute>, reason_hash: [u8; 32]) -> 
                 agreement,
                 &agreement.key(),
                 terms,
-                ctx.accounts.milestone.as_deref(),
+                ctx.accounts.milestone.as_deref().map(|m| &**m),
+                ctx.accounts.evidence.as_deref().map(|p| &**p),
+                &ctx.accounts.core_proof,
                 &party,
                 Clock::get()?.unix_timestamp,
             )?;

@@ -10,7 +10,7 @@ use crate::events::{
     MilestoneRejected, MilestoneSettled, MilestoneSubmitted, SettlementExecuted,
 };
 use crate::instructions::custody::pay_out_of_vault;
-use crate::instructions::delivery::bind_delivery_evidence;
+use crate::instructions::delivery::{bind_delivery_evidence, require_objection_open, Delivery};
 use crate::instructions::settlement_proof::require_cited_proof;
 use crate::state::{
     AgreementTerms, EscrowAgreement, Milestone, Proof, MAX_HORIZON_SECONDS,
@@ -160,7 +160,7 @@ pub struct UpdateMilestone<'info> {
         ],
         bump = agreement.bump,
     )]
-    pub agreement: Account<'info, EscrowAgreement>,
+    pub agreement: Box<Account<'info, EscrowAgreement>>,
     #[account(
         mut,
         seeds = [
@@ -170,9 +170,13 @@ pub struct UpdateMilestone<'info> {
         ],
         bump = milestone.bump,
     )]
-    pub milestone: Account<'info, Milestone>,
+    pub milestone: Box<Account<'info, Milestone>>,
     #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
     pub terms: Option<Account<'info, AgreementTerms>>,
+    /// The delivery's evidence, needed only to object after the review ended.
+    pub evidence: Option<Box<Account<'info, Proof>>>,
+    /// CHECK: validated in `require_objection_open`.
+    pub core_proof: Option<UncheckedAccount<'info>>,
 }
 
 /// An approval also names the evidence it rests on, if any.
@@ -349,11 +353,24 @@ pub fn handle_reject_milestone(ctx: Context<UpdateMilestone>, submission: u32) -
     let now = Clock::get()?.unix_timestamp;
     if ctx.accounts.agreement.requires_terms() {
         // Once the tranche is due for release, rejecting it is too late.
-        ctx.accounts
+        let terms = ctx
+            .accounts
             .terms
             .as_ref()
-            .ok_or(EscrowError::TermsRequired)?
-            .require_review_open(ctx.accounts.milestone.submitted_at, now)?;
+            .ok_or(EscrowError::TermsRequired)?;
+        let delivery = Delivery {
+            agreement: &agreement_key,
+            milestone: ctx.accounts.milestone.milestone_index,
+            submission,
+            delivered_at: ctx.accounts.milestone.submitted_at,
+        };
+        require_objection_open(
+            terms,
+            delivery,
+            now,
+            ctx.accounts.evidence.as_deref().map(|p| &**p),
+            &ctx.accounts.core_proof,
+        )?;
     }
     let agreement = &ctx.accounts.agreement;
     let (creator, counterparty, agreement_state) =

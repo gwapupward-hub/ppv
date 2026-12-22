@@ -174,6 +174,20 @@ impl Proof {
         review_deadline: i64,
         core: &CoreCommitment,
     ) -> Result<()> {
+        self.require_delivered(agreement_key, milestone, submission)?;
+        require!(
+            !self.is_rejected_by(review_deadline),
+            EscrowError::EvidenceRejected
+        );
+        self.require_live_core_commitment(core)
+    }
+
+    fn require_delivered(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+    ) -> Result<()> {
         require_keys_eq!(
             self.agreement,
             *agreement_key,
@@ -185,11 +199,31 @@ impl Proof {
                 && self.delivered_milestone == milestone,
             EscrowError::EvidenceMismatch
         );
+        Ok(())
+    }
+
+    fn is_rejected_by(&self, review_deadline: i64) -> bool {
+        self.status == ProofStatus::Rejected && self.decided_at <= review_deadline
+    }
+
+    /// The delivery's own evidence can never support a release again. Both
+    /// causes are final: a decision is made once, and `ppv_core` has no way to
+    /// restore a revoked record.
+    pub fn require_release_impossible(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+        review_deadline: i64,
+        core: &CoreCommitment,
+    ) -> Result<()> {
+        self.require_delivered(agreement_key, milestone, submission)?;
+        self.require_core_commitment(core)?;
         require!(
-            self.status != ProofStatus::Rejected || self.decided_at > review_deadline,
-            EscrowError::EvidenceRejected
+            self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked,
+            EscrowError::ReviewEnded
         );
-        self.require_live_core_commitment(core)
+        Ok(())
     }
 
     /// A decision is made by the party who did *not* submit. Approving your own
@@ -258,6 +292,16 @@ impl Proof {
     /// holds the account's bytes; see
     /// `instructions::settlement_proof::load_core_commitment`.
     pub fn require_live_core_commitment(&self, core: &CoreCommitment) -> Result<()> {
+        self.require_core_commitment(core)?;
+        require!(
+            core.status == CoreProofStatus::Active,
+            EscrowError::CoreProofRevoked
+        );
+        Ok(())
+    }
+
+    /// Checks 1 to 4 above: this is the record, whatever its status.
+    fn require_core_commitment(&self, core: &CoreCommitment) -> Result<()> {
         require_keys_eq!(core.owner, ppv_core::ID, EscrowError::CoreProofMismatch);
         require_keys_eq!(core.key, self.core_proof, EscrowError::CoreProofMismatch);
 
@@ -267,11 +311,6 @@ impl Proof {
             core.authority,
             self.submitter,
             EscrowError::CoreProofMismatch
-        );
-
-        require!(
-            core.status == CoreProofStatus::Active,
-            EscrowError::CoreProofRevoked
         );
         Ok(())
     }

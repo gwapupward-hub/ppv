@@ -129,6 +129,18 @@ describe("LB-04B standoffs", () => {
     });
   });
 
+  it("a rejected tranche can be delivered again at any later time, with a full review", async () => {
+    const w = await open("milestone", true);
+    await w.submitMilestone(0);
+    await w.rejectMilestone(0);
+    await later();
+    await w.submitMilestone(0);
+    await assert.rejects(w.releaseMilestone(0, 1));
+    chain.setTime((await h.now()) + w.review + 1);
+    await w.releaseMilestone(0, 1);
+    assert.equal((await w.balances()).seller, TRANCHE);
+  });
+
   it("what is already approved is never part of the standoff", async () => {
     const w = await open("milestone", true);
     await w.submitMilestone(0);

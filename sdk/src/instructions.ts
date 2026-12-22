@@ -417,6 +417,23 @@ function evidenceAccounts(
   ];
 }
 
+/**
+ * After its review ended, the buyer may still object to a delivery whose
+ * evidence was rejected in time or withdrawn, by presenting that evidence.
+ */
+type LateObjection = { evidence?: Address | null; coreProof?: Address | null };
+
+function lateObjectionAccounts(
+  input: { programId: Address } & LateObjection,
+): readonly [InstructionAccountSpec, InstructionAccountSpec] {
+  const [evidence, coreProof] = evidenceAccounts({
+    programId: input.programId,
+    evidence: input.evidence ?? null,
+    coreProof: input.coreProof ?? null,
+  });
+  return [ro(evidence.address), coreProof];
+}
+
 export function buildMarkCompletedEscrowInstruction(
   input: {
     programId: Address;
@@ -495,11 +512,17 @@ export function buildOpenDisputeEscrowInstruction(input: {
   terms?: Address | null;
   /** The tranche in dispute; required when the contract releases after review. */
   milestone?: Address | null;
-}): InstructionSpec {
+} & LateObjection): InstructionSpec {
   return escrowInstruction(
     input.programId,
     "open_dispute",
-    [signer(input.party), rw(input.agreement), optionalTerms(input), ro(input.milestone ?? input.programId)],
+    [
+      signer(input.party),
+      rw(input.agreement),
+      optionalTerms(input),
+      ro(input.milestone ?? input.programId),
+      ...lateObjectionAccounts(input),
+    ],
     [fixed(input.reasonHash, 32, "reasonHash", true)],
   );
 }
@@ -595,11 +618,17 @@ export function buildRejectMilestoneEscrowInstruction(input: {
   milestone: Address;
   submission: number;
   terms?: Address | null;
-}): InstructionSpec {
+} & LateObjection): InstructionSpec {
   return escrowInstruction(
     input.programId,
     "reject_milestone",
-    [signer(input.signer), ro(input.agreement), rw(input.milestone), optionalTerms(input)],
+    [
+      signer(input.signer),
+      ro(input.agreement),
+      rw(input.milestone),
+      optionalTerms(input),
+      ...lateObjectionAccounts(input),
+    ],
     [u32(input.submission, "submission")],
   );
 }
@@ -710,14 +739,17 @@ export function buildAcceptTermsEscrowInstruction(input: {
   settlementPolicy?: SettlementPolicy;
   amountBaseUnits: bigint | string;
   termsHash: Uint8Array;
+  /** The number of tranches the seller read. Leave out for the other types. */
+  milestoneCount?: number;
 }): InstructionSpec {
   return updateTerms(input, "accept_terms", [
     i64(input.deliveryDeadline, "deliveryDeadline"),
     i64(input.graceSeconds ?? 0n, "graceSeconds"),
     i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
-      settlementPolicy(input.settlementPolicy),
+    settlementPolicy(input.settlementPolicy),
     positiveU64(input.amountBaseUnits, "amountBaseUnits"),
     fixed(input.termsHash, 32, "termsHash", true),
+    u32(input.milestoneCount ?? 0, "milestoneCount"),
   ]);
 }
 

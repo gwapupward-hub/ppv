@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import { svmChain } from "../harness/litesvm";
 import { AMOUNT, DAY, errorCode, harness, MIN_REVIEW, TRANCHE, type Kind, type Options, type World } from "../harness/world";
 
+const YEAR = 365 * DAY;
+
 describe("LB-04A conditional settlement", () => {
   const chain = svmChain();
   const h = harness(chain);
@@ -213,6 +215,87 @@ describe("LB-04A conditional settlement", () => {
       await w.release(p);
     });
 
+    it("[C26] the buyer who refused the evidence in time can still finish its objection", async () => {
+      const w = await delivered();
+      const m = await agreed("milestone");
+      await m.submitMilestone(0);
+      const deadline = await due(m);
+      at(deadline);
+      await w.rejectProof(0);
+      await m.rejectProof(0);
+      at(deadline + YEAR);
+      await refuses(w, () => w.dispute("buyer"), "ReviewEnded");
+      await w.dispute("buyer", null, 0);
+      assert.equal(await stateOf(w), "disputed");
+      await refuses(m, () => m.rejectMilestone(0), "ReviewEnded");
+      await m.rejectMilestone(0, undefined, 0);
+      // Which lets the seller deliver again.
+      await m.submitMilestone(0);
+      at((await due(m)) + 1);
+      await m.releaseMilestone(0, 1);
+      await paid(m, TRANCHE);
+    });
+
+    it("[C27] the buyer can still object to a delivery whose evidence was withdrawn", async () => {
+      const w = await delivered();
+      const m = await agreed("milestone");
+      await m.submitMilestone(0);
+      await w.revoke(0);
+      await m.revoke(0);
+      at((await due(m)) + YEAR);
+      await w.dispute("buyer", null, 0);
+      await m.dispute("buyer", 0, 0);
+    });
+
+    it("[C28] evidence that still stands does not reopen a review", async () => {
+      const w = await delivered();
+      const m = await agreed("milestone");
+      await m.submitMilestone(0);
+      const deadline = await due(m);
+      at(deadline + 1);
+      await refuses(w, () => w.dispute("buyer", null, 0), "ReviewEnded");
+      await refuses(m, () => m.rejectMilestone(0, undefined, 0), "ReviewEnded");
+      await refuses(m, () => m.dispute("buyer", 0, 0), "ReviewEnded");
+      // Nor does refusing it now: the payment is already due.
+      await w.rejectProof(0);
+      await m.rejectProof(0);
+      await refuses(w, () => w.dispute("buyer", null, 0), "ReviewEnded");
+      await refuses(m, () => m.rejectMilestone(0, undefined, 0), "ReviewEnded");
+      await w.release();
+      await m.releaseMilestone(0, 0);
+    });
+
+    it("[C29] dead evidence of something else does not reopen a review", async () => {
+      const w = await agreed();
+      const decoy = await w.submitProof();
+      await w.revoke(decoy);
+      const p = await w.submitProof();
+      await w.complete(p);
+      const m = await agreed("milestone");
+      await m.submitMilestone(0);
+      await m.revoke(0);
+      await m.submitMilestone(1);
+      at((await due(m)) + 1);
+      await refuses(w, () => w.dispute("buyer", null, decoy), "EvidenceMismatch");
+      await refuses(m, () => m.rejectMilestone(1, undefined, 0), "EvidenceMismatch");
+      await refuses(m, () => m.dispute("buyer", 1, 0), "EvidenceMismatch");
+      await w.release(p);
+      await m.releaseMilestone(1, 1);
+    });
+
+    it("[C30] nor does a revoked record that is not the evidence's own", async () => {
+      const w = await agreed();
+      const decoy = await w.submitProof();
+      await w.revoke(decoy);
+      const p = await w.submitProof();
+      await w.complete(p);
+      at((await due(w)) + 1);
+      const builder = h.escrow.methods.openDispute(Array(32).fill(5)).accountsPartial({
+        party: h.wallets.buyer.publicKey, agreement: w.agreement, milestone: null, evidence: w.proof(p), coreProof: w.coreProof(decoy),
+      });
+      await refuses(w, () => builder.signers([h.wallets.buyer]).rpc(), "CoreProofMismatch");
+    });
+
     it("an answer ends it: approval pays through the ordinary path only", async () => {
       const w = await delivered();
       await w.approve();
@@ -305,7 +388,7 @@ describe("LB-04A conditional settlement", () => {
       const m = await agreed("milestone");
       const builder = h.escrow.methods
         .openDispute(Array(32).fill(5))
-        .accountsPartial({ party: h.wallets.buyer.publicKey, agreement: m.agreement, milestone: other.milestone(0) });
+        .accountsPartial({ party: h.wallets.buyer.publicKey, agreement: m.agreement, milestone: other.milestone(0), evidence: null, coreProof: null });
       await refuses(m, () => builder.signers([h.wallets.buyer]).rpc(), "ConstraintSeeds");
     });
   });

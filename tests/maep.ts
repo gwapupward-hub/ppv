@@ -71,9 +71,17 @@ describe("LB-02 MAEP and permissionless expiry", () => {
 
     it("[M8] a schedule is accepted only when complete", async () => {
       const w = await h.open("milestone", { accept: false, tranches: 1 });
-      await refuses(w, () => w.accept(), "MilestonesNotFullyScheduled");
+      await refuses(w, () => w.accept("seller", { milestones: 1 }), "MilestonesNotFullyScheduled");
       await w.createMilestone(1);
       await w.accept();
+    });
+
+    it("[M28] an acceptance of one schedule cannot land on a longer one", async () => {
+      const w = await h.open("milestone", { accept: false, tranches: 1 });
+      const seen = { milestones: 1 };
+      await w.createMilestone(1);
+      await refuses(w, () => w.accept("seller", seen), "TermsMismatch");
+      await w.accept("seller", { milestones: 2 });
     });
 
     it("[M14] no tranche may fall due before the accepted date", async () => {

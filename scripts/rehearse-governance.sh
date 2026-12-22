@@ -26,4 +26,4 @@ solana-test-validator --reset --deactivate-feature 646WmqJeuJ8HTPyt7dZ6nVsYPGm2Z
 pid=$!
 for _ in $(seq 90); do solana -u http://127.0.0.1:8899 cluster-version >/dev/null 2>&1 && break; sleep 1; done
 sleep 2
-node tests/rehearsal/governance-localnet.mjs run "$work" "$escrow" "$candidate" "$squads"
+node tests/rehearsal/governance-localnet.mjs run "$work" "$escrow" "$candidate" "$squads" "$recovery"

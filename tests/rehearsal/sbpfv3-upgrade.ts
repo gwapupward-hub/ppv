@@ -202,7 +202,7 @@ async function legacy(kind: "escrow" | "milestone") {
     complete: () =>
       run(escrow.methods.markCompleted().accounts({ seller: seller.publicKey, agreement, terms: null, evidence: null, coreProof: null }), "seller"),
     dispute: () =>
-      run(escrow.methods.openDispute(Array(32).fill(5)).accounts({ party: buyer.publicKey, agreement, terms: null, milestone: null }), "buyer"),
+      run(escrow.methods.openDispute(Array(32).fill(5)).accounts({ party: buyer.publicKey, agreement, terms: null, milestone: null, evidence: null, coreProof: null }), "buyer"),
     refund: () =>
       run(escrow.methods.refund().accounts({ seller: seller.publicKey, ...custody, buyerTokenAccount: buyerTokens }), "seller"),
     concedeToBuyer: () =>

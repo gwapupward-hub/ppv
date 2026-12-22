@@ -141,6 +141,11 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
       settlementProof: i === null ? null : proof(i),
       coreProof: i === null ? null : coreProof(i),
     });
+    /** Evidence shown to object after the review, because it is dead. */
+    const objection = (i: number | null) => ({
+      evidence: i === null ? null : proof(i),
+      coreProof: i === null ? null : coreProof(i),
+    });
     const key = (actor: Actor) => wallets[actor].publicKey;
     const custody = { agreement, mint, vault, vaultAuthority, tokenProgram: TOKEN_PROGRAM_ID };
     const submission = async (i: number) =>
@@ -190,7 +195,7 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
         signed(escrow.methods.proposeTerms(new BN(at), new BN(g), new BN(r), POLICIES[p]).accounts({ buyer: key(actor), agreement }), actor),
       accept: (
         actor: Actor = "seller",
-        over: { deadline?: number; grace?: number; review?: number; policy?: keyof typeof POLICIES; amount?: bigint; terms?: number[] } = {},
+        over: { deadline?: number; grace?: number; review?: number; policy?: keyof typeof POLICIES; amount?: bigint; terms?: number[]; milestones?: number } = {},
       ) =>
         signed(
           escrow.methods
@@ -201,6 +206,7 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
               POLICIES[over.policy ?? policy],
               new BN((over.amount ?? AMOUNT).toString()),
               over.terms ?? TERMS,
+              over.milestones ?? (kind === "milestone" ? Number(AMOUNT / TRANCHE) : 0),
             )
             .accounts({ signer: key(actor), agreement }),
           actor,
@@ -261,11 +267,11 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
       settle: (actor: Actor = "seller", cite: number | null = null) =>
         signed(escrow.methods.settle().accounts({ signer: key(actor), ...custody, sellerTokenAccount: sellerTokens, ...citation(cite) }), actor),
       /** `tranche` is what a milestone contract that releases after review must name. */
-      dispute: (actor: Actor, tranche: number | null = null) =>
+      dispute: (actor: Actor, tranche: number | null = null, dead: number | null = null) =>
         signed(
           escrow.methods
             .openDispute(Array(32).fill(5))
-            .accounts({ party: key(actor), agreement, milestone: tranche === null ? null : milestone(tranche) }),
+            .accounts({ party: key(actor), agreement, milestone: tranche === null ? null : milestone(tranche), ...objection(dead) }),
           actor,
         ),
       concede: (actor: "buyer" | "seller") =>
@@ -323,9 +329,9 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
           actor,
         );
       },
-      rejectMilestone: async (i: number, at?: number) =>
+      rejectMilestone: async (i: number, at?: number, dead: number | null = null) =>
         signed(
-          escrow.methods.rejectMilestone(at ?? (await submission(i))).accounts({ signer: creator, agreement, milestone: milestone(i) }),
+          escrow.methods.rejectMilestone(at ?? (await submission(i))).accounts({ signer: creator, agreement, milestone: milestone(i), ...objection(dead) }),
           "buyer",
         ),
       settleMilestone: (i: number, actor: Actor = "seller", cite: number | null = null) =>

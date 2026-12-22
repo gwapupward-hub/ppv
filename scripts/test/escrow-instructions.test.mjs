@@ -243,7 +243,7 @@ const CASES = [
     struct: "OpenDispute",
     instruction: () =>
       openDisputeInstruction({ party: creator, agreement, reasonHash: termsHash }),
-    accounts: [creator, agreement, deriveTerms(agreement)[0], ESCROW_PROGRAM_ID],
+    accounts: [creator, agreement, deriveTerms(agreement)[0], ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
     signers: [creator],
     writable: [agreement],
   },
@@ -307,7 +307,7 @@ const CASES = [
     struct: "UpdateMilestone",
     instruction: () =>
       rejectMilestoneInstruction({ signerKey: creator, agreement, milestone, submission: 1 }),
-    accounts: [creator, agreement, milestone, deriveTerms(agreement)[0]],
+    accounts: [creator, agreement, milestone, deriveTerms(agreement)[0], ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
     signers: [creator],
     writable: [milestone],
   },

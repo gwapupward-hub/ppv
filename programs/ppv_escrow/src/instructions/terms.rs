@@ -119,6 +119,7 @@ pub fn handle_accept_terms(
     settlement_policy: SettlementPolicy,
     amount: u64,
     terms_hash: [u8; 32],
+    milestone_count: u32,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let signer = ctx.accounts.signer.key();
@@ -138,6 +139,13 @@ pub fn handle_accept_terms(
     );
     require!(
         amount == agreement.amount && terms_hash == agreement.terms_hash,
+        EscrowError::TermsMismatch
+    );
+    // Tranches can only be added, so their number names the schedule the seller
+    // read. Without it, an acceptance signed while the schedule was unfinished
+    // could land on tranches added since.
+    require!(
+        milestone_count == agreement.milestone_count,
         EscrowError::TermsMismatch
     );
     // The seller accepts a whole schedule. No tranche can be added after it is

@@ -273,7 +273,7 @@ export async function executeAction(
           // A non-zero reason hash: the program refuses an all-zero one, and a
           // dispute refused on its hash would never exercise the state gate.
           .openDispute(Array<number>(32).fill(5))
-          .accounts({ party: signer.publicKey, agreement, milestone: null })
+          .accounts({ party: signer.publicKey, agreement, milestone: null, evidence: null, coreProof: null })
           .signers([signer])
           .rpc({ commitment: "confirmed" }),
       );
@@ -359,7 +359,7 @@ export async function executeAction(
         const tranche = await escrow.account.milestone.fetchNullable(milestone, "confirmed");
         return escrow.methods
           .rejectMilestone(tranche?.submissionCount ?? 0)
-          .accounts({ signer: signer.publicKey, agreement, milestone })
+          .accounts({ signer: signer.publicKey, agreement, milestone, evidence: null, coreProof: null })
           .signers([signer])
           .rpc({ commitment: "confirmed" });
       });
@@ -417,7 +417,7 @@ async function acceptIfDue(fixture: Fixture, agreement: PublicKey): Promise<void
   const current = await escrow.account.agreementTerms.fetch(terms, "confirmed");
   if (current.acceptedVersion !== 0) return;
   await escrow.methods
-    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), { manual: {} }, account.amount, account.termsHash)
+    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), { manual: {} }, account.amount, account.termsHash, account.milestoneCount)
     .accounts({ signer: seller.publicKey, agreement })
     .signers([seller])
     .rpc({ commitment: "confirmed" });

@@ -633,6 +633,7 @@ export async function acceptTerms(ctx, handle, seller = ctx.seller) {
         agreement: handle.agreement,
         amount: handle.amount,
         termsHash: handle.termsHash,
+        milestoneCount: handle.milestoneCount ?? 0,
         ...handle.terms,
       }),
     ],
@@ -1508,6 +1509,8 @@ export async function scenarioMilestones(ctx) {
     });
     milestones.push({ index, amount, address: milestone, termsHash: runHash(ctx.runId, `milestone:${index}`) });
   }
+
+  handle.milestoneCount = milestones.length;
 
   if (handle.account.milestoneTotal !== total) {
     throw new CustodyDefect(
