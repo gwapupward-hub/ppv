@@ -261,6 +261,13 @@ stop_validator() {
 # Restarting per seed changes no budget: same seeds, same sequence count, same
 # sequence length, same total floor, asserted over the sum below. It only stops
 # the gate from asking one validator process to do the whole run.
+#
+# The same ceiling came back when more randomized suites joined the glob: they
+# spent a seed's validator for twelve minutes before the protocol suite began, and
+# a legal `cancel` was then refused with "Blockhash not found". So each suite gets
+# its own validator too. The list is read from disk: a new suite cannot be missed.
+mapfile -t suites < <(find tests/invariants -name '*.invariant.ts' | sort)
+(( ${#suites[@]} > 0 )) || { echo "no invariant suites found" >&2; exit 1; }
 if [[ -n "${PPV_INVARIANT_SEED:-}" ]]; then
   run_seeds=("${PPV_INVARIANT_SEED}")
 else
@@ -282,27 +289,31 @@ echo "  sequences per seed : ${PPV_INVARIANT_SEQUENCES}"
 echo "  actions per seq    : <= ${PPV_INVARIANT_ACTIONS}"
 echo "  seeds              : ${run_seeds[*]}"
 echo "  minimum operations : ${PPV_INVARIANT_MIN_OPERATIONS} over the run, ${per_seed_floor} per seed"
-echo "  validators         : one per seed, reset between seeds"
+echo "  suites             : ${#suites[@]}"
+echo "  validators         : one per seed and suite, reset between them"
 
 for seed in "${run_seeds[@]}"; do
   ledger="${workdir}/test-ledger-${seed}"
-  echo
-  echo "=== seed ${seed} — fresh validator ==="
-  report_headroom "seed ${seed}"
-  start_validator "${ledger}"
+  for suite in "${suites[@]}"; do
+    echo
+    echo "=== seed ${seed} — $(basename "${suite}" .invariant.ts) — fresh validator ==="
+    report_headroom "seed ${seed}"
+    start_validator "${ledger}"
 
-  if ! PPV_INVARIANT_SEED="" \
-       PPV_INVARIANT_SEEDS="${seed}" \
-       PPV_INVARIANT_MIN_OPERATIONS="${per_seed_floor}" \
-       PPV_INVARIANT_COVERAGE_OUT="${coverage_dir}/${seed}.json" \
-       anchor test --skip-build --skip-local-validator; then
-    dump_validator_state "${ledger}"
+    if ! PPV_INVARIANT_SEED="" \
+         PPV_INVARIANT_SEEDS="${seed}" \
+         PPV_INVARIANT_MIN_OPERATIONS="${per_seed_floor}" \
+         PPV_INVARIANT_COVERAGE_OUT="${coverage_dir}/${seed}.json" \
+         PPV_ANCHOR_TEST_GLOB="${suite}" \
+         anchor test --skip-build --skip-local-validator; then
+      dump_validator_state "${ledger}"
+      stop_validator
+      exit 1
+    fi
+
     stop_validator
-    exit 1
-  fi
-
-  stop_validator
-  rm -rf "${ledger}"
+    rm -rf "${ledger}"
+  done
 done
 
 echo

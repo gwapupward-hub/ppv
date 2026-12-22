@@ -104,6 +104,12 @@ The Escrow upgrade would need `solana program extend` by 201,800 bytes.
    its run and exhausted the single validator. It is pinned again to the protocol
    suite, the only one it matched on `main`.
 
+5. **Release tier, seed 20260912, failed at `953efb3`** when a legal `cancel` came
+   back "Blockhash not found" with an empty log. It never reached the program: the
+   seed's validator was already spent by my new suites. The gate now gives every
+   suite its own validator. No retry was added, and seeds, sequences and floors are
+   unchanged.
+
 Program source is identical at `a7eea7e` and every later commit on the branch.
 
 All local, on ephemeral validators and identities. Raw summaries:

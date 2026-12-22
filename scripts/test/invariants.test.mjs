@@ -74,6 +74,10 @@ test("each seed gets its own validator, and none is reused", () => {
   // what makes the budget spendable; nothing about the budget changed.
   assert.match(GATE, /for seed in "\$\{run_seeds\[@\]\}"/);
   assert.match(GATE, /start_validator "\$\{ledger\}"/);
+  // Every suite on disk, each on its own validator.
+  assert.match(GATE, /find tests\/invariants -name '\*\.invariant\.ts'/);
+  assert.match(GATE, /for suite in "\$\{suites\[@\]\}"/);
+  assert.match(GATE, /PPV_ANCHOR_TEST_GLOB="\$\{suite\}"/);
   assert.match(GATE, /stop_validator/);
   assert.match(GATE, /ledger="\$\{workdir\}\/test-ledger-\$\{seed\}"/);
   // A per-seed ledger that is never removed reintroduces the disk growth the
