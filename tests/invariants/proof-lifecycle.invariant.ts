@@ -34,7 +34,7 @@ import fc from "fast-check";
 const AMOUNT = 1_000_000n;
 const TRANCHE = AMOUNT / 2n;
 
-const SEQUENCES = Number(process.env.PPV_PROOF_SEQUENCES ?? 25);
+const SEQUENCES = Number(process.env.PPV_PROOF_SEQUENCES ?? 60);
 const ACTIONS = Number(process.env.PPV_PROOF_ACTIONS ?? 14);
 const SEEDS = (process.env.PPV_INVARIANT_SEED || process.env.PPV_INVARIANT_SEEDS || "20260912")
   .split(",")
@@ -61,7 +61,8 @@ type Model = {
   citedBySettlement: number | null;
 };
 
-const live = (m: Model) => m.state === "open" || m.state === "funded" || m.state === "completed";
+// docs/state-machines.md: proofs are legal from Funded and Completed (and Disputed, not modelled here).
+const live = (m: Model) => m.state === "funded" || m.state === "completed";
 const isParty = (a: Actor) => a !== "attacker";
 
 /** Why a citation must be refused, or null when it is acceptable. */
@@ -192,11 +193,11 @@ const action: fc.Arbitrary<Action> = fc.oneof(
 );
 
 /** The canonical path to a settleable, proof-backed state; a random prefix of it is replayed first. */
-function prefix(milestoneContract: boolean, revoke: boolean): Action[] {
+function prefix(milestoneContract: boolean, approve: boolean, revoke: boolean): Action[] {
   const evidence: Action[] = [
     { kind: "fund" },
     { kind: "submit", actor: "seller" },
-    { kind: "approve", actor: "buyer", proof: 0 },
+    ...(approve ? [{ kind: "approve", actor: "buyer", proof: 0 } as Action] : []),
   ];
   const ready: Action[] = milestoneContract
     ? [
@@ -207,10 +208,13 @@ function prefix(milestoneContract: boolean, revoke: boolean): Action[] {
   return [...evidence, ...ready, ...(revoke ? [{ kind: "revoke", actor: "seller", proof: 0 } as Action] : [])];
 }
 
+/** One settlement attempt straight after the prefix, so refusal paths are reached often. */
 const scenario = fc.record({
   milestoneContract: fc.boolean(),
+  approve: fc.oneof({ weight: 3, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
   revoke: fc.boolean(),
-  depth: fc.integer({ min: 0, max: 7 }),
+  depth: fc.oneof({ weight: 4, arbitrary: fc.constant(7) }, { weight: 1, arbitrary: fc.integer({ min: 0, max: 6 }) }),
+  strike: fc.record({ actor, cite: citation, core: coreChoice }),
   tail: fc.array(action, { minLength: 1, maxLength: ACTIONS }),
 });
 
@@ -240,7 +244,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
     pda(escrow.programId, Buffer.from("proof"), agreement.toBuffer(), u32(i));
   const corePda = (submitter: PublicKey, agreement: PublicKey, i: number) => {
     const id = createHash("sha256")
-      .update(Buffer.concat([Buffer.from("ppv-escrow-proof-v1"), agreement.toBuffer(), u32(i)]))
+      .update(Buffer.concat([Buffer.from("ppv:escrow:core-proof:v1"), agreement.toBuffer(), u32(i)]))
       .digest()
       .subarray(0, 16);
     return pda(core.programId, Buffer.from("proof"), submitter.toBuffer(), id);
@@ -420,6 +424,11 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
 
     // Approved evidence that belongs to a different agreement.
     const other = await newAgreement(false);
+    await escrow.methods
+      .fund()
+      .accounts({ buyer: wallets.buyer.publicKey, agreement: other.agreement, mint, vault: other.vault, funderTokenAccount: buyerTokens, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([wallets.buyer])
+      .rpc({ commitment: "confirmed" });
     await submitProof(other, wallets.seller, 0);
     foreign = { proof: proofPda(other.agreement, 0), core: corePda(wallets.seller.publicKey, other.agreement, 0) };
     await escrow.methods
@@ -432,14 +441,18 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
   for (const seed of SEEDS) {
     it(`holds PR-1 … PR-5 (seed ${seed})`, async () => {
       await fc.assert(
-        fc.asyncProperty(scenario, async ({ milestoneContract, revoke, depth, tail }) => {
+        fc.asyncProperty(scenario, async ({ milestoneContract, approve, revoke, depth, strike, tail }) => {
           const world = await newAgreement(milestoneContract);
           const m: Model = { milestoneContract, state: "open", proofs: [], tranches: ["pending", "pending"], paid: 0n, citedBySettlement: null };
           const total = (await balance(sellerTokens)) + (await balance(world.vault));
           const sellerStart = await balance(sellerTokens);
           let funded = false;
 
-          for (const [step, a] of [...prefix(milestoneContract, revoke).slice(0, depth), ...tail].entries()) {
+          for (const [step, a] of [
+            ...prefix(milestoneContract, approve, revoke).slice(0, depth),
+            (milestoneContract ? { kind: "settleMilestone", index: 0, ...strike } : { kind: "settle", ...strike }) as Action,
+            ...tail,
+          ].entries()) {
             // The program assigns the next index; the model tracks two.
             if (a.kind === "submit" && m.proofs.length >= 2) continue;
             const expected = refusal(m, a);
@@ -479,12 +492,16 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
               assert.equal(seller - sellerStart, m.paid, `${where}: seller`);
               assert.equal(seller + vault, total + AMOUNT, `${where}: conservation`);
             }
-            // PR-5
+            // PR-5: a tranche records its citation on the milestone; the
+            // agreement records one only when the last payout finishes it.
             if (a.kind === "settle" || a.kind === "settleMilestone") {
               const account = await escrow.account.escrowAgreement.fetch(world.agreement, "confirmed");
               const cited = m.citedBySettlement === null ? PublicKey.default : proofPda(world.agreement, m.citedBySettlement);
-              if (a.kind === "settle" || m.citedBySettlement !== null) {
-                assert.equal(account.settlementProof.toBase58(), cited.toBase58(), `${where}: recorded citation`);
+              const onAgreement = m.state === "settled" ? cited : PublicKey.default;
+              assert.equal(account.settlementProof.toBase58(), onAgreement.toBase58(), `${where}: agreement citation`);
+              if (a.kind === "settleMilestone") {
+                const tranche = await escrow.account.milestone.fetch(milestonePda(world.agreement, a.index), "confirmed");
+                assert.equal(tranche.proof.toBase58(), cited.toBase58(), `${where}: tranche citation`);
               }
             }
           }
