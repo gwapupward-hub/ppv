@@ -143,7 +143,7 @@ solana --url http://127.0.0.1:8899 airdrop 100 \
 anchor test --skip-build --skip-local-validator
 
 # The same binaries in process, where a 72-hour review can be waited out.
-npm run test:svm -- tests/svm/conditional.ts
+npm run test:svm -- tests/svm/conditional.ts tests/svm/standoffs.ts
 
 sha256sum target/idl/ppv_core.json target/idl/ppv_commerce.json target/idl/ppv_escrow.json
 echo "F1 local-validator verification passed"
