@@ -7,7 +7,9 @@ import test from "node:test";
 import { ESCROW_CUSTODY_GOVERNANCE, ESCROW_PERMANENT_ID, UPGRADEABLE_LOADER_ID } from "../lib/identity.mjs";
 import { decodeBase58, encodeBase58 } from "../lib/pubkey.mjs";
 import {
+  MAX_GROWTH_THROUGH_MULTISIG,
   checkBuffer,
+  checkGrowth,
   checkProgram,
   upgradeApprovalMessage,
   verifyUpgrade,
@@ -79,6 +81,14 @@ test("a buffer must hold the candidate bytes under the custody vault", () => {
   ]) {
     assert.throws(() => checkBuffer(account, expectedBuffer));
   }
+});
+
+test("an upgrade the multisig could not execute is refused before anyone votes", () => {
+  // tests/rehearsal/governance-localnet.mjs shows the loader refusing it.
+  assert.equal(checkGrowth(MAX_GROWTH_THROUGH_MULTISIG, { proposing: true }), false);
+  assert.equal(checkGrowth(-50_000, { proposing: true }), false);
+  assert.throws(() => checkGrowth(MAX_GROWTH_THROUGH_MULTISIG + 1, { proposing: true }), /Extend the program first/);
+  assert.equal(checkGrowth(81_472, { proposing: false }), true, "reported while there is still time to act");
 });
 
 const deployed = (over = {}) => ({

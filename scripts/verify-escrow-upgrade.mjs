@@ -26,6 +26,12 @@ import { verifySignature } from "./verify-devnet-release-approval.mjs";
 
 export const UPGRADE_MODES = Object.freeze(["pre-upgrade", "post-upgrade"]);
 const BUFFER_HEADER_LEN = 37;
+/**
+ * How far an account may grow inside another program's call. The custody vault
+ * upgrades through Squads, so this caps the loader's own resizing (SIMD-0433):
+ * a larger step fails at execution, after the votes and the whole time lock.
+ */
+export const MAX_GROWTH_THROUGH_MULTISIG = 10_240;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 const fail = (message) => {
@@ -108,6 +114,18 @@ export function checkProgram(deployed, { expectedSha256, expectedLength, minSlot
   }
 }
 
+/** Refuses once there is a buffer to propose; before that it only reports. */
+export function checkGrowth(bytes, { proposing }) {
+  const extendFirst = bytes > MAX_GROWTH_THROUGH_MULTISIG;
+  if (extendFirst && proposing) {
+    fail(
+      `ProgramData must grow by ${bytes} bytes, and an upgrade through the multisig can add only ` +
+        `${MAX_GROWTH_THROUGH_MULTISIG}. Extend the program first (runbook step 2).`,
+    );
+  }
+  return extendFirst;
+}
+
 export async function verifyUpgrade({ mode, identity, approvals, binary, idl, record, client, buffer }) {
   if (!UPGRADE_MODES.includes(mode)) fail(`mode must be one of ${UPGRADE_MODES.join(", ")}.`);
   if (sha256(binary) !== identity.binarySha256) fail("Built binary does not match the approved binary hash.");
@@ -140,6 +158,7 @@ export async function verifyUpgrade({ mode, identity, approvals, binary, idl, re
   // SIMD-0433, active on devnet: the upgrade itself resizes ProgramData to the
   // new binary, up or down. Growth is paid from the buffer's lamports.
   report.programDataResizeBytes = binary.length - deployed.deployedBinary.length;
+  report.extendFirst = checkGrowth(report.programDataResizeBytes, { proposing: Boolean(buffer) });
   if (buffer) {
     checkBuffer(await client.accountInfo(buffer), { binarySha256: identity.binarySha256, binaryLength: binary.length });
     report.buffer = buffer;

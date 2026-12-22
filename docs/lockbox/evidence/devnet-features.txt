@@ -1,0 +1,74 @@
+Feature                                      | Status                   | Activation Slot | Description
+turbzzBJLGMJJikLvgCCJu9e1hTmfxwarrbLndYAsK5  | active since epoch 1217  | 525744000       | SIMD-0317: Enforce the Merkle proof size of a fixed 32:32 FEC set
+RMsTKfD6hZnBhhNvgGBeKNrqCNkeoP3DYYxNtcuWtRg  | active since epoch 1218  | 526176000       | SIMD-0599: Remove inactive stakes from stake delegations
+rntCigrTppP5JdZz7K8TyN9sMzLdAcXp8SejYpVpX6D  | active since epoch 1222  | 527904000       | SIMD-0437-3: Set lamports per byte to 2575
+EhisBfVtGvEA8bVCVN5VMaYEaX6iTfoUrmcDi8LY7Kxy | active since epoch 1223  | 528336000       | SIMD-0433: Loader V3 Set Program Data to ELF Length
+B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g | active since epoch 1224  | 528768000       | SIMD-0500: Disable deployment of SBPF v0, v1 and v2 programs
+28mfE1G1NQXsPZCEFSUe2YdX35v3ZVSKvqZBKQfq7HFp | inactive                 | NA              | SIMD-0596: Increase transaction v1 account lock limit to 96
+2nMPTaaS3Y2DJAyfMxzYskvn3r16zduat8gHuDfhbgRf | inactive                 | NA              | SIMD-0290: Relax block constraint requiring valid fee-payer
+3CUTmmop2yyFh4EEib8VPtefzjxmaytx1ZBgG8cNHyYw | inactive                 | NA              | SIMD-0683: Pass ABIv1 input metadata via registers r3-r5
+3f7zVRmqxhN9Ca76fdt5YiDzpKHoR1o2BzeoD5Wb8Uu9 | inactive                 | NA              | enable Zk Token proof program and syscalls
+3jcLEDNBGKmoMcr92WadR7ZWKHqX52im2V7vRrrStz7v | inactive                 | NA              | SIMD-0550: Double disinflation rate
+4FHGMQnBFgEQWE9YVqPQq1gdNUNJGWUC2xkHRgaiQGx6 | inactive                 | NA              | SIMD-0437-4: Set lamports per byte to 1322
+4HTm1B9tzg93rPyNdTBuaYXGE23zKuLQgaKKXbjYG3rf | inactive                 | NA              | SIMD-0648: Unbound LoaderV3 Instruction Data
+4nQLW3YLbGYpB4q5FHsG7q7HWin2JBJWkPcFdny8woc6 | inactive                 | NA              | SIMD-0582: Early detection of instruction trace overflow
+4u5Ax8mtSGzGSQsG1cX8XKpizhocnmUTTdZyuxUfKgME | inactive                 | NA              | SIMD-0437-5: Set lamports per byte to 696
+52oCWo3U9di8LdfjYFfGqg3ZvaCMLo8QFWxCA1uzPrfc | inactive                 | NA              | fail libsecp256k1_verify if count appears wrong
+56mCtPL5Lfedyzpt1P7MLNNVP1WkYLbKi9wGZKyw8r1b | inactive                 | NA              | Deprecate legacy vote instructions
+5mT3JqdhEGvkwQWJo7ZhdDyBybq4tQ4paVuy88EQbXUG | inactive                 | NA              | SIMD-0268: Raise CPI nesting limit from 4 to 8
+5wHPF2JdpG8rW9JLJmahXRDWs3sf1xu1ckotLMWnWEQ1 | inactive                 | NA              | SIMD-0688: Single Program Runtime Environment
+646WmqJeuJ8HTPyt7dZ6nVsYPGm2ZtF7gC6K9WWdFtMY | inactive                 | NA              | SIMD-0685: Loader V3 Remove ExtendProgram
+69bSxfXrYacbC6zCSf4D9iAqtyQsSVC2mRGbFV3q6Pkd | inactive                 | NA              | enable the remaining_compute_units syscall
+6CSztLtGqDRdqDK5j62DyUPoz3w1yQv2VyPhWvdjJaBF | inactive                 | NA              | blake3 syscall
+7XRJcS5Ud5vxGB54JbK9N2vBZVwnwdBNeJW1ibRgD9gx | inactive                 | NA              | full inflation enabled by Certus One
+7rRBtF8bufLcKdLQ4ZvGhtkSpxMXGs9EHSMavkkXAAqF | inactive                 | NA              | SIMD-0567: CU-optimized ATA program
+91LeCvGYAknA55ebadzKF8FjkESpwcXzNiDg8oKYogSg | inactive                 | NA              | generate duplicate proofs for chained merkle root conflicts
+9onWzzvCzNC2jfhxxeqRgs5q7nFAAKpCUvkj6T6GJK9i | inactive                 | NA              | Raise minimum stake delegation to 1.0 SOL #24357
+9zGxwrbGA4BUxBPYFiwHWqGLG1D5W48SrT9V5PRBqMtv | inactive                 | NA              | SIMD-0565: Enable secp256r1 syscalls
+AYZjUfsbjAnFmSAypngzFpYkHr6DbNU5WrJC6RXr6uDx | inactive                 | NA              | SIMD-0529: big_integer mod_exp syscall
+BSJU9mabq6RAZb9cYsunqts1LfZ4Fp9GDAZxFWwevumX | inactive                 | NA              | SIMD-0123: Block Revenue Sharing
+BpyAbnf4QeGuwZ4PWk7GLudMdwPYJdsfDVeJCQyj5gfG | inactive                 | NA              | vote only on retransmitter signed fec sets
+CJytyQPpbdLUwqyDHdDYxWK4p8opzVd1mXS1gP5NZgAX | inactive                 | NA              | SIMD-0607: Remove floating point from runtime inflation
+CLQ19gqzFSdHougKg3EQ7fRvajXrJWiqMQ4HAwzmDsHB | inactive                 | NA              | Verify retransmitter signature #1840
+D7AQ88Bo1vGMrnWubZUe66MGHPdfH6irbSSrcCDrxA8C | inactive                 | NA              | SIMD-0690: Hash validation in Core BPF program migrations and upgrades
+Dv7YVfbXb3FLm5s4nK2KgU1V39D5tCPU8QGLVfn1L599 | inactive                 | NA              | SIMD-0684: Loader V3 Allow Prefunded ProgramData
+EaQpmC6GtRssaZ3PCUM5YksGqUdMLeZ46BQXYtHYakDS | inactive                 | NA              | include transaction loaded accounts data size in base fee calculation #30657
+ExtendProgCheckedWi11BeDe1eted11111111111111 | inactive                 | NA              | Enable ExtendProgramChecked instruction
+FExvq8oXh3wk3n4vDzLQUFhYWzbyiyhrKSQDmNfucoBN | inactive                 | NA              | SIMD-0326: Alpenglow fast leader handover
+FKHykrPqQnrgc2NEmgRC3TTH62TAW7MkmHNmdcoL5CzM | inactive                 | NA              | SIMD-0438: Reset lamports per byte to legacy value of 6960
+GvDsGDkH5gyzwpDhxNixx8vtx1kwYHH13RiNAPw27zXb | inactive                 | NA              | warp timestamp again, adjust bounding to 25% fast 80% slow #15204
+GzNCNwQRTZdmHuhgfQ7PYFYX57Sd6Y2is1f5JeDDJTeZ | inactive                 | NA              | SIMD-0670: ABIv1 invoke signed v2 syscall
+LoaderV4WasAbandoned11111111111111111111111  | inactive                 | NA              | SIMD-0167: Enable Loader-v4
+TestFeature11111111111111111111111111111111  | inactive                 | NA              | SIMD-0161: Disables execution of SBPFv0 programs
+TestFeature21111111111111111111111111111111  | inactive                 | NA              | Re-enables execution of SBPFv0 programs
+VoteAccount1nitia1izeV211111111111111111111  | inactive                 | NA              | SIMD-0464: Vote Account Initialize V2
+eQawdFmPYtusoXybbD8yMAh2rK7ZtaFseYYTfeEvzK5  | inactive                 | NA              | SIMD-0504: Stricter shred validation
+zkNLP7EQALfC1TYeB3biDU7akDckj8iPkvh9y2Mt2K3  | inactive                 | NA              | enable Zk Token proof program transfer with fee
+zkiTNuzBKxrCLMKehzuQeKZyLtX2yvFcEKMML8nExU8  | inactive                 | NA              | Enable zk token proof program to read proof from accounts instead of instruction data #34750
+
+
+Tool Software Version: 4.5.2
+Software Version   Stake     RPC
+26.12.1            0.90%   0.00%  
+4.5.1              3.72%  30.77%  
+4.5.0              0.50%  46.15%  
+4.5.0-rc.1        94.53%   7.69%  
+4.5.0-rc.0         0.02%   7.69%  
+4.5.0-alpha.4      0.00%   7.69%  
+4.4.1              0.18%   0.00%  
+
+
+To activate features the tool and cluster feature sets must match, select a tool version that matches the cluster
+
+
+Tool Feature Set: 3542326233
+Software Version          Feature Set   Stake     RPC
+26.12.1                    3459797742   0.90%   0.00%  
+4.5.1, 4.5.0, 4.5.0-rc.1   1114245175  98.14%  76.92%  
+4.5.0-rc.1, 4.5.0-rc.0     1591744305   0.63%  15.38%  
+4.5.0-alpha.4                55079264   0.00%   7.69%  
+4.4.1                      2681577653   0.18%   0.00%  
+
+
+Feature activation is not allowed at this time
+
