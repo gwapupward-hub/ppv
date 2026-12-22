@@ -70,6 +70,20 @@ transition committed.
 | `MilestoneSettled` | `settle_milestone` | the tranche's; the payment is a `SettlementExecuted` beside it |
 | `CounterpartyAssigned` | `select_counterparty` | none — a bounty naming its payee |
 
+Added by the LB-01 to LB-04 candidate. **Not emitted by the program on devnet today.**
+
+| Event | Emitted by | State |
+| --- | --- | --- |
+| `SettlementApproved` | `approve_settlement` | → `Approved` |
+| `MilestoneApprovalBound` | `approve_milestone` | none — what the approval was bound to |
+| `TermsProposed`, `TermsAccepted`, `ExtensionProposed` | the terms instructions | none |
+| `DeliveryRecorded` | `mark_completed`, `submit_milestone` | none — the evidence, submission and review deadline |
+| `ObligationExpired` | `expire_agreement`, `expire_milestone` | the refund is a `RefundExecuted` beside it |
+| `ObligationReleased` | `release_agreement`, `release_milestone` | the payment is a `SettlementExecuted` beside it |
+
+One transaction can carry several: a delivery sent with its evidence emits
+`ProofSubmitted`, `DeliveryRecorded`, then `WorkCompleted`.
+
 ```rust
 #[event]
 pub struct SettlementExecuted {

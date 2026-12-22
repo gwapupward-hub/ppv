@@ -35,7 +35,40 @@ Core and Commerce are unchanged from LB-03, so only Escrow needs an upgrade.
 
 Every PASS is local or GitHub-hosted evidence, never evidence from a public cluster.
 
-Being completed: the full GitHub qualification of this commit is still running.
+| Gate | Status | Note |
+| --- | --- | --- |
+| **LB-04A** conditional settlement | PASS | in source; opt-in, both sign, evidence-bound, fixed payee and amount, once |
+| **LB-04B** dispute and abandonment cases | PARTIAL | every listed case tested; mutual split, resolver and fallback exist only as a model and a proposal |
+| **LB-04C** indexer versions, replay, checkpoints | PASS | failure reproduced and fixed on a real validator |
+| **LB-04D** SDK, scripts, receipts, GwapScore events | PASS | custody script run on localnet: 10 scenarios, 56 refusals; it still refuses devnet |
+| **LB-04D** GwapSpot web app | PARTIAL | read model patched and tested, not merged; it has no Escrow transaction screens. Escrow stays read-only |
+| **LB-04E** hosted CI on the isolated branch | PASS | [all 14 jobs](evidence/lb04-hosted.txt) at the candidate commit |
+| **LB-04E** independent build | PASS | GitHub's machine and mine produced identical binaries and IDLs |
+| **LB-04E** RR13-002 | PARTIAL | classified as tooling only; your acceptance pending; GitHub's own alert list not readable here |
+| **LB-04E** SkillSpector 2.14.0 | PARTIAL | proposed skills SAFE; this repository's skill CAUTION, needs a person |
+| **LB-04F** multisig, 48 and 72 hour lock, execution path | PASS | rehearsed locally with the exact Squads program from devnet |
+| **LB-04F** governance actually in place | FAIL | Escrow is 2 of 3, shared signer, no time lock |
+| **LB-04F** recovery build, fix-forward, incidents | PASS | rehearsed locally |
+| **LB-04F** ingress-only pause | PARTIAL | designed; not built, needs a new authority |
+| **LB-04F** devnet feature gates | PASS | read on chain, finalized |
+| Mainnet feature gates | BLOCKED | RPC not reachable from here |
+| **LB-04G** F1 | PASS | 163 on a validator and 52 in process |
+| **LB-04G** PR and release invariant tiers | PASS | 3,763 and 17,910 operations; no floor lowered |
+| **LB-04G** custody, authorization, proof, MAEP, release properties | PASS | part of both tiers, every seed |
+| **LB-04G** concurrency | PASS | races on a local validator; exact-second boundaries in process |
+| **LB-04G** mutants | PASS | 82 of 82 guards, 10 of 10 host, 4 of 4 property; clean controls pass |
+| **LB-04G** Commerce C01 to C04 | PASS | run before the last Escrow fix, against the same Core and Commerce bytes |
+| **LB-04G** upgrade rehearsal | PASS | from devnet's exact bytes and 93 real accounts, 35 checks each for candidate and recovery build |
+| **LB-04H** skills | PARTIAL | corrected and packaged; not published; your review pending |
+| Amendments A1 to A5 | PASS | prepared; none accepted; original target untouched |
+| Decision register | BLOCKED | LOCK-FD06 to 14 texts missing; everything else mapped |
+| Independent evaluation (VERDICT) | PARTIAL | one AI reviewer that implemented nothing. Not an external audit |
+| External security audit, legal review | BLOCKED | not engaged |
+| Ownership of `9D2J…` | BLOCKED | your confirmation |
+
+Guards count as caught when their own fixed test fails. The randomized suite was also run
+against the 36 conditional-settlement guards and noticed 17: it is a second net, not the
+first.
 
 ## What was found on the way
 

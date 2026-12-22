@@ -102,6 +102,16 @@ this gate. Three further suites sit outside it: `proof-lifecycle.invariant.ts`
 and accepts far-future deadlines so that expiry never fires under it.
 See `docs/security/rr13/06-test-and-evidence-map.md`.
 
+Four newer suites run beside this one in both tiers and cover what the right-hand
+column leaves out:
+
+| Suite | Covers |
+| --- | --- |
+| `tests/invariants/proof-lifecycle.invariant.ts` | proof decisions, cited settlement, Core revocation |
+| `tests/invariants/authorization.invariant.ts` | buyer authorization of every payment |
+| `tests/invariants/maep.invariant.ts` | deadlines, grace, expiry refunds |
+| `tests/svm/conditional.invariant.ts` | evidence-bound delivery, review, release, disputes. In process, because a 72-hour review cannot be waited out on a validator |
+
 ## The invariants
 
 Ten properties, asserted after **every** attempted action of **every** generated
