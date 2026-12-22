@@ -92,17 +92,22 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
 
 ## Regression at the v3 toolchain
 
-**In progress.** Anything not listed as passed has no result yet.
+All pass on the final harness or an earlier commit with identical program source.
 
-| Check | Result |
-| --- | --- |
-| Rust host tests, fmt; npm suites | pass; 177, 50, 877 (1 skip), 4 |
-| Host mutants, `94c5aa1` | 10 of 10 caught |
-| Commerce localnet C01 to C04, web `2c78155` | pass |
-| Release invariant tier, `ec8e1e8` | 20260912, 20260913, 20260914, 20260916 pass; 20260915 failed once (item 3). All five are being rerun with the fixed harness |
-| F1 gate, `94c5aa1` | rerun passes after the failure below |
-| PR invariant tier, `ec8e1e8` | pass |
-| 45 guard mutants, property mutants | pending |
+| Check | Commit | Result |
+| --- | --- | --- |
+| Rust host tests, fmt; npm suites | `ec8e1e8`, HEAD | pass; 177, 50, 877 (1 skip), 4 |
+| F1: deterministic validator suites (custody, MAEP, refunds, concurrency) | `0584007` | 162 of 162 |
+| PR invariant tier, 3 seeds | `ec8e1e8` | pass, 3,763 operations |
+| Release invariant tier, 5 seeds, 4 suites each | `0584007` | pass, 17,910 operations; floor 12,000 |
+| Guard mutants | `ec8e1e8` | 45 of 45 caught; clean control passes |
+| Host mutants | `94c5aa1` | 10 of 10 caught |
+| Property mutants | `0584007` | 4 of 4 caught; the release tier is the clean control |
+| Commerce localnet C01 to C04, web `2c78155` | `ec8e1e8` | pass |
+
+Seeds, sequence counts and coverage minimums are unchanged, and the operation
+counts equal the SBPF v0 run. Evidence:
+[regression](evidence/sbpfv3-regression.txt), [mutations](evidence/sbpfv3-mutations.txt).
 
 ### Failures found
 

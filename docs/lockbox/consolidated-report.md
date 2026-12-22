@@ -42,7 +42,7 @@ request. Public clusters were read only.
 | **LB-03A** SIMD-0500 on devnet | PASS | gate read on chain, enforcement read in Agave source; mainnet not checked |
 | **LB-03B** toolchain pins and v3 binaries | PASS | source, lockfile and IDLs unchanged |
 | **LB-03C** deployment and upgrade rehearsal | PASS | local, from devnet's exact bytes and accounts; Squads path not rehearsed |
-| **LB-03D** regression on the v3 toolchain | PARTIAL | one release seed failed once on a test read race, now fixed; full rerun in progress |
+| **LB-03D** regression on the v3 toolchain | PASS | F1 162/162, both invariant tiers, 59 mutants caught, Commerce C01 to C04; one release seed failed once on a test read race, fixed, whole tier rerun |
 | **LB-03E** CI checks and amendment A4 | PARTIAL | written and tested locally; never run on GitHub |
 | **LB-03F** skill updates and SkillSpector | PARTIAL | prepared; plugin updates not installed; human review pending |
 | Hosted CI on the candidate | BLOCKED | workflows trigger only on `main` and `feat/**` |
@@ -64,6 +64,7 @@ request. Public clusters were read only.
 | `a7eea7e` | review fixes: **candidate program source** |
 | `ec8e1e8` on `claude/lockbox-lb03-sbpfv3` | SBPF v3 toolchain: **candidate binaries** |
 | `94c5aa1` | test-helper fix, Escrow-only rehearsal |
+| `0584007` | test read-race fix: **final test harness** |
 | later commits | documents and evidence; no program change since `a7eea7e` |
 
 The binaries to review are the SBPF v3 ones:

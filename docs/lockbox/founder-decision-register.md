@@ -30,7 +30,7 @@ the texts so each can be traced.
 ## Not approved
 
 Buyer-silence automatic payout or refund; a pause, resolver or other new
-authority; acceptance of A1, A2 or A3; merge; deployment; upgrade; mainnet;
+authority; acceptance of A1, A2, A3 or A4; merge; deployment; upgrade; mainnet;
 custody activation; live transactions; authority changes; archive deletion;
 history rewriting.
 

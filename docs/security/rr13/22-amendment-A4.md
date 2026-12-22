@@ -33,10 +33,12 @@ not carry over. Conclusions from source do, subject to A2 and A3 being unreviewe
 3. `scripts/toolchain.env` now decides what every release is built with.
 4. Rollback to the released bytes is no longer possible on devnet.
 5. Test helpers now take chain time from the Clock sysvar.
+6. `tests/harness/confirmed-reads.cjs` changes how every validator test confirms a
+   transaction. It must never be able to hide a wrong balance.
 
 ## Inventory
 
-`MANIFEST-A4.sha256`, to be generated when qualification finishes: the paths of `MANIFEST-A3.sha256` plus the new build,
+`MANIFEST-A4.sha256`: the paths of `MANIFEST-A3.sha256` plus the new build,
 check and rehearsal files, as they are with this amendment. Not an attestation.
 
 Evidence: [LB-03 report](../../lockbox/lb03-sbpfv3-qualification.md).
