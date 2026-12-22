@@ -6,6 +6,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { BN } from "@coral-xyz/anchor";
 import {
   createAccount,
+  createAssociatedTokenAccountIdempotent,
   createMint,
   getAccount,
   mintTo,
@@ -19,12 +20,15 @@ import {
   SYSVAR_CLOCK_PUBKEY,
 } from "@solana/web3.js";
 import { createHash, randomBytes } from "node:crypto";
+import { type SvmChain, svmChain } from "./litesvm";
 
 export const AMOUNT = 1_000_000n;
 export const TRANCHE = AMOUNT / 2n;
 export const TERMS = Array(32).fill(7);
 export const trancheTerms = (i: number) => Array(32).fill(31 + i);
 export const DAY = 86_400;
+export const MIN_REVIEW = 3 * DAY;
+const POLICIES = { manual: { manual: {} }, release: { releaseAfterReview: {} } };
 export type Actor = "buyer" | "seller" | "attacker";
 export type Kind = "escrow" | "bounty" | "milestone";
 
@@ -37,6 +41,8 @@ export type Options = {
   accept?: boolean;
   /** Seconds added to the agreement deadline for each tranche. */
   trancheOffsets?: [number, number];
+  /** Pay the seller when a review ends unanswered. Needs `review` >= 72 hours. */
+  release?: boolean;
   /** Milestone contracts: how many of the two tranches to schedule. */
   tranches?: number;
 };
@@ -49,15 +55,18 @@ const u32 = (n: number) => {
 const commitment = { commitment: "confirmed" as const };
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-export function harness() {
-  const provider = anchor.AnchorProvider.env();
-  anchor.setProvider(provider);
-  const escrow = anchor.workspace.PpvEscrow as any;
-  const core = anchor.workspace.PpvCore as any;
+/**
+ * With `chain`, the same worlds run in process, on a clock the suite sets.
+ * PPV_CHAIN=svm does that for every suite; mutation qualification uses it.
+ */
+export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === "svm" ? svmChain() : undefined) {
+  const provider = chain?.provider ?? anchor.AnchorProvider.env();
+  if (!chain) anchor.setProvider(provider);
+  const escrow = chain?.escrow ?? (anchor.workspace.PpvEscrow as any);
+  const core = chain?.core ?? (anchor.workspace.PpvCore as any);
   const connection = provider.connection;
   const payer = (provider.wallet as anchor.Wallet).payer;
   const wallets = { buyer: Keypair.generate(), seller: Keypair.generate(), attacker: Keypair.generate() };
-  let mint: PublicKey;
 
   const pda = (program: PublicKey, ...seeds: (Buffer | Uint8Array)[]) =>
     PublicKey.findProgramAddressSync(seeds, program)[0];
@@ -68,7 +77,6 @@ export function harness() {
       const signature = await connection.requestAirdrop(wallet.publicKey, 100 * LAMPORTS_PER_SOL);
       await connection.confirmTransaction({ signature, ...latest }, "confirmed");
     }
-    mint = await createMint(connection, payer, payer.publicKey, null, 6, Keypair.generate(), commitment);
   }
 
   /** `Clock::unix_timestamp` as the program will read it. */
@@ -78,11 +86,13 @@ export function harness() {
   }
 
   async function waitPast(timestamp: number) {
+    if (chain) return chain.setTime(Math.max(await now(), timestamp + 1));
     while ((await now()) <= timestamp) await sleep(400);
   }
 
-  const tokenAccount = (owner: PublicKey) =>
+  const tokenAccount = (mint: PublicKey, owner: PublicKey) =>
     createAccount(connection, payer, mint, owner, Keypair.generate(), commitment);
+  const canonical = (mint: PublicKey, owner: PublicKey) => createAssociatedTokenAccountIdempotent(connection, payer, mint, owner, commitment);
   const balance = async (key: PublicKey) => (await getAccount(connection, key, "confirmed")).amount;
 
   async function open(kind: Kind, options: Options = {}) {
@@ -93,11 +103,14 @@ export function harness() {
     const vaultAuthority = pda(escrow.programId, Buffer.from("vault"), agreement.toBuffer());
     const vault = pda(escrow.programId, Buffer.from("vault_token"), agreement.toBuffer());
     const terms = pda(escrow.programId, Buffer.from("terms"), agreement.toBuffer());
-    // Each agreement has its own token accounts, so conservation is exact even
-    // when many run at once.
-    const buyerTokens = await tokenAccount(creator);
-    const sellerTokens = await tokenAccount(seller);
-    const attackerTokens = await tokenAccount(wallets.attacker.publicKey);
+    // Each agreement has its own mint and token accounts, so conservation is
+    // exact even when many run at once.
+    const mint = await createMint(connection, payer, payer.publicKey, null, 6, Keypair.generate(), commitment);
+    const buyerTokens = await tokenAccount(mint, creator);
+    const sellerTokens = await tokenAccount(mint, seller);
+    const buyerCanonical = await canonical(mint, creator);
+    const sellerCanonical = await canonical(mint, seller);
+    const attackerTokens = await tokenAccount(mint, wallets.attacker.publicKey);
     await mintTo(connection, payer, mint, buyerTokens, payer, AMOUNT, [], commitment);
 
     const type = kind === "escrow" ? { escrow: {} } : kind === "bounty" ? { bounty: {} } : { milestoneContract: {} };
@@ -111,16 +124,17 @@ export function harness() {
 
     const deadline = (await now()) + (options.deadline ?? DAY);
     const grace = options.grace ?? 0;
-    const review = options.review ?? 0;
+    const review = options.review ?? (options.release ? MIN_REVIEW : 0);
+    const policy: keyof typeof POLICIES = options.release ? "release" : "manual";
     const trancheDeadline = (i: number) => deadline + (options.trancheOffsets?.[i] ?? 0);
 
     const proof = (i: number) => pda(escrow.programId, Buffer.from("proof"), agreement.toBuffer(), u32(i));
-    const coreProof = (i: number) => {
+    const coreProof = (i: number, by: "buyer" | "seller" = "seller") => {
       const proofId = createHash("sha256")
         .update(Buffer.concat([Buffer.from("ppv:escrow:core-proof:v1"), agreement.toBuffer(), u32(i)]))
         .digest()
         .subarray(0, 16);
-      return pda(core.programId, Buffer.from("proof"), seller.toBuffer(), proofId);
+      return pda(core.programId, Buffer.from("proof"), wallets[by].publicKey.toBuffer(), proofId);
     };
     const milestone = (i: number) => pda(escrow.programId, Buffer.from("milestone"), agreement.toBuffer(), u32(i));
     const citation = (i: number | null) => ({
@@ -132,6 +146,29 @@ export function harness() {
     const submission = async (i: number) =>
       (await escrow.account.milestone.fetch(milestone(i), "confirmed")).submissionCount as number;
 
+    const proofCount = async () =>
+      (await escrow.account.escrowAgreement.fetch(agreement, "confirmed")).proofCount as number;
+    const submitProofBuilder = (i: number, by: "buyer" | "seller" = "seller", content = 12 + i) =>
+      escrow.methods.submitProof(Array(32).fill(content), Array(32).fill(0)).accounts({
+        submitter: key(by),
+        agreement,
+        proof: proof(i),
+        coreProof: coreProof(i, by),
+        coreEventAuthority: pda(core.programId, Buffer.from("__event_authority")),
+        ppvCoreProgram: core.programId,
+        systemProgram: SystemProgram.programId,
+      });
+    /**
+     * The evidence a delivery carries. By default the seller commits fresh
+     * evidence in the same transaction, so a refused delivery leaves nothing.
+     */
+    const delivering = async (builder: any, evidence?: number | null, by: "buyer" | "seller" = "seller") => {
+      if (evidence === null) return builder.accountsPartial({ evidence: null, coreProof: null });
+      const i = evidence ?? (await proofCount());
+      builder = builder.accountsPartial({ evidence: proof(i), coreProof: coreProof(i, by) });
+      return evidence === undefined ? builder.preInstructions([await submitProofBuilder(i).instruction()]) : builder;
+    };
+
     const world = {
       agreement,
       vault,
@@ -139,17 +176,21 @@ export function harness() {
       buyerTokens,
       sellerTokens,
       attackerTokens,
+      buyerCanonical,
+      sellerCanonical,
+      review,
       deadline,
       grace,
       proof,
+      coreProof,
       milestone,
       trancheDeadline,
 
-      propose: (actor: Actor = "buyer", at = deadline, g = grace, r = review) =>
-        signed(escrow.methods.proposeTerms(new BN(at), new BN(g), new BN(r)).accounts({ buyer: key(actor), agreement }), actor),
+      propose: (actor: Actor = "buyer", at = deadline, g = grace, r = review, p = policy) =>
+        signed(escrow.methods.proposeTerms(new BN(at), new BN(g), new BN(r), POLICIES[p]).accounts({ buyer: key(actor), agreement }), actor),
       accept: (
         actor: Actor = "seller",
-        over: { deadline?: number; grace?: number; review?: number; amount?: bigint; terms?: number[] } = {},
+        over: { deadline?: number; grace?: number; review?: number; policy?: keyof typeof POLICIES; amount?: bigint; terms?: number[] } = {},
       ) =>
         signed(
           escrow.methods
@@ -157,6 +198,7 @@ export function harness() {
               new BN(over.deadline ?? deadline),
               new BN(over.grace ?? grace),
               new BN(over.review ?? review),
+              POLICIES[over.policy ?? policy],
               new BN((over.amount ?? AMOUNT).toString()),
               over.terms ?? TERMS,
             )
@@ -191,22 +233,19 @@ export function harness() {
         ),
       select: () =>
         signed(escrow.methods.selectCounterparty(seller).accounts({ creator, agreement }), "buyer"),
-      complete: () => signed(escrow.methods.markCompleted().accounts({ seller, agreement }), "seller"),
-      submitProof: (i: number) =>
-        signed(
-          escrow.methods.submitProof(Array(32).fill(12), Array(32).fill(0)).accounts({
-            submitter: seller,
-            agreement,
-            proof: proof(i),
-            coreProof: coreProof(i),
-            coreEventAuthority: pda(core.programId, Buffer.from("__event_authority")),
-            ppvCoreProgram: core.programId,
-            systemProgram: SystemProgram.programId,
-          }),
-          "seller",
-        ),
+      /** `evidence`: an index already submitted, null for none, fresh by default. */
+      complete: async (evidence?: number | null, by: "buyer" | "seller" = "seller") =>
+        signed(await delivering(escrow.methods.markCompleted().accounts({ seller, agreement }), evidence, by), "seller"),
+      /** Returns the index of the new evidence. */
+      submitProof: async (by: "buyer" | "seller" = "seller", content?: number) => {
+        const i = await proofCount();
+        await signed(submitProofBuilder(i, by, content), by);
+        return i;
+      },
       approveProof: (i: number) =>
         signed(escrow.methods.approveProof().accounts({ decider: creator, agreement, proof: proof(i) }), "buyer"),
+      rejectProof: (i: number) =>
+        signed(escrow.methods.rejectProof().accounts({ decider: creator, agreement, proof: proof(i) }), "buyer"),
       revoke: (i: number) =>
         signed(core.methods.revokeProof().accounts({ authority: seller, proof: coreProof(i) }), "seller"),
       approve: (
@@ -221,8 +260,14 @@ export function harness() {
         ),
       settle: (actor: Actor = "seller", cite: number | null = null) =>
         signed(escrow.methods.settle().accounts({ signer: key(actor), ...custody, sellerTokenAccount: sellerTokens, ...citation(cite) }), actor),
-      dispute: (actor: Actor) =>
-        signed(escrow.methods.openDispute(Array(32).fill(5)).accounts({ party: key(actor), agreement }), actor),
+      /** `tranche` is what a milestone contract that releases after review must name. */
+      dispute: (actor: Actor, tranche: number | null = null) =>
+        signed(
+          escrow.methods
+            .openDispute(Array(32).fill(5))
+            .accounts({ party: key(actor), agreement, milestone: tranche === null ? null : milestone(tranche) }),
+          actor,
+        ),
       concede: (actor: "buyer" | "seller") =>
         signed(
           escrow.methods.resolveDispute().accounts({ signer: key(actor), ...custody, destination: actor === "buyer" ? sellerTokens : buyerTokens }),
@@ -230,15 +275,37 @@ export function harness() {
         ),
       refund: () =>
         signed(escrow.methods.refund().accounts({ seller, ...custody, buyerTokenAccount: buyerTokens }), "seller"),
-      expire: (actor: Actor = "attacker", destination: PublicKey = buyerTokens) =>
+      expire: (actor: Actor = "attacker", destination: PublicKey = buyerCanonical) =>
         signed(escrow.methods.expireAgreement().accounts({ caller: key(actor), ...custody, buyerTokenAccount: destination }), actor),
-      expireMilestone: (i: number, actor: Actor = "attacker", destination: PublicKey = buyerTokens) =>
+      expireMilestone: (i: number, actor: Actor = "attacker", destination: PublicKey = buyerCanonical) =>
         signed(
           escrow.methods.expireMilestone().accounts({ caller: key(actor), ...custody, milestone: milestone(i), buyerTokenAccount: destination }),
           actor,
         ),
-      submitMilestone: (i: number) =>
-        signed(escrow.methods.submitMilestone().accounts({ signer: seller, agreement, milestone: milestone(i) }), "seller"),
+      release: (evidence = 0, actor: Actor = "attacker", destination: PublicKey = sellerCanonical) =>
+        signed(
+          escrow.methods
+            .releaseAgreement()
+            .accounts({ caller: key(actor), ...custody, evidence: proof(evidence), coreProof: coreProof(evidence), sellerTokenAccount: destination }),
+          actor,
+        ),
+      releaseMilestone: (i: number, evidence: number, actor: Actor = "attacker", destination: PublicKey = sellerCanonical) =>
+        signed(
+          escrow.methods.releaseMilestone().accounts({
+            caller: key(actor),
+            ...custody,
+            milestone: milestone(i),
+            evidence: proof(evidence),
+            coreProof: coreProof(evidence),
+            sellerTokenAccount: destination,
+          }),
+          actor,
+        ),
+      submitMilestone: async (i: number, evidence?: number | null, by: "buyer" | "seller" = "seller") =>
+        signed(
+          await delivering(escrow.methods.submitMilestone().accounts({ signer: seller, agreement, milestone: milestone(i) }), evidence, by),
+          "seller",
+        ),
       approveMilestone: async (
         i: number,
         over: { submission?: number; amount?: bigint; recipient?: PublicKey; terms?: number[]; cite?: number | null; actor?: Actor } = {},
@@ -267,16 +334,17 @@ export function harness() {
           actor,
         ),
 
+      /** What each party holds, in either of its accounts. */
       balances: async () => ({
         vault: await balance(vault),
-        buyer: await balance(buyerTokens),
-        seller: await balance(sellerTokens),
+        buyer: (await balance(buyerTokens)) + (await balance(buyerCanonical)),
+        seller: (await balance(sellerTokens)) + (await balance(sellerCanonical)),
         attacker: await balance(attackerTokens),
       }),
       account: () => escrow.account.escrowAgreement.fetch(agreement, "confirmed"),
       /** Every account an action could change. */
       observe: async () => {
-        const keys = [agreement, terms, vault, buyerTokens, sellerTokens, attackerTokens, proof(0), proof(1), milestone(0), milestone(1)];
+        const keys = [agreement, terms, vault, buyerTokens, sellerTokens, buyerCanonical, sellerCanonical, attackerTokens, proof(0), proof(1), proof(2), milestone(0), milestone(1)];
         const infos = await connection.getMultipleAccountsInfo(keys, "confirmed");
         return infos.map((info) => info?.data.toString("base64") ?? "-").join("|");
       },

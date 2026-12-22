@@ -86,6 +86,7 @@ export function agreementAddresses(
 
 export type Fixture = {
   escrow: any;
+  core: any;
   connection: Connection;
   payer: Keypair;
   mint: PublicKey;
@@ -275,7 +276,7 @@ export async function buildFixture(
     0,
   );
   await escrow.methods
-    .proposeTerms(DEADLINE, new BN(0), new BN(0))
+    .proposeTerms(DEADLINE, new BN(0), new BN(0), { manual: {} })
     .accounts({ buyer: outsider.publicKey, agreement: unrelatedContract.agreement })
     .signers([outsider])
     .rpc({ commitment: "confirmed" });
@@ -307,6 +308,7 @@ export async function buildFixture(
 
   return {
     escrow,
+    core: anchor.workspace.PpvCore as any,
     connection,
     payer,
     mint,

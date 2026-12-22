@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Removes one authorization or expiry guard from a program tree.
+"""Removes one authorization, expiry or conditional-settlement guard from a program tree.
 
     python3 -I tests/harness/mutate.py <tree> <mutant>
+    python3 -I tests/harness/mutate.py --list
 
 Matching ignores whitespace, so rustfmt re-wrapping does not silently skip a
 mutant, and a pattern that matches anything but the expected number of times is
@@ -15,6 +16,9 @@ M = "state/milestone.rs"
 T = "state/terms.rs"
 IM = "instructions/milestone.rs"
 IT = "instructions/terms.rs"
+P = "state/proof.rs"
+R = "instructions/release.rs"
+D = "instructions/open_dispute.rs"
 
 MUTANTS = {
     # LB-01: who may authorize a payment, and what the authorization binds.
@@ -48,8 +52,8 @@ MUTANTS = {
     "M4": ("instructions/mark_completed.rs", "require!(terms.is_accepted(), EscrowError::TermsNotAccepted);", ""),
     "M5": (IT, "EscrowError::CounterpartyNotAssigned ); require_keys_eq!(signer, agreement.counterparty, EscrowError::NotTheSeller);",
            "EscrowError::CounterpartyNotAssigned);"),
-    "M6": (T, "deadline == self.delivery_deadline && grace == self.grace_seconds && review == self.review_seconds,",
-           "true || (deadline, grace, review) == (0, 0, 0),"),
+    "M6": (T, "deadline == self.delivery_deadline && grace == self.grace_seconds && review == self.review_seconds &&",
+           "(true || (deadline, grace, review) == (0, 0, 0)) &&"),
     "M7": (IT, "amount == agreement.amount && terms_hash == agreement.terms_hash,", "true || (amount == 0 && terms_hash == [0; 32]),"),
     "M8": (IT, "agreement.milestone_total == agreement.amount,", "true,"),
     "M9": (A, "!self.is_milestone_contract(), EscrowError::WrongAgreementType ); require!(self.state == AgreementState::Funded, EscrowError::BadState);",
@@ -74,10 +78,44 @@ MUTANTS = {
             "require!(self.is_accepted(), EscrowError::TermsNotAccepted);"),
     "M23": (T, "EscrowError::TermsMismatch ); self.require_window_open(self.delivery_deadline, now) } pub fn record_extension",
             "EscrowError::TermsMismatch ); Ok(()) } pub fn record_extension"),
-    "M24": (A, "&& self.state_changed_at > effective_deadline", ""),
+    "M24": (A, "&& self.state_changed_at > due_at", ""),
     "M27": ("instructions/expire.rs", "refunded_by: Pubkey::default(),", "refunded_by: caller,", 2),
     "M25": ("instructions/open_dispute.rs", "terms.require_window_open(terms.delivery_deadline, Clock::get()?.unix_timestamp)?;", ""),
-    "M26": (A, "|| (self.state == AgreementState::Disputed && self.state_changed_at > effective_deadline)", ""),
+    "M26": (A, "|| (self.state == AgreementState::Disputed && self.state_changed_at > due_at)", ""),
+    # LB-04A: delivery evidence, and payment after an unanswered review.
+    "C1": (T, "require!( policy == SettlementPolicy::Manual || review >= MIN_RELEASE_REVIEW_SECONDS, EscrowError::ReviewTooShort );", ""),
+    "C2": (T, "&& policy == self.settlement_policy", ""),
+    "C3": ("instructions/fund.rs", "|| terms.releases_after_review()", ""),
+    "C4": (T, "require!( self.releases_after_review(), EscrowError::ReleaseNotAuthorized );", ""),
+    "C5": ("instructions/delivery.rs", "(None, None) if !agreement.requires_terms() => Ok(None),", "(None, None) => Ok(None),"),
+    "C6": (P, "require_keys_eq!( self.submitter, agreement.counterparty, EscrowError::EvidenceNotFromSeller );", ""),
+    "C7": (P, "require!( self.status != ProofStatus::Rejected, EscrowError::EvidenceRejected );", ""),
+    "C8": (P, "EscrowError::EvidenceAlreadyUsed ); self.require_live_core_commitment(core)", "EscrowError::EvidenceAlreadyUsed ); let _ = core; Ok(())"),
+    "C9": (P, "require!( self.delivered_submission == 0, EscrowError::EvidenceAlreadyUsed );", ""),
+    "C10": (P, "core: &CoreCommitment, ) -> Result<()> { require_keys_eq!( self.agreement, *agreement_key, EscrowError::ProofAgreementMismatch ); require_keys_eq!( self.submitter, agreement.counterparty,",
+            "core: &CoreCommitment, ) -> Result<()> { let _ = agreement_key; require_keys_eq!( self.submitter, agreement.counterparty,"),
+    "C11a": (T, "require!(now > review_deadline, EscrowError::ReviewNotEnded);", ""),
+    "C11b": (T, "now > review_deadline, EscrowError::ReviewNotEnded", "now >= review_deadline, EscrowError::ReviewNotEnded"),
+    "C12a": (D, "terms.require_review_open(delivered_at, now)", "{ let _ = (delivered_at, now); Ok(()) }"),
+    "C12b": (T, "now <= self.review_deadline(delivered_at)?, EscrowError::ReviewEnded", "now < self.review_deadline(delivered_at)?, EscrowError::ReviewEnded"),
+    "C13": (A, "!self.is_milestone_contract(), EscrowError::WrongAgreementType ); require!( self.state == AgreementState::Completed, EscrowError::BadState ); Ok(()) }",
+            "!self.is_milestone_contract(), EscrowError::WrongAgreementType ); require!( matches!(self.state, AgreementState::Completed | AgreementState::Disputed), EscrowError::BadState ); Ok(()) }"),
+    "C14a": (P, "require!( self.status != ProofStatus::Rejected || self.decided_at > review_deadline, EscrowError::EvidenceRejected );", "let _ = review_deadline;"),
+    "C14b": (P, "|| self.decided_at > review_deadline", "|| review_deadline == i64::MIN"),
+    "C15": (P, "review_deadline, EscrowError::EvidenceRejected ); self.require_live_core_commitment(core)", "review_deadline, EscrowError::EvidenceRejected ); let _ = core; Ok(())"),
+    "C16": (P, "self.delivered_submission != 0 && self.delivered_submission == submission && self.delivered_milestone == milestone", "true || (milestone, submission) == (0, 0)"),
+    "C17": (R, "constraint = seller_token_account.owner == agreement.counterparty @ EscrowError::DestinationNotOwnedBySeller,", "", 2),
+    "C18": ("instructions/custody.rs", "require_keys_eq!( *destination, associated, EscrowError::DestinationNotCanonical );", "let _ = (destination, associated);"),
+    "C19a": (R, "let previous_state = agreement.record_settled(now);", "let previous_state = agreement.state;"),
+    "C19b": (R, "let previous_state = milestone.record_settled(proof, now);", "let previous_state = milestone.state;"),
+    "C20a": (D, "require!( agreement.state == AgreementState::Completed, EscrowError::NothingDelivered );", ""),
+    "C20b": (M, "MilestoneState::Pending if self.submission_count > 0 => Ok(None), _ => err!(EscrowError::NothingDelivered),", "_ => Ok(None),"),
+    "C21": (D, "seeds = [ MILESTONE_SEED, agreement.key().as_ref(), &milestone.milestone_index.to_le_bytes() ], bump = milestone.bump,",
+            "constraint = milestone.agreement != Pubkey::default(),"),
+    "C22": (IM, ".require_review_open(ctx.accounts.milestone.submitted_at, now)?;", ";"),
+    "C23": (P, "&& self.delivered_submission == submission", "&& submission != 0"),
+    "C24": (P, "&& self.delivered_milestone == milestone", "&& milestone != u32::MAX - 1"),
+    "C25": (R, "ctx.accounts .agreement .require_tranche_undisputed(review_deadline)?;", ""),
 }
 
 
@@ -102,4 +140,7 @@ def main(tree, name):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--list"]:
+        print("\n".join(MUTANTS))
+        sys.exit()
     main(sys.argv[1], sys.argv[2])

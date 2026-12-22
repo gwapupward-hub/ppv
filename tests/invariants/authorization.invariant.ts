@@ -202,9 +202,9 @@ describe("OF-ESC-01 authorization invariants", () => {
             await w.select();
             await w.accept();
           }
-          await w.submitProof(0);
+          await w.submitProof();
           await w.approveProof(0);
-          await w.submitProof(1);
+          await w.submitProof();
           const m: Model = { type, state: "funded", approved: null, tranches: ["pending", "pending"], paid: 0n, buyerAuthorized: 0n };
           const [approve, settle, pay] = strikes;
           const delivery = [probes.early, { kind: "complete" }, probes.stranger, probes.wrong, probes.unapproved]

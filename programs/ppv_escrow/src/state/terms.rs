@@ -8,12 +8,17 @@
 use anchor_lang::prelude::*;
 
 use crate::errors::EscrowError;
+use crate::state::enums::SettlementPolicy;
 
 pub const TERMS_SCHEMA_VERSION: u8 = 1;
 
 /// No deadline or review period may reach further than this from the moment it
 /// is agreed. Without a bound, "never" could be written as a very large number.
 pub const MAX_HORIZON_SECONDS: i64 = 365 * 24 * 60 * 60;
+
+/// The shortest review that may end in a release. A buyer cannot agree, by
+/// oversight or by a client's default, to a review it has no time to perform.
+pub const MIN_RELEASE_REVIEW_SECONDS: i64 = 72 * 60 * 60;
 
 /// A separate account rather than new fields on the agreement: existing
 /// agreement accounts keep their size and need no migration.
@@ -29,13 +34,13 @@ pub struct AgreementTerms {
     pub accepted_version: u32,
     pub delivery_deadline: i64,
     pub grace_seconds: i64,
-    /// Recorded and accepted, but its expiry moves no money. See the MAEP
-    /// specification: the outcome of buyer silence is not yet decided.
+    /// Runs from each delivery. What its end means is `settlement_policy`.
     pub review_seconds: i64,
     /// A buyer-proposed longer grace awaiting the seller, or zero.
     pub proposed_grace_seconds: i64,
     pub accepted_at: i64,
-    pub reserved: [u8; 32],
+    pub settlement_policy: SettlementPolicy,
+    pub reserved: [u8; 31],
 }
 
 impl AgreementTerms {
@@ -66,11 +71,55 @@ impl AgreementTerms {
         Ok(())
     }
 
-    pub fn require_valid(deadline: i64, grace: i64, review: i64, now: i64) -> Result<()> {
+    pub fn releases_after_review(&self) -> bool {
+        self.settlement_policy == SettlementPolicy::ReleaseAfterReview
+    }
+
+    /// The last second at which the buyer may still object to a delivery.
+    pub fn review_deadline(&self, delivered_at: i64) -> Result<i64> {
+        Ok(delivered_at
+            .checked_add(self.review_seconds)
+            .ok_or(EscrowError::Overflow)?)
+    }
+
+    /// The buyer objects while `now <= review deadline`; a release needs
+    /// `now > review deadline`. An objection cannot follow the moment the
+    /// payment became due, so it cannot be used to outrun the payment.
+    pub fn require_review_open(&self, delivered_at: i64, now: i64) -> Result<()> {
+        require!(
+            !self.releases_after_review() || now <= self.review_deadline(delivered_at)?,
+            EscrowError::ReviewEnded
+        );
+        Ok(())
+    }
+
+    /// Returns the review deadline that has passed.
+    pub fn require_releasable(&self, delivered_at: i64, now: i64) -> Result<i64> {
+        require!(self.is_accepted(), EscrowError::TermsNotAccepted);
+        require!(
+            self.releases_after_review(),
+            EscrowError::ReleaseNotAuthorized
+        );
+        let review_deadline = self.review_deadline(delivered_at)?;
+        require!(now > review_deadline, EscrowError::ReviewNotEnded);
+        Ok(review_deadline)
+    }
+
+    pub fn require_valid(
+        deadline: i64,
+        grace: i64,
+        review: i64,
+        policy: SettlementPolicy,
+        now: i64,
+    ) -> Result<()> {
         require!(deadline > now && grace >= 0, EscrowError::InvalidDeadline);
         require!(
             (0..=MAX_HORIZON_SECONDS).contains(&review),
             EscrowError::InvalidDeadline
+        );
+        require!(
+            policy == SettlementPolicy::Manual || review >= MIN_RELEASE_REVIEW_SECONDS,
+            EscrowError::ReviewTooShort
         );
         let end = deadline
             .checked_add(grace)
@@ -89,13 +138,15 @@ impl AgreementTerms {
         deadline: i64,
         grace: i64,
         review: i64,
+        policy: SettlementPolicy,
         now: i64,
     ) -> Result<()> {
         require!(!self.is_accepted(), EscrowError::TermsAlreadyAccepted);
         require!(
             deadline == self.delivery_deadline
                 && grace == self.grace_seconds
-                && review == self.review_seconds,
+                && review == self.review_seconds
+                && policy == self.settlement_policy,
             EscrowError::TermsMismatch
         );
         self.require_window_open(self.delivery_deadline, now)
@@ -164,7 +215,8 @@ mod tests {
             review_seconds: 50,
             proposed_grace_seconds: 0,
             accepted_at: NOW,
-            reserved: [0; 32],
+            settlement_policy: SettlementPolicy::Manual,
+            reserved: [0; 31],
         }
     }
 
@@ -179,7 +231,8 @@ mod tests {
 
     #[test]
     fn deadlines_are_bounded() {
-        let ok = |d, g, r| AgreementTerms::require_valid(d, g, r, NOW).is_ok();
+        let ok =
+            |d, g, r| AgreementTerms::require_valid(d, g, r, SettlementPolicy::Manual, NOW).is_ok();
         assert!(ok(NOW + 1, 0, 0));
         assert!(ok(NOW + MAX_HORIZON_SECONDS, 0, MAX_HORIZON_SECONDS));
         assert!(!ok(NOW, 0, 0));
@@ -194,13 +247,68 @@ mod tests {
     fn acceptance_is_bound_to_the_values_and_happens_once() {
         let mut t = terms();
         t.accepted_version = 0;
-        assert!(t.require_acceptable(NOW + 100, 10, 50, NOW).is_ok());
-        assert!(t.require_acceptable(NOW + 101, 10, 50, NOW).is_err());
-        assert!(t.require_acceptable(NOW + 100, 11, 50, NOW).is_err());
-        assert!(t.require_acceptable(NOW + 100, 10, 49, NOW).is_err());
-        assert!(t.require_acceptable(NOW + 100, 10, 50, NOW + 111).is_err());
+        assert!(t
+            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, NOW)
+            .is_ok());
+        assert!(t
+            .require_acceptable(NOW + 101, 10, 50, SettlementPolicy::Manual, NOW)
+            .is_err());
+        assert!(t
+            .require_acceptable(NOW + 100, 11, 50, SettlementPolicy::Manual, NOW)
+            .is_err());
+        assert!(t
+            .require_acceptable(NOW + 100, 10, 49, SettlementPolicy::Manual, NOW)
+            .is_err());
+        assert!(t
+            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, NOW + 111)
+            .is_err());
         t.record_accepted(NOW);
-        assert!(t.require_acceptable(NOW + 100, 10, 50, NOW).is_err());
+        assert!(t
+            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, NOW)
+            .is_err());
+    }
+
+    #[test]
+    fn a_release_needs_a_real_review_period() {
+        let ok = |review| {
+            AgreementTerms::require_valid(
+                NOW + 1,
+                0,
+                review,
+                SettlementPolicy::ReleaseAfterReview,
+                NOW,
+            )
+            .is_ok()
+        };
+        assert!(!ok(0));
+        assert!(!ok(MIN_RELEASE_REVIEW_SECONDS - 1));
+        assert!(ok(MIN_RELEASE_REVIEW_SECONDS));
+    }
+
+    #[test]
+    fn the_policy_is_part_of_what_the_seller_accepts() {
+        let mut t = terms();
+        t.accepted_version = 0;
+        let policy = SettlementPolicy::ReleaseAfterReview;
+        assert!(t
+            .require_acceptable(NOW + 100, 10, 50, policy, NOW)
+            .is_err());
+    }
+
+    #[test]
+    fn objection_and_release_never_overlap() {
+        let mut t = terms();
+        // Without the policy an objection has no last moment and nothing is
+        // ever released.
+        assert!(t.require_review_open(NOW, i64::MAX).is_ok());
+        assert!(t.require_releasable(NOW, i64::MAX).is_err());
+        t.settlement_policy = SettlementPolicy::ReleaseAfterReview;
+        for (now, open) in [(NOW + 49, true), (NOW + 50, true), (NOW + 51, false)] {
+            assert_eq!(t.require_review_open(NOW, now).is_ok(), open);
+            assert_eq!(t.require_releasable(NOW, now).is_ok(), !open);
+        }
+        t.accepted_version = 0;
+        assert!(t.require_releasable(NOW, NOW + 51).is_err());
     }
 
     #[test]

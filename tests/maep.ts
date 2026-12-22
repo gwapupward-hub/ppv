@@ -221,7 +221,7 @@ describe("LB-02 MAEP and permissionless expiry", () => {
     });
 
     it("[M27] an expiry is not recorded as anyone's voluntary refund", async () => {
-      const connection = anchor.getProvider().connection;
+      const connection = h.escrow.provider.connection;
       const w = await funded("escrow", { deadline: SOON });
       await h.waitPast(w.deadline);
       const signature = await w.expire("seller");
@@ -368,9 +368,9 @@ describe("LB-02 MAEP and permissionless expiry", () => {
       silent = await funded("escrow", { deadline: SOON, review: 1 });
       await silent.complete();
       fraud = await funded("escrow", { deadline: SOON });
-      await fraud.complete(); // nothing was actually delivered
+      await fraud.complete(); // evidence of nothing the buyer asked for
       staller = await funded("milestone", { deadline: SOON });
-      await staller.submitMilestone(0); // an empty submission
+      await staller.submitMilestone(0); // evidence that does not match the work
       lastSecond = await funded("escrow", { deadline: SOON });
       abuser = await funded("escrow", { deadline: SOON });
       await h.waitPast(lastSecond.deadline - 4);
@@ -392,7 +392,7 @@ describe("LB-02 MAEP and permissionless expiry", () => {
       await refuses(fraud, () => fraud.settle("seller"), "SettlementNotApproved");
     });
 
-    it("an empty submission locks only its own tranche (RESIDUAL)", async () => {
+    it("a worthless submission locks only its own tranche (RESIDUAL)", async () => {
       await refuses(staller, () => staller.expireMilestone(0), "NotExpirable");
       await staller.expireMilestone(1);
       assert.equal((await staller.balances()).buyer, TRANCHE);
@@ -416,9 +416,9 @@ describe("LB-02 MAEP and permissionless expiry", () => {
 
     it("evidence revoked after approval removes the citation, not the payment", async () => {
       const w = await funded();
-      await w.submitProof(0);
+      await w.submitProof();
       await w.approveProof(0);
-      await w.complete();
+      await w.complete(0);
       await w.approve("buyer", { cite: 0 });
       await w.revoke(0);
       await w.settle("seller");

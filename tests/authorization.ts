@@ -54,10 +54,10 @@ describe("LB-01 settlement authorization (OF-ESC-01, OF-ESC-02, D5)", () => {
 
   it("[G4] an approval cannot be replaced or repeated", async () => {
     const w = await delivered();
-    await w.submitProof(0);
-    await w.approveProof(0);
+    const p = await w.submitProof();
+    await w.approveProof(p);
     await w.approve();
-    await refuses(w, () => w.approve("buyer", { cite: 0 }), "SettlementAlreadyApproved");
+    await refuses(w, () => w.approve("buyer", { cite: p }), "SettlementAlreadyApproved");
   });
 
   it("[G5] the approval is bound to the amount", async () => {
@@ -76,11 +76,9 @@ describe("LB-01 settlement authorization (OF-ESC-01, OF-ESC-02, D5)", () => {
   });
 
   it("[G8] settlement cannot cite evidence the buyer did not name", async () => {
-    const w = await delivered();
-    for (const i of [0, 1]) {
-      await w.submitProof(i);
-      await w.approveProof(i);
-    }
+    const w = await delivered(); // carries evidence 0
+    await w.submitProof();
+    for (const i of [0, 1]) await w.approveProof(i);
     await w.approve("buyer", { cite: 0 });
     await refuses(w, () => w.settle("seller", 1), "ApprovedEvidenceMismatch");
     await w.settle("seller", 0);
@@ -88,7 +86,6 @@ describe("LB-01 settlement authorization (OF-ESC-01, OF-ESC-02, D5)", () => {
 
   it("[G9] approval cannot rest on unapproved or revoked evidence", async () => {
     const w = await delivered();
-    await w.submitProof(0);
     await refuses(w, () => w.approve("buyer", { cite: 0 }), "ProofNotApproved");
     await w.approveProof(0);
     await w.revoke(0);
@@ -97,7 +94,6 @@ describe("LB-01 settlement authorization (OF-ESC-01, OF-ESC-02, D5)", () => {
 
   it("revoking approved evidence removes the citation, not the payment", async () => {
     const w = await delivered();
-    await w.submitProof(0);
     await w.approveProof(0);
     await w.approve("buyer", { cite: 0 });
     await w.revoke(0);
@@ -179,10 +175,10 @@ describe("LB-01 settlement authorization (OF-ESC-01, OF-ESC-02, D5)", () => {
     const w = await h.open("milestone");
     await w.fund();
     for (const i of [0, 1]) {
-      await w.submitProof(i);
+      await w.submitProof();
       await w.approveProof(i);
     }
-    await w.submitMilestone(0);
+    await w.submitMilestone(0, 0);
     await w.approveMilestone(0, { cite: 0 });
     await refuses(w, () => w.settleMilestone(0, "seller", 1), "ApprovedEvidenceMismatch");
     await w.settleMilestone(0, "seller", 0);

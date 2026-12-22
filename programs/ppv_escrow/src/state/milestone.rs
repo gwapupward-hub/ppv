@@ -139,6 +139,28 @@ impl Milestone {
         Ok(())
     }
 
+    /// Delivered and not answered. An approved tranche is paid by
+    /// `settle_milestone`, a rejected one is not delivered any more.
+    pub fn require_releasable(&self, agreement_key: &Pubkey) -> Result<()> {
+        self.require_belongs_to(agreement_key)?;
+        require!(
+            self.state == MilestoneState::Submitted,
+            EscrowError::MilestoneBadState
+        );
+        Ok(())
+    }
+
+    /// A tranche there can be a disagreement about: delivered, or delivered and
+    /// rejected. Returns when it was delivered if it still awaits an answer.
+    pub fn require_contestable(&self, agreement_key: &Pubkey) -> Result<Option<i64>> {
+        self.require_belongs_to(agreement_key)?;
+        match self.state {
+            MilestoneState::Submitted => Ok(Some(self.submitted_at)),
+            MilestoneState::Pending if self.submission_count > 0 => Ok(None),
+            _ => err!(EscrowError::NothingDelivered),
+        }
+    }
+
     /// Only a tranche the seller never submitted may expire. A rejected
     /// submission was still a delivery the buyer cannot take back alone.
     pub fn require_expirable(&self, agreement_key: &Pubkey) -> Result<()> {

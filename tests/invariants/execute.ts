@@ -10,6 +10,7 @@ import type {
 } from "./actions";
 import type { AgreementAddresses, Fixture } from "./fixture";
 import { DEADLINE } from "./fixture";
+import { withEvidence } from "../harness/evidence";
 import { allocationFor } from "./model";
 
 /**
@@ -202,13 +203,10 @@ export async function executeAction(
       );
 
     case "complete":
-      return send(() =>
-        escrow.methods
-          .markCompleted()
-          .accounts({ seller: signer.publicKey, agreement })
-          .signers([signer])
-          .rpc({ commitment: "confirmed" }),
-      );
+      return send(async () => {
+        const call = escrow.methods.markCompleted().accounts({ seller: signer.publicKey, agreement }).signers([signer]);
+        return (await withEvidence(escrow, fixture.core, call, agreement, signer.publicKey)).rpc({ commitment: "confirmed" });
+      });
 
     case "approveSettlement":
       return send(async () => {
@@ -275,7 +273,7 @@ export async function executeAction(
           // A non-zero reason hash: the program refuses an all-zero one, and a
           // dispute refused on its hash would never exercise the state gate.
           .openDispute(Array<number>(32).fill(5))
-          .accounts({ party: signer.publicKey, agreement })
+          .accounts({ party: signer.publicKey, agreement, milestone: null })
           .signers([signer])
           .rpc({ commitment: "confirmed" }),
       );
@@ -324,17 +322,13 @@ export async function executeAction(
     }
 
     case "submitMilestone":
-      return send(() =>
-        escrow.methods
+      return send(async () => {
+        const call = escrow.methods
           .submitMilestone()
-          .accounts({
-            signer: signer.publicKey,
-            agreement,
-            milestone: milestoneFor(fixture, world, action),
-          })
-          .signers([signer])
-          .rpc({ commitment: "confirmed" }),
-      );
+          .accounts({ signer: signer.publicKey, agreement, milestone: milestoneFor(fixture, world, action) })
+          .signers([signer]);
+        return (await withEvidence(escrow, fixture.core, call, agreement, signer.publicKey)).rpc({ commitment: "confirmed" });
+      });
 
     case "approveMilestone":
       return send(async () => {
@@ -423,7 +417,7 @@ async function acceptIfDue(fixture: Fixture, agreement: PublicKey): Promise<void
   const current = await escrow.account.agreementTerms.fetch(terms, "confirmed");
   if (current.acceptedVersion !== 0) return;
   await escrow.methods
-    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), account.amount, account.termsHash)
+    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), { manual: {} }, account.amount, account.termsHash)
     .accounts({ signer: seller.publicKey, agreement })
     .signers([seller])
     .rpc({ commitment: "confirmed" });

@@ -57,7 +57,8 @@ mod tests {
             + 1                   // status
             + 8 * 2               // created + decided
             + 32                  // decided by
-            + 32; // reserved
+            + 4 * 2               // delivered milestone + submission
+            + 24; // reserved
         assert_eq!(Proof::INIT_SPACE, expected);
         // Was 215 while this account carried its own copy of the content and
         // metadata hashes. Unifying on ppv_core traded those 64 bytes for one

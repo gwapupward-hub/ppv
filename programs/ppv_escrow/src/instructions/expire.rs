@@ -10,7 +10,7 @@ use crate::constants::{
 };
 use crate::errors::EscrowError;
 use crate::events::{ObligationExpired, RefundExecuted};
-use crate::instructions::custody::pay_out_of_vault;
+use crate::instructions::custody::{pay_out_of_vault, require_canonical_destination};
 use crate::state::{AgreementTerms, EscrowAgreement, Milestone};
 
 #[event_cpi]
@@ -66,6 +66,12 @@ pub fn handle_expire_agreement(ctx: Context<ExpireAgreement>) -> Result<()> {
 
     let amount = ctx.accounts.agreement.remaining();
     let agreement_key = ctx.accounts.agreement.key();
+    require_canonical_destination(
+        &ctx.accounts.caller.key(),
+        &ctx.accounts.agreement.creator,
+        &ctx.accounts.mint.key(),
+        &ctx.accounts.buyer_token_account.key(),
+    )?;
     pay_out_of_vault(
         &ctx.accounts.token_program,
         &mut ctx.accounts.vault,
@@ -173,13 +179,19 @@ pub fn handle_expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
     let effective_deadline = ctx.accounts.terms.effective_deadline(deadline)?;
     ctx.accounts
         .agreement
-        .require_milestone_expirable(effective_deadline)?;
+        .require_tranche_undisputed(effective_deadline)?;
 
     let amount = ctx.accounts.milestone.amount;
     require!(
         amount <= ctx.accounts.agreement.remaining(),
         EscrowError::CustodyMismatch
     );
+    require_canonical_destination(
+        &ctx.accounts.caller.key(),
+        &ctx.accounts.agreement.creator,
+        &ctx.accounts.mint.key(),
+        &ctx.accounts.buyer_token_account.key(),
+    )?;
     pay_out_of_vault(
         &ctx.accounts.token_program,
         &mut ctx.accounts.vault,

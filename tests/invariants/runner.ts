@@ -190,7 +190,7 @@ export class InvariantRunner {
       .signers([fixture.buyer])
       .rpc({ commitment: "confirmed" });
     await fixture.escrow.methods
-      .proposeTerms(DEADLINE, new BN(0), new BN(0))
+      .proposeTerms(DEADLINE, new BN(0), new BN(0), { manual: {} })
       .accounts({ buyer: fixture.buyer.publicKey, agreement: derived.agreement })
       .signers([fixture.buyer])
       .rpc({ commitment: "confirmed" });

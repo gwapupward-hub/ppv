@@ -6,10 +6,11 @@ use crate::constants::{
 };
 use crate::errors::EscrowError;
 use crate::events::{
-    MilestoneApprovalBound, MilestoneApproved, MilestoneCreated, MilestoneRejected,
-    MilestoneSettled, MilestoneSubmitted, SettlementExecuted,
+    DeliveryRecorded, MilestoneApprovalBound, MilestoneApproved, MilestoneCreated,
+    MilestoneRejected, MilestoneSettled, MilestoneSubmitted, SettlementExecuted,
 };
 use crate::instructions::custody::pay_out_of_vault;
+use crate::instructions::delivery::bind_delivery_evidence;
 use crate::instructions::settlement_proof::require_cited_proof;
 use crate::state::{
     AgreementTerms, EscrowAgreement, Milestone, Proof, MAX_HORIZON_SECONDS,
@@ -112,7 +113,41 @@ pub fn handle_create_milestone(
     Ok(())
 }
 
-/// Submission and rejection move a milestone and nothing else.
+/// Submission moves a milestone and binds the seller's evidence to it.
+#[event_cpi]
+#[derive(Accounts)]
+pub struct SubmitMilestone<'info> {
+    pub signer: Signer<'info>,
+    #[account(
+        seeds = [
+            AGREEMENT_SEED,
+            agreement.creator.as_ref(),
+            &agreement.agreement_id.to_le_bytes()
+        ],
+        bump = agreement.bump,
+    )]
+    pub agreement: Box<Account<'info, EscrowAgreement>>,
+    #[account(
+        mut,
+        seeds = [
+            MILESTONE_SEED,
+            agreement.key().as_ref(),
+            &milestone.milestone_index.to_le_bytes()
+        ],
+        bump = milestone.bump,
+    )]
+    pub milestone: Box<Account<'info, Milestone>>,
+    #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
+    pub terms: Option<Account<'info, AgreementTerms>>,
+    /// The seller's evidence of this submission. Optional only for agreements
+    /// that predate the requirement.
+    #[account(mut)]
+    pub evidence: Option<Box<Account<'info, Proof>>>,
+    /// CHECK: validated in `bind_delivery_evidence`.
+    pub core_proof: Option<UncheckedAccount<'info>>,
+}
+
+/// Rejection moves a milestone and nothing else.
 #[event_cpi]
 #[derive(Accounts)]
 pub struct UpdateMilestone<'info> {
@@ -169,7 +204,7 @@ pub struct ApproveMilestone<'info> {
     pub core_proof: Option<UncheckedAccount<'info>>,
 }
 
-pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
+pub fn handle_submit_milestone(ctx: Context<SubmitMilestone>) -> Result<()> {
     let signer = ctx.accounts.signer.key();
     let agreement_key = ctx.accounts.agreement.key();
     ctx.accounts.agreement.require_milestone_active()?;
@@ -178,6 +213,7 @@ pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
         .require_submittable(&ctx.accounts.agreement, &agreement_key, &signer)?;
 
     let now = Clock::get()?.unix_timestamp;
+    let mut review_deadline = None;
     if ctx.accounts.agreement.requires_terms() {
         let terms = ctx
             .accounts
@@ -190,6 +226,9 @@ pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
         if ctx.accounts.milestone.submission_count == 0 {
             terms.require_window_open(ctx.accounts.milestone.delivery_deadline, now)?;
         }
+        if terms.releases_after_review() {
+            review_deadline = Some(terms.review_deadline(now)?);
+        }
     }
     let agreement = &ctx.accounts.agreement;
     let (creator, counterparty, agreement_state) =
@@ -197,6 +236,30 @@ pub fn handle_submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
 
     let milestone = &mut ctx.accounts.milestone;
     let previous_state = milestone.record_submitted(now);
+    let submission = milestone.submission_count;
+    let milestone_key = milestone.key();
+    let evidence = bind_delivery_evidence(
+        &mut ctx.accounts.evidence,
+        &ctx.accounts.core_proof,
+        &ctx.accounts.agreement,
+        &agreement_key,
+        ctx.accounts.milestone.milestone_index,
+        submission,
+    )?
+    .map(|proof| proof.core_proof);
+    if let (Some(core_proof), Some(proof)) = (evidence, ctx.accounts.evidence.as_ref()) {
+        emit_cpi!(DeliveryRecorded {
+            agreement: agreement_key,
+            milestone: Some(milestone_key),
+            proof: proof.key(),
+            core_proof,
+            seller: signer,
+            submission,
+            review_deadline,
+            timestamp: now,
+        });
+    }
+    let milestone = &ctx.accounts.milestone;
 
     emit_cpi!(MilestoneSubmitted {
         agreement: agreement_key,
@@ -284,6 +347,14 @@ pub fn handle_reject_milestone(ctx: Context<UpdateMilestone>, submission: u32) -
     ctx.accounts.milestone.require_submission(submission)?;
 
     let now = Clock::get()?.unix_timestamp;
+    if ctx.accounts.agreement.requires_terms() {
+        // Once the tranche is due for release, rejecting it is too late.
+        ctx.accounts
+            .terms
+            .as_ref()
+            .ok_or(EscrowError::TermsRequired)?
+            .require_review_open(ctx.accounts.milestone.submitted_at, now)?;
+    }
     let agreement = &ctx.accounts.agreement;
     let (creator, counterparty, agreement_state) =
         (agreement.creator, agreement.counterparty, agreement.state);

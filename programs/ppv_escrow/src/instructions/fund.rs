@@ -58,13 +58,14 @@ pub fn handle_fund(ctx: Context<Fund>) -> Result<()> {
     }
 
     // No money enters without an agreed way out. An unassigned bounty has no
-    // one to accept yet; its winner accepts before delivering.
+    // one to accept yet; its winner accepts before delivering. A release after
+    // review is only ever agreed by both parties before the money arrives.
     let terms = ctx
         .accounts
         .terms
         .as_ref()
         .ok_or(EscrowError::TermsRequired)?;
-    if ctx.accounts.agreement.has_counterparty() {
+    if ctx.accounts.agreement.has_counterparty() || terms.releases_after_review() {
         require!(terms.is_accepted(), EscrowError::TermsNotAccepted);
     }
     terms.require_window_open(terms.delivery_deadline, Clock::get()?.unix_timestamp)?;

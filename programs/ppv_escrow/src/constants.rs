@@ -1,3 +1,5 @@
+use anchor_lang::prelude::*;
+
 /// Namespace of the agreement account. The creator is part of the seed so the
 /// same numeric `agreement_id` under a different creator is a different
 /// account, and no wallet can front-run another wallet's id.
@@ -36,3 +38,9 @@ pub const MILESTONE_SEED: &[u8] = b"milestone";
 
 /// Namespace of an agreement's accepted deadlines.
 pub const TERMS_SEED: &[u8] = b"terms";
+
+/// The SPL Associated Token Account program, whose addresses name each wallet's
+/// canonical account for a mint. Derived here rather than through `anchor-spl`'s
+/// feature, which would add a dependency for one constant.
+pub const ASSOCIATED_TOKEN_PROGRAM_ID: Pubkey =
+    pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");

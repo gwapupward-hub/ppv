@@ -24,7 +24,9 @@ pub mod state;
 
 pub use constants::*;
 pub use instructions::*;
-pub use state::{AgreementState, AgreementType, DisputeOutcome, MilestoneState, ProofStatus};
+pub use state::{
+    AgreementState, AgreementType, DisputeOutcome, MilestoneState, ProofStatus, SettlementPolicy,
+};
 
 // PERMANENT PROTOCOL IDENTITY — frozen in Sprint 4.
 //
@@ -115,7 +117,7 @@ pub mod ppv_escrow {
     }
 
     /// Seller-only. Says a tranche of work is done; moves no money.
-    pub fn submit_milestone(ctx: Context<UpdateMilestone>) -> Result<()> {
+    pub fn submit_milestone(ctx: Context<SubmitMilestone>) -> Result<()> {
         instructions::milestone::handle_submit_milestone(ctx)
     }
 
@@ -199,12 +201,14 @@ pub mod ppv_escrow {
         delivery_deadline: i64,
         grace_seconds: i64,
         review_seconds: i64,
+        settlement_policy: SettlementPolicy,
     ) -> Result<()> {
         instructions::terms::handle_propose_terms(
             ctx,
             delivery_deadline,
             grace_seconds,
             review_seconds,
+            settlement_policy,
         )
     }
 
@@ -214,6 +218,7 @@ pub mod ppv_escrow {
         delivery_deadline: i64,
         grace_seconds: i64,
         review_seconds: i64,
+        settlement_policy: SettlementPolicy,
         amount: u64,
         terms_hash: [u8; 32],
     ) -> Result<()> {
@@ -222,6 +227,7 @@ pub mod ppv_escrow {
             delivery_deadline,
             grace_seconds,
             review_seconds,
+            settlement_policy,
             amount,
             terms_hash,
         )
@@ -249,5 +255,15 @@ pub mod ppv_escrow {
     /// Permissionless. Returns a never-submitted tranche to the buyer.
     pub fn expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
         instructions::expire::handle_expire_milestone(ctx)
+    }
+    /// Permissionless. Pays the seller for a delivery the buyer left unanswered
+    /// past the review period, if both parties agreed to that before funding.
+    pub fn release_agreement(ctx: Context<ReleaseAgreement>) -> Result<()> {
+        instructions::release::handle_release_agreement(ctx)
+    }
+
+    /// Permissionless. The same, for one tranche.
+    pub fn release_milestone(ctx: Context<ReleaseMilestone>) -> Result<()> {
+        instructions::release::handle_release_milestone(ctx)
     }
 }

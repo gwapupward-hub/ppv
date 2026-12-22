@@ -3,7 +3,9 @@ use anchor_lang::prelude::*;
 use crate::constants::{AGREEMENT_SEED, TERMS_SEED};
 use crate::errors::EscrowError;
 use crate::events::{ExtensionProposed, TermsAccepted, TermsProposed};
-use crate::state::{AgreementState, AgreementTerms, EscrowAgreement, TERMS_SCHEMA_VERSION};
+use crate::state::{
+    AgreementState, AgreementTerms, EscrowAgreement, SettlementPolicy, TERMS_SCHEMA_VERSION,
+};
 
 /// The buyer states the deadlines, once. There is no instruction to replace
 /// them: a buyer who wants different terms cancels and creates again.
@@ -37,6 +39,7 @@ pub fn handle_propose_terms(
     delivery_deadline: i64,
     grace_seconds: i64,
     review_seconds: i64,
+    settlement_policy: SettlementPolicy,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let agreement = &ctx.accounts.agreement;
@@ -50,7 +53,13 @@ pub fn handle_propose_terms(
         agreement.state == AgreementState::Open,
         EscrowError::BadState
     );
-    AgreementTerms::require_valid(delivery_deadline, grace_seconds, review_seconds, now)?;
+    AgreementTerms::require_valid(
+        delivery_deadline,
+        grace_seconds,
+        review_seconds,
+        settlement_policy,
+        now,
+    )?;
 
     let agreement_key = agreement.key();
     let terms = &mut ctx.accounts.terms;
@@ -64,7 +73,8 @@ pub fn handle_propose_terms(
     terms.review_seconds = review_seconds;
     terms.proposed_grace_seconds = 0;
     terms.accepted_at = 0;
-    terms.reserved = [0; 32];
+    terms.settlement_policy = settlement_policy;
+    terms.reserved = [0; 31];
 
     emit_cpi!(TermsProposed {
         agreement: agreement_key,
@@ -73,6 +83,7 @@ pub fn handle_propose_terms(
         delivery_deadline,
         grace_seconds,
         review_seconds,
+        settlement_policy,
         timestamp: now,
     });
     Ok(())
@@ -105,6 +116,7 @@ pub fn handle_accept_terms(
     delivery_deadline: i64,
     grace_seconds: i64,
     review_seconds: i64,
+    settlement_policy: SettlementPolicy,
     amount: u64,
     terms_hash: [u8; 32],
 ) -> Result<()> {
@@ -136,9 +148,13 @@ pub fn handle_accept_terms(
             EscrowError::MilestonesNotFullyScheduled
         );
     }
-    ctx.accounts
-        .terms
-        .require_acceptable(delivery_deadline, grace_seconds, review_seconds, now)?;
+    ctx.accounts.terms.require_acceptable(
+        delivery_deadline,
+        grace_seconds,
+        review_seconds,
+        settlement_policy,
+        now,
+    )?;
 
     let agreement_key = agreement.key();
     let terms = &mut ctx.accounts.terms;
@@ -151,6 +167,7 @@ pub fn handle_accept_terms(
         delivery_deadline,
         grace_seconds: terms.grace_seconds,
         review_seconds,
+        settlement_policy: terms.settlement_policy,
         accepted_by: signer,
         timestamp: now,
     });
@@ -215,6 +232,7 @@ pub fn handle_accept_extension(
         delivery_deadline: terms.delivery_deadline,
         grace_seconds: terms.grace_seconds,
         review_seconds: terms.review_seconds,
+        settlement_policy: terms.settlement_policy,
         accepted_by: signer,
         timestamp: now,
     });

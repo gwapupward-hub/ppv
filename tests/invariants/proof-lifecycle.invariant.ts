@@ -32,6 +32,7 @@ import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web
 import { createHash, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import fc from "fast-check";
+import { evidenceAccounts, withEvidence } from "../harness/evidence";
 
 const AMOUNT = 1_000_000n;
 const TRANCHE = AMOUNT / 2n;
@@ -56,7 +57,7 @@ type Action =
   | { kind: "milestone"; step: "approve"; index: number; cite: Citation; core: CoreChoice }
   | { kind: "settleMilestone"; actor: Actor; index: number; cite: Citation; core: CoreChoice };
 
-type ModelProof = { submitter: Actor; status: "submitted" | "approved" | "rejected"; revoked: boolean };
+type ModelProof = { submitter: Actor; status: "submitted" | "approved" | "rejected"; revoked: boolean; delivered: boolean };
 type Model = {
   milestoneContract: boolean;
   state: "open" | "funded" | "completed" | "approved" | "settled" | "cancelled" | "refunded";
@@ -134,10 +135,21 @@ function refusal(m: Model, a: Action): string | null {
   }
 }
 
+/** The seller delivers on its first usable evidence, or commits some for it. */
+function deliverable(m: Model): number {
+  const i = m.proofs.findIndex((p) => p.submitter === "seller" && p.status !== "rejected" && !p.revoked && !p.delivered);
+  return i === -1 ? m.proofs.length : i;
+}
+function deliver(m: Model): void {
+  const i = deliverable(m);
+  if (i === m.proofs.length) m.proofs.push({ submitter: "seller", status: "submitted", revoked: false, delivered: true });
+  else m.proofs[i]!.delivered = true;
+}
+
 function apply(m: Model, a: Action): void {
   switch (a.kind) {
     case "submit":
-      m.proofs.push({ submitter: a.actor, status: "submitted", revoked: false });
+      m.proofs.push({ submitter: a.actor, status: "submitted", revoked: false, delivered: false });
       break;
     case "approve":
       m.proofs[a.proof]!.status = "approved";
@@ -152,6 +164,7 @@ function apply(m: Model, a: Action): void {
       m.state = "funded";
       break;
     case "complete":
+      deliver(m);
       m.state = "completed";
       break;
     case "cancel":
@@ -170,6 +183,7 @@ function apply(m: Model, a: Action): void {
       m.citedBySettlement = a.cite === "p0" ? 0 : a.cite === "p1" ? 1 : null;
       break;
     case "milestone":
+      if (a.step === "submit") deliver(m);
       m.tranches[a.index] = a.step === "submit" ? "submitted" : "approved";
       if (a.step === "approve") m.trancheCite[a.index] = indexOf(a.cite);
       break;
@@ -317,7 +331,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       .signers([wallets.buyer])
       .rpc({ commitment: "confirmed" });
     await escrow.methods
-      .proposeTerms(DEADLINE, new BN(0), new BN(0))
+      .proposeTerms(DEADLINE, new BN(0), new BN(0), { manual: {} })
       .accounts({ buyer: creator, agreement })
       .signers([wallets.buyer])
       .rpc({ commitment: "confirmed" });
@@ -331,7 +345,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       }
     }
     await escrow.methods
-      .acceptTerms(DEADLINE, new BN(0), new BN(0), new BN(AMOUNT.toString()), Array(32).fill(7))
+      .acceptTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, new BN(AMOUNT.toString()), Array(32).fill(7))
       .accounts({ signer: wallets.seller.publicKey, agreement })
       .signers([wallets.seller])
       .rpc({ commitment: "confirmed" });
@@ -354,6 +368,16 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       })
       .signers([signer])
       .rpc({ commitment: "confirmed" });
+  }
+
+  async function delivery(world: World, m: Model, builder: any): Promise<string> {
+    const i = deliverable(m);
+    const signed = builder.signers([wallets.seller]);
+    const ready =
+      i < m.proofs.length
+        ? signed.accountsPartial(evidenceAccounts(escrow, core, world.agreement, wallets.seller.publicKey, i))
+        : await withEvidence(escrow, core, signed, world.agreement, wallets.seller.publicKey);
+    return ready.rpc({ commitment: "confirmed" });
   }
 
   function execute(world: World, m: Model, a: Action): Promise<string> {
@@ -403,11 +427,11 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
           .signers([wallets.buyer])
           .rpc(commitment);
       case "complete":
-        return escrow.methods
-          .markCompleted()
-          .accounts({ seller: wallets.seller.publicKey, agreement: world.agreement })
-          .signers([wallets.seller])
-          .rpc(commitment);
+        return delivery(
+          world,
+          m,
+          escrow.methods.markCompleted().accounts({ seller: wallets.seller.publicKey, agreement: world.agreement }),
+        );
       case "cancel":
         return escrow.methods
           .cancel()
@@ -435,11 +459,11 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       case "milestone": {
         const milestone = milestonePda(world.agreement, a.index);
         if (a.step === "submit") {
-          return escrow.methods
-            .submitMilestone()
-            .accounts({ signer: wallets.seller.publicKey, agreement: world.agreement, milestone })
-            .signers([wallets.seller])
-            .rpc(commitment);
+          return delivery(
+            world,
+            m,
+            escrow.methods.submitMilestone().accounts({ signer: wallets.seller.publicKey, agreement: world.agreement, milestone }),
+          );
         }
         // Nothing is rejected here, so a submitted tranche is on submission 1.
         return escrow.methods

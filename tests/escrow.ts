@@ -17,6 +17,7 @@ import {
 } from "@solana/web3.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { withEvidence } from "./harness/evidence";
 
 /**
  * On-chain adversarial suite for the PPV escrow kernel.
@@ -37,6 +38,7 @@ const AMOUNT = 100_000_000n; // 100 tokens
 /** Far enough away that nothing here expires; expiry has its own suite. */
 const DEADLINE = new BN(Math.floor(Date.now() / 1000) + 30 * 86_400);
 const NO_GRACE = new BN(0);
+const MANUAL = { manual: {} };
 
 let nextAgreementId = 1n;
 function freshAgreementId(): BN {
@@ -247,7 +249,7 @@ describe("PPV escrow kernel", () => {
       .signers([creator])
       .rpc();
     await escrow.methods
-      .proposeTerms(DEADLINE, NO_GRACE, NO_GRACE)
+      .proposeTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL)
       .accounts({ buyer: creator.publicKey, agreement: derived.agreement })
       .signers([creator])
       .rpc();
@@ -266,7 +268,7 @@ describe("PPV escrow kernel", () => {
     );
     if ((await escrow.account.agreementTerms.fetch(terms)).acceptedVersion !== 0) return;
     await escrow.methods
-      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, account.amount, account.termsHash)
+      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL, account.amount, account.termsHash)
       .accounts({ signer: winner.publicKey, agreement: agreement.agreement })
       .signers([winner])
       .rpc();
@@ -355,7 +357,9 @@ describe("PPV escrow kernel", () => {
       .markCompleted()
       .accounts({ seller: signer.publicKey, agreement: agreement.agreement })
       .signers([signer]);
-    return ensureAccepted(agreement).then(() => call.rpc());
+    return ensureAccepted(agreement)
+      .then(() => withEvidence(escrow, core, call, agreement.agreement, signer.publicKey))
+      .then((delivery) => delivery.rpc());
   }
 
   function settle(
@@ -430,15 +434,15 @@ describe("PPV escrow kernel", () => {
     signer: Keypair = seller,
   ) {
     await ensureAccepted(agreement);
-    return escrow.methods
+    const call = escrow.methods
       .submitMilestone()
       .accounts({
         signer: signer.publicKey,
         agreement: agreement.agreement,
         milestone: milestoneAddress(escrow.programId, agreement.agreement, index),
       })
-      .signers([signer])
-      .rpc();
+      .signers([signer]);
+    return withEvidence(escrow, core, call, agreement.agreement, signer.publicKey).then((delivery) => delivery.rpc());
   }
 
   /** Approves or rejects exactly the submission now on chain. */
@@ -972,13 +976,14 @@ describe("PPV escrow kernel", () => {
       await expectAnchorError(submitProof(open), "BadState");
 
       const completed = await completedAgreement();
-      await submitProof(completed);
+      // Index 0 is the evidence the delivery carried.
+      await submitProof(completed, { index: 1 });
 
       // Approval does not close the evidence window; payment does.
       await approveSettlement(completed);
-      await submitProof(completed, { index: 1 });
+      await submitProof(completed, { index: 2 });
       await settle(completed);
-      await expectAnchorError(submitProof(completed, { index: 2 }), "BadState");
+      await expectAnchorError(submitProof(completed, { index: 3 }), "BadState");
     });
 
     it("refuses a commitment to nothing", async () => {
@@ -1640,7 +1645,7 @@ describe("PPV escrow kernel", () => {
     ) {
       const call = escrow.methods
         .openDispute(reason)
-        .accounts({ party: signer.publicKey, agreement: agreement.agreement })
+        .accounts({ party: signer.publicKey, agreement: agreement.agreement, milestone: null })
         .signers([signer]);
       return ensureAccepted(agreement).then(() => call.rpc());
     }
@@ -2169,7 +2174,7 @@ describe("PPV escrow kernel", () => {
       await step("submitMilestone", agreement, 0, seller);
       await escrow.methods
         .openDispute(hash32(21))
-        .accounts({ party: buyer.publicKey, agreement: agreement.agreement })
+        .accounts({ party: buyer.publicKey, agreement: agreement.agreement, milestone: null })
         .signers([buyer])
         .rpc();
 

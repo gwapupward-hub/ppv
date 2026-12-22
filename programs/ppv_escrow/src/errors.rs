@@ -98,4 +98,26 @@ pub enum EscrowError {
     SubmissionMismatch,
     #[msg("This agreement predates deadlines")]
     LegacyAgreement,
+    #[msg("A delivery claim needs the seller's evidence")]
+    EvidenceRequired,
+    #[msg("Delivery evidence must be the seller's own")]
+    EvidenceNotFromSeller,
+    #[msg("This evidence was rejected")]
+    EvidenceRejected,
+    #[msg("This evidence already supports another delivery")]
+    EvidenceAlreadyUsed,
+    #[msg("This is not the evidence for the current submission")]
+    EvidenceMismatch,
+    #[msg("A release needs a review period of at least 72 hours")]
+    ReviewTooShort,
+    #[msg("The parties did not agree to release after review")]
+    ReleaseNotAuthorized,
+    #[msg("The review period has not ended")]
+    ReviewNotEnded,
+    #[msg("The review period has ended")]
+    ReviewEnded,
+    #[msg("Nothing has been delivered to dispute")]
+    NothingDelivered,
+    #[msg("Only the recipient may choose another of its token accounts")]
+    DestinationNotCanonical,
 }

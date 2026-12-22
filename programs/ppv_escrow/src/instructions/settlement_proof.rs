@@ -66,7 +66,7 @@ pub fn require_cited_proof<'info>(
 /// because that type would pull `ppv_core`'s IDL types into this program's IDL
 /// build, which is a build-surface change this remediation has no reason to
 /// make. The guarantees are the same ones; they are simply stated here.
-fn load_core_commitment(account: &UncheckedAccount<'_>) -> Result<CoreCommitment> {
+pub fn load_core_commitment(account: &UncheckedAccount<'_>) -> Result<CoreCommitment> {
     let info = account.to_account_info();
     require_keys_eq!(*info.owner, ppv_core::ID, EscrowError::CoreProofMismatch);
 

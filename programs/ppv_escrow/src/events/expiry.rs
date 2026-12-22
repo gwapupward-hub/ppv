@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::AgreementState;
+use crate::state::{AgreementState, SettlementPolicy};
 
 #[event]
 pub struct TermsProposed {
@@ -10,6 +10,7 @@ pub struct TermsProposed {
     pub delivery_deadline: i64,
     pub grace_seconds: i64,
     pub review_seconds: i64,
+    pub settlement_policy: SettlementPolicy,
     pub timestamp: i64,
 }
 
@@ -21,6 +22,7 @@ pub struct TermsAccepted {
     pub delivery_deadline: i64,
     pub grace_seconds: i64,
     pub review_seconds: i64,
+    pub settlement_policy: SettlementPolicy,
     pub accepted_by: Pubkey,
     pub timestamp: i64,
 }
@@ -44,6 +46,36 @@ pub struct ObligationExpired {
     pub seller: Pubkey,
     pub amount: u64,
     pub effective_deadline: i64,
+    pub executed_by: Pubkey,
+    pub agreement_state: AgreementState,
+    pub timestamp: i64,
+}
+
+/// The evidence a delivery claim rests on. `review_deadline` is set when silence
+/// past it releases the payment.
+#[event]
+pub struct DeliveryRecorded {
+    pub agreement: Pubkey,
+    pub milestone: Option<Pubkey>,
+    pub proof: Pubkey,
+    pub core_proof: Pubkey,
+    pub seller: Pubkey,
+    pub submission: u32,
+    pub review_deadline: Option<i64>,
+    pub timestamp: i64,
+}
+
+/// A delivered obligation paid because its review period ended unanswered.
+/// `SettlementExecuted` is emitted beside it for the money itself.
+#[event]
+pub struct ObligationReleased {
+    pub agreement: Pubkey,
+    pub milestone: Option<Pubkey>,
+    pub proof: Pubkey,
+    pub buyer: Pubkey,
+    pub seller: Pubkey,
+    pub amount: u64,
+    pub review_deadline: i64,
     pub executed_by: Pubkey,
     pub agreement_state: AgreementState,
     pub timestamp: i64,

@@ -61,6 +61,17 @@ impl AgreementState {
     }
 }
 
+/// What happens when a review period ends and the buyer has said nothing. Both
+/// parties accept it with the deadlines, before any money arrives.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum SettlementPolicy {
+    /// Nothing. Only the buyer's approval pays the seller.
+    Manual,
+    /// Anyone may pay the seller what was delivered, unless the buyer objected
+    /// during the review period.
+    ReleaseAfterReview,
+}
+
 /// How a dispute ended. Phase 5 resolves disputes by concession only — the
 /// party who would lose signs away its own claim — so the outcome is always one
 /// side whole and never a split. Percentage splits and third-party arbiters are
