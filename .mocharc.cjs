@@ -15,6 +15,7 @@ const override = (process.env.PPV_ANCHOR_TEST_GLOB ?? "").trim();
 
 module.exports = {
   timeout: 1_000_000,
+  require: ["./tests/harness/confirmed-reads.cjs"],
   spec: override
     ? override.split(",").map((entry) => entry.trim()).filter(Boolean)
     : ["tests/*.ts", "tests/integration/*.ts", "tests/invariants/regression/*.ts"],

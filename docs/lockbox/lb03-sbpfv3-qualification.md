@@ -99,9 +99,10 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
 | Rust host tests, fmt; npm suites | pass; 177, 50, 877 (1 skip), 4 |
 | Host mutants, `94c5aa1` | 10 of 10 caught |
 | Commerce localnet C01 to C04, web `2c78155` | pass |
-| Release invariant tier, `ec8e1e8` | **FAIL**: 20260912 and 20260914 pass, 20260915 failed once (see below), two pending |
-| F1 gate | rerun pending after the failure below |
-| PR invariant tier, 45 guard mutants, property mutants | pending |
+| Release invariant tier, `ec8e1e8` | 20260912, 20260913, 20260914, 20260916 pass; 20260915 failed once (item 3). All five are being rerun with the fixed harness |
+| F1 gate, `94c5aa1` | rerun passes after the failure below |
+| PR invariant tier, `ec8e1e8` | pass |
+| 45 guard mutants, property mutants | pending |
 
 ### Failures found
 
@@ -110,13 +111,24 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
    Clock sysvar, which is what the programs use. Fixed in `94c5aa1`, no retry added.
 2. **A rebuilt Escrow IDL first came out as the released one.** I had shared a
    build directory with the old source. A clean build gave the expected IDL.
-3. **OPEN: release seed 20260915 failed once at `ec8e1e8`** in the MAEP suite. After
-   an accepted `settle`, the vault still read as full (E3). Replaying the same seed
-   and actions passed (545 balance checks). Suspected cause: Agave 4.5.2 can announce
-   a confirmation just before it moves the bank that serves "confirmed" reads
-   (`optimistically_confirmed_bank_tracker.rs`, lines 401 to 443). That is **not
-   proven**: about 9,900 probe writes did not show it. The release tier is FAIL
-   until this is explained.
+3. **Release seed 20260915 failed once at `ec8e1e8`** in the MAEP suite: after an
+   accepted `settle`, the vault still read as full (E3). It is a test-side read
+   race with Agave 4.5.2, not a program fault, on this evidence:
+   * Agave takes "finalized" from one cache and serves "confirmed" reads from a
+     bank that another thread advances later (`rpc/src/rpc.rs`,
+     `get_transaction_status`).
+   * Starving that thread gave 125 stale reads out of 406, each from an older slot
+     than the confirmation. Waiting for the slot first gave none.
+   * The same seed and actions passed three more times. All five seeds passed when
+     replayed with slot recording: about 3,550 balance checks, no mismatch.
+   * The original failure itself was not captured with slots, so the link to it is
+     strong inference, not observation.
+4. **A second race, found while testing that fix.** Anchor took the blockhash at
+   "processed" but simulated at "confirmed", giving "Blockhash not found".
+
+Both are fixed in `tests/harness/confirmed-reads.cjs`. It compares slots and aligns
+commitments; it never retries on a balance or a refusal. With the thread starved,
+the authorization property failed in both runs without it and passed in both with it.
 
 ## CI and audit integrity
 
