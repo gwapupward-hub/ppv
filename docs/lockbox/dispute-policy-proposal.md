@@ -21,6 +21,8 @@ five years.
 | Seller disputes early, no release agreed | **no** | same |
 | One tranche disputed, another never delivered | **no**, both are held | same |
 | Tranche rejected, seller leaves before resubmitting | **no** | nobody but the seller |
+| Evidence rejected in time, or withdrawn, and nothing more done | **no** | buyer rejects the tranche, disputes or approves; seller refunds |
+| Vault frozen by the token's issuer | **no** | nobody but the issuer |
 | Tranche already approved | not part of the dispute | paid as usual |
 
 Nobody can take the other side's money in any of these. The harm is a lock, and a

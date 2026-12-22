@@ -1,7 +1,8 @@
 # MAEP: Mutually Agreed Expiration Protocol
 
-Status: implemented at `a7eea7e` on `claude/lockbox-lb01-lb02`. Not deployed, not
-independently audited. `ppv_escrow` only.
+Status: implemented at `efa7c72` on `claude/lockbox-lb04-closure`, which adds
+[release after review](#release-after-review-lb-04a) to the LB-02 version at
+`a7eea7e`. Not deployed, not independently audited. `ppv_escrow` only.
 
 ## Account
 
@@ -12,8 +13,9 @@ independently audited. `ppv_escrow` only.
 | `version`, `accepted_version` | terms are accepted when both are equal and non-zero |
 | `delivery_deadline` | Unix seconds |
 | `grace_seconds`, `proposed_grace_seconds` | agreed grace; a pending buyer proposal |
-| `review_seconds` | recorded and accepted; **moves no money** |
-| `accepted_at`, `reserved` | audit timestamp; 32 spare bytes |
+| `review_seconds` | runs from each delivery; what its end means is the policy |
+| `settlement_policy` | `Manual`: silence moves no money. `ReleaseAfterReview`: see below |
+| `accepted_at`, `reserved` | audit timestamp; 31 spare bytes |
 
 A tranche carries its own `delivery_deadline`, never earlier than the
 agreement's. Grace applies to every tranche.
@@ -23,11 +25,43 @@ agreement's. Grace applies to every tranche.
 | Instruction | Signer | Allowed when |
 | --- | --- | --- |
 | `propose_terms` | buyer, once | v2 agreement, `Open` |
-| `accept_terms` | named seller | `Open` or `Funded`; signs the deadline, grace, review, amount and terms hash it saw; a milestone schedule must be complete |
+| `accept_terms` | named seller | `Open` or `Funded`; signs the deadline, grace, review, policy, amount, terms hash and number of tranches it saw; a milestone schedule must be complete |
 | `propose_extension` | buyer | `Funded`, window open, grace strictly larger |
 | `accept_extension` | seller | `Funded`, window open; names the version and grace |
 | `expire_agreement` | anyone | plain escrow or bounty, `Funded`, past the effective deadline |
 | `expire_milestone` | anyone | contract `Funded`, or `Disputed` if the tranche had already expired when the dispute opened; tranche `Pending`, never submitted, past its effective deadline |
+| `release_agreement` | anyone | plain escrow or bounty, `Completed`, release agreed, review over |
+| `release_milestone` | anyone | tranche `Submitted`, release agreed, its review over, not disputed in time |
+
+## Release after review (LB-04A)
+
+Opt-in. The buyer proposes the policy, the seller signs the exact policy it saw,
+and both happen before the money arrives (a bounty winner accepts before it can
+deliver).
+
+* **Review of at least 72 hours**, so nobody agrees by oversight to a review there
+  is no time to perform. The number is a proposal (FD-LB-15).
+* **Delivery needs evidence**, under either policy: a proof the seller itself
+  submitted to this agreement, not rejected, not withdrawn, not used before. It is
+  bound to the tranche (or the whole agreement) and the submission number.
+  `DeliveryRecorded` names it. The program checks that evidence exists and whose it
+  is. **It cannot check that the work is good**; that is what the review is for.
+* **Release** when `now > delivered_at + review`, the buyer has not answered, and
+  the evidence that was delivered was not rejected in time and is not withdrawn.
+  Exact amount, to the seller, once. The caller chooses nothing.
+* **The buyer stops it** by approving, by rejecting the evidence or the tranche, or
+  by disputing, at any second up to `delivered_at + review`. After that it cannot.
+* **Disputes** under this policy need a delivery to disagree about, so nobody can
+  hold money by disputing first. A dispute opened in time stops the release for
+  good; tranches whose review had already ended stay payable.
+* **Dead evidence keeps the buyer's answer open.** If the delivery's evidence was
+  rejected in time or withdrawn by the seller, it can never be released, so the buyer
+  may still reject or dispute after the review by presenting that evidence. Evidence
+  that still stands does not reopen anything.
+* **Rejecting a tranche** restarts the review with the next submission. A resubmission
+  has **no deadline**: it can come years later and starts a fresh review, so a buyer
+  who rejected must keep watching (FD-LB-18).
+* Silence is recorded as `ObligationReleased`, never as an approval.
 
 ## Rules
 
@@ -45,9 +79,9 @@ agreement's. Grace applies to every tranche.
 * **No money without an exit.** `fund` requires terms, accepted when a
   counterparty exists, and an open window. A bounty winner accepts before it can
   deliver or dispute; a funded bounty cannot select one after the deadline.
-* **Expiry pays only the buyer**, the exact unperformed principal, to a token
-  account the buyer owns. The caller chooses which of the buyer's accounts (see
-  FD-LB-09), nothing else, and receives nothing. `RefundExecuted.refunded_by` is
+* **Expiry pays only the buyer**, the exact unperformed principal, to the
+  buyer's associated token account. Only the buyer may name another of its own
+  accounts. The caller receives nothing. A release treats the seller the same way. `RefundExecuted.refunded_by` is
   the default key; `ObligationExpired.executed_by` names the caller.
 * **Excluded from expiry:** delivered (`Completed`), `Approved`, settled,
   refunded, anything disputed in time, and any tranche that was ever submitted.
@@ -55,7 +89,8 @@ agreement's. Grace applies to every tranche.
   disputed after the effective deadline, and tranches that had already expired
   stay expirable.
 * **Exactly once** by state: a second or concurrent expiry fails.
-* **Liveness.** No PPV service is needed; any funded wallet can submit.
+* **Liveness.** No PPV service is needed; any funded wallet can submit. If the
+  recipient has no associated token account, the caller can create it.
 
 ## States
 
@@ -77,18 +112,35 @@ land before a concession and reduce what is left to concede.
 * **Clients break:** `settle` needs an approval first; `approve_milestone` and
   `reject_milestone` take arguments; `create_milestone` takes a deadline and the
   terms account; `fund`, `mark_completed`, `open_dispute`, `select_counterparty`
-  and `submit_milestone` take an optional terms account. SDK, indexer and script builders are updated; the web app is not.
+  and `submit_milestone` take an optional terms account. Delivery takes the evidence and its Core
+  proof; v1 agreements pass `null` for terms, evidence and Core proof. SDK, indexer
+  and scripts are updated. The web app has no Escrow transaction flow to update; its
+  read model is, as a [patch](patches/gwapspot-web-0002-escrow-read-model.patch).
 * **Rollback:** the old program cannot read `Approved` or `Expired` states.
   Once either exists, rolling back strands those accounts.
-* `scripts/devnet-escrow-custody.mjs` is **not** updated and will fail against
-  this program.
+* `scripts/devnet-escrow-custody.mjs` speaks this interface and **refuses to run**
+  until `INTERFACE_RELEASE` names a release that has it, because the program on
+  devnet does not. The same scenarios pass on a local validator.
 
 ## Keeper (designed, not built or activated)
 
-Read terms and agreement accounts, select expirable obligations, submit
-`expire_*`. It holds only a fee payer, has no authority, and its outage delays
+Read terms and agreement accounts, select obligations that are due, submit
+`expire_*` or `release_*`. It holds only a fee payer, has no authority, and its outage delays
 nothing that a user cannot do directly.
 
 ## Not solved
 
-See [economic-security-analysis.md](economic-security-analysis.md).
+See [economic-security-analysis.md](economic-security-analysis.md) and the
+[dispute policy proposal](dispute-policy-proposal.md).
+
+## Rules for every client
+
+The program cannot enforce these. A client that skips one exposes its user.
+
+1. **Send the evidence and the delivery in one transaction.** Sent apart, the buyer can
+   reject each proof in between and then collect the expiry refund.
+2. **Before a buyer agrees to a release**, say plainly that silence pays the seller.
+3. **Notify the buyer** on `DeliveryRecorded`, including years-late resubmissions.
+4. **Show the token's freeze authority, and warn if it is set.** Whoever holds it can
+   freeze the vault, and then nothing can pay or refund (FD-LB-19).
+5. **Build an acceptance only from a complete schedule**, with the count just read.

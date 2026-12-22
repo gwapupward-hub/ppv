@@ -22,7 +22,7 @@ node --import tsx scripts/replay-agreement.mts \
 getSignaturesForAddress(agreement)   paged newest→oldest, then reversed
         │
         ▼
-getTransaction(signature)            encoding: json, maxSupportedTransactionVersion: 0
+getTransaction(signature)            encoding: json, maxSupportedTransactionVersion: 1
         │
         ▼
 extractEscrowEvents(tx)              inner instructions only, event authority required
@@ -73,16 +73,27 @@ producing something plausible.
 
 ## Versioned transactions
 
+Legacy, version 0 and version 1 transactions are read. Version 1 (SIMD-0385) lists
+all its accounts in the message and has no lookup tables; events sit in the same
+inner instructions.
+
 A v0 transaction's account list is **static keys, then lookup-table writables,
 then lookup-table readonlys**. Instruction indices address that combined list.
 Reading only `message.accountKeys` resolves the wrong program id and silently
 drops every event — an agreement that looks like it never happened. The
 extractor builds the combined list once, in `accountKeysOf`.
 
-The RPC also refuses to return a v0 transaction at all unless
-`maxSupportedTransactionVersion` is set, with the same silent-empty result.
-`httpChainSource` always sends it, and a test asserts the request shape rather
-than trusting the client code.
+The RPC refuses to return a transaction newer than the version the client asks for
+(JSON-RPC −32015). An indexer that asked for 0 stopped at the first version 1
+transaction touching an agreement. `httpChainSource` asks for the newest version it
+can decode, and a test asserts the request.
+
+**A version nobody has taught the indexer to read stops the replay** with
+`UnsupportedTransactionVersionError`, naming the transaction. So does a transaction
+the RPC lists but cannot return, one whose signature does not match, or a PPV event
+with an unknown discriminator. None is skipped: a history with a hole in it must not
+look complete. `tests/rehearsal/indexer-versions.mjs` replays one agreement held in
+all three formats by a real validator.
 
 ## Ordering, and why not by timestamp
 
@@ -119,13 +130,17 @@ they appear to, one of them did not come from the transaction it names.
 
 ## Incremental indexing
 
-`signatureHistory` accepts an `until` cursor: paging runs newest to oldest and
-stops when it reaches a signature already indexed, so a steady-state indexer
-reads only what is new. Because receipt ids are deterministic, an overlapping
+A replay returns a `checkpoint`: the position it reached and every event up to it.
+Hand it back to read only what is new. A new checkpoint exists only once everything
+before it was read, so a crash or a refused transaction leaves the caller holding the
+last complete one, and a restart resumes there. If the chain no longer holds that
+position (a fork, or a pruned endpoint), the replay throws `CheckpointNotFoundError`
+instead of guessing; replay from the start. Because receipt ids are deterministic, an overlapping
 window is harmless — re-reading a transaction produces a receipt the store
 already holds.
 
-There is no partial-history mode. An agreement's identity, parties, and mint
+There is no partial-history mode, and an `until` position without its checkpoint is
+refused. An agreement's identity, parties, and mint
 come from its creation event, so a replay that cannot see the creation
 transaction refuses rather than reporting a lifecycle it had to guess at.
 

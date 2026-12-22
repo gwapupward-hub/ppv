@@ -40,7 +40,9 @@ Set `[toolchain] solana_version` in Anchor.toml to the installed CLI, or Anchor 
 
 ## Upgrades and rollback
 
-- SIMD-0433, where active, makes an upgrade resize ProgramData to the new binary. A separate `program extend` is then unnecessary, but the buffer must hold the extra rent. SIMD-0685 would remove ExtendProgram.
+- SIMD-0433, where active, makes an upgrade resize ProgramData to the new binary. The buffer must hold the extra rent.
+- **That resize is capped at 10,240 bytes when a multisig runs the upgrade**, because the loader is then called from another program. A larger step fails with "Failed to reallocate account data" at execution, after the votes and the time lock. Run `solana program extend` first: it needs no authority, leaves the running bytes alone, and moves the recorded deployment slot.
+- SIMD-0685 removes ExtendProgram. It was inactive on devnet on 2026-12-22, but a new local validator turns it on, so rehearse with the cluster's gates (`--deactivate-feature`). Once it is active on the cluster, a multisig upgrade can grow a program by at most 10,240 bytes at a time.
 - Released v0 bytes cannot be redeployed. A rollback is a v3 rebuild of the old source: new bytes, new hash, new approval. Decide this before upgrading.
 - Upgrade one program at a time in a rehearsal too: a v3 program and its v0 neighbours will run together.
 - Rehearse with the cluster's exact binaries and accounts, loaded locally under a throwaway authority.

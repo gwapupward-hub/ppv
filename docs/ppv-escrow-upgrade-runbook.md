@@ -18,7 +18,7 @@ The released binary predates the RR13-001 fix (settlement citing a revoked
 `ppv_core` commitment).
 
 **Hold: OF-ESC-01 (P0, open).** A source fix with MAEP exists on
-`claude/lockbox-lb01-lb02`; it is not reviewed or approved for upgrade.
+`claude/lockbox-lb04-closure`; it is not reviewed or approved for upgrade.
 No upgrade is proposed or approved while the
 candidate still lets a seller settle without the buyer. See
 [finality/of-esc-01-remediation-design.md](finality/of-esc-01-remediation-design.md).
@@ -32,7 +32,7 @@ Commit `e574c69570979081e34e0358673c62f87ba9220d` (frozen RR-13 target):
 | --- | --- |
 | Binary | 611,864 bytes, SHA-256 `66fe88016fe56e9a4c79568c6ac2dd41a452a753bfb14ebe800330ea09591315` |
 | IDL | SHA-256 `7943fa5fdf308a0daf167e73558fa50ada8e7d0f07db3a7bb74671b2984919e5` |
-| Extend required | 24,128 bytes |
+| Growth | 24,128 bytes |
 
 The same clean rebuild reproduced the released binary and IDL hashes of all three
 deployed programs. It reproduces them only with the runner's paths
@@ -41,33 +41,35 @@ This candidate does not change OF-ESC-01 (the seller can settle without the
 buyer; `docs/finality/pf-02-escrow-design-notes.md`). Decide that first, or one
 upgrade becomes two.
 
-## Current source candidate (amendments A2, A3 and A4; not approved)
+## Current source candidate (amendments A2 to A5; not approved)
 
-Commit `ec8e1e8e3e56406f129634b13e83c20d18004757`, SBPF v3. The program source is
-the same as at `a7eea7e`, whose SBPF v0 build devnet would refuse.
+Program source at commit `efa7c72605b8da3ac4a18c74edf5d453b804aa44`, SBPF v3. A
+GitHub-hosted runner reproduced it byte for byte.
 
 | | |
 | --- | --- |
-| Binary | 597,136 bytes, SHA-256 `d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833` |
-| IDL | SHA-256 `626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365` |
-| Growth over the released binary | 9,400 bytes |
+| Binary | 672,696 bytes, SHA-256 `6b33950612db0a36e01bbfd65cffa8b85c0c72009522afd0d917f8fa9b7bf576` |
+| IDL | SHA-256 `37e99133cf6854672fa365697428d64ee5cb4a2733d997b3c7ba72200fa512b7` |
+| Growth over the released binary | 84,960 bytes: **extend first**, step 2 |
+| Recovery build | 648,704 bytes, SHA-256 `270eb3dde1dc8541a5ea68e5c1e4620f97652eca9b021995dc80d510dc9387f7` ([package](lockbox/recovery-package.md)) |
 
 Core and Commerce source is unchanged since their releases and they keep running
 as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
 
 * **Rollback to the released bytes is impossible.** They are SBPF v0 and devnet
-  refuses them. Going back means rebuilding `231dceb` as SBPF v3: new, unreviewed
-  bytes (`f9dfc838…`, 454,728 bytes when built here) that also bring back
-  OF-ESC-01 and RR13-001. Plan to roll forward.
+  refuses them, and a v3 rebuild of them would bring back OF-ESC-01 and RR13-001.
+  Plan to roll forward; the [recovery package](lockbox/recovery-package.md) stops new
+  deposits meanwhile.
 * Existing funded agreements keep working but gain the approval rule; unfunded
   v1 agreements can no longer be funded. On 2026-12-22 devnet held 3 funded, 1
   completed and 4 unfunded; count again before proposing.
-* Every client must be upgraded first: `settle` requires `approve_settlement`.
-  The web app is not updated.
+* Every client must be upgraded first: `settle` requires `approve_settlement`,
+  and a delivery requires evidence. The web app only reads Escrow; its patch is not
+  merged.
 * Once any `Approved` or `Expired` state exists, older source cannot read it
   either, whatever it is built as.
-* `scripts/devnet-escrow-custody.mjs` must be rewritten before target-cluster
-  evidence can be produced.
+* `scripts/devnet-escrow-custody.mjs` speaks the new interface and refuses to run
+  until `INTERFACE_RELEASE` in it names this release (step 10).
 * Approved target governance (3 of 5, 48 to 72 hour time lock, independent
   security approval) is not in place; see
   [lockbox/governance-qualification.md](lockbox/governance-qualification.md).
@@ -100,9 +102,21 @@ as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
    `scripts/build-programs.sh`. It refuses anything but SBPF v3. Record the
    binary and IDL SHA-256. **Rehearse** with `scripts/snapshot-devnet.mjs` and
    `scripts/rehearse-sbpfv3-upgrade.sh`, on a fresh snapshot.
-2. **Check size and rent.** No `solana program extend`: SIMD-0433 is active on
-   devnet, so the upgrade itself resizes ProgramData. Growth rent comes from the
-   buffer, so fund it. The verifier reports `programDataResizeBytes`.
+2. **Check size, and extend if the program grows by more than 10,240 bytes.** The
+   upgrade resizes ProgramData itself (SIMD-0433), but inside a multisig's call an
+   account can grow by only that much. Beyond it the proposal fails at execution,
+   after the votes and the time lock. The verifier reports `programDataResizeBytes`
+   and `extendFirst`. To extend, any funded wallet runs:
+
+   ```
+   solana program extend 7U1bCHQcr8Jg6J8G69JGaAWCRtsrZB1RYx4zo1sNEVF4 <programDataResizeBytes>
+   ```
+
+   It needs no authority and leaves the running bytes alone, but it is a live
+   transaction: authorise it like the others. It moves the recorded deployment slot,
+   so slot-based evidence changes. It works only while SIMD-0685
+   (`646WmqJeuJ8HTPyt7dZ6nVsYPGm2ZtF7gC6K9WWdFtMY`) is inactive; check that first.
+   **Rehearse** the multisig path with `scripts/rehearse-governance.sh`.
 3. **Collect two approvals.** Each custody member signs exactly this message
    (`upgradeApprovalMessage` in `scripts/verify-escrow-upgrade.mjs`):
 
@@ -133,7 +147,9 @@ as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
    the same authority and a newer deployment slot.
 10. **Re-record.** Collect a new release record into `deployments/evidence/`,
     keep the old one, and run `verify-devnet-deployment.yml`. Publish the new
-    hashes. The custody gate and the client read-only flag stay unchanged.
+    hashes. Set `INTERFACE_RELEASE` in `scripts/devnet-escrow-custody.mjs` to the
+    new release, in its own reviewed change. The custody gate and the client
+    read-only flag stay unchanged.
 
 ## Stop conditions
 

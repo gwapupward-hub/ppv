@@ -1,4 +1,4 @@
-# Governance and upgrade security qualification (LB-02D, LB-02E)
+# Governance and upgrade security qualification (LB-02D, LB-02E, LB-04F)
 
 Nothing here changes an authority. Chain reads are devnet, finalized, one RPC
 provider, 2026-12-22.
@@ -27,13 +27,53 @@ provider, 2026-12-22.
 | Multisig mandatory on mainnet | BLOCKED | no mainnet; enforce in the mainnet release gate |
 | Single key only in isolated development | PARTIAL | see [the devnet program record](devnet-program-9D2J.md) |
 
+## Rehearsed locally (LB-04F)
+
+`scripts/rehearse-governance.sh` runs the exact Squads program devnet runs
+(`scripts/snapshot-squads.mjs`, read-only) with throwaway members. It shows the
+procedure works. **It does not change the table above**, which is about the real
+multisigs.
+
+| Rehearsed | Result |
+| --- | --- |
+| Core and Commerce, 2 of 3, 48 hours; Escrow, 3 of 5, 72 hours | upgrade refused below the threshold and until the last second of the wait, then executes |
+| Escrow from devnet's exact bytes to the candidate, then to the recovery build | executes, on a full validator with devnet's feature gates |
+| Swapping the bytes during the wait | refused once the buffer belongs to the vault |
+| A buffer the operator still controls | upgrade fails |
+| Calling off an approved upgrade | works during the wait |
+| Shortening the time lock | itself waits out the old lock |
+| Replacing two lost signers of five | works, and voids whatever was pending |
+| Two stolen signers of five | cannot upgrade |
+| Three lost signers of five | authority frozen for good |
+
+### Finding: the upgrade would have failed after the full wait
+
+An upgrade run by a multisig is a call from another program, and Solana lets an
+account grow by only 10,240 bytes inside one. The candidate needs 84,960 more than
+devnet's Escrow. The earlier rehearsals missed this because their authority was a
+plain key.
+
+* **Fix:** run `solana program extend` first. It needs no authority, costs about
+  0.22 SOL in rent, and leaves the running code alone. The same approved proposal
+  then executes.
+* `scripts/verify-escrow-upgrade.mjs` now refuses a buffer check while the growth is
+  above the limit, so it is caught before anyone votes.
+* **This has a deadline nobody controls.** SIMD-0685 removes the extend instruction.
+  It is inactive on devnet as of 2026-12-22. Once it is active, a multisig can grow a
+  program by at most 10,240 bytes per upgrade, so this candidate would need many.
+  Extending early is worth deciding on its own (FD-LB-17).
+
 ## Squads evaluation
 
 Fits: threshold approval, a per-multisig time lock, on-chain proposals anyone can
-read, no config authority in the current setup. Limits: the time lock covers every
-transaction of that multisig; the Squads program's own upgrade authority and audit
-status were **not verified** and should be before mainnet; a proposal is only as
-good as each signer's independent check of the buffer.
+read, no config authority in the current setup. Limits:
+
+* The time lock covers every transaction of that multisig, incident response included.
+* **Squads itself can be upgraded** by `HM5y4mz3Bt9JY9mr1hkyhnvqxSH4H2u2451j7Hc2dtvK`
+  (devnet). Whoever holds it can change the rules every PPV multisig relies on. Who
+  that is, and the mainnet equivalent, were not verified.
+* Its audit status was **not verified**.
+* A proposal is only as good as each signer's own check of the buffer.
 
 ## Target procedure (proposed)
 
@@ -56,14 +96,30 @@ good as each signer's independent check of the buffer.
 | Three or more lost | authority frozen for good; settlement, refund and expiry keep working | no further fixes; users must be migrated to a new program |
 | Threshold compromised | publish; users exit during the time lock | users with no unilateral exit cannot leave |
 | Upgrade fails to execute | program unchanged; close the buffer | |
-| Defective upgrade | roll forward, or roll back only if no new state exists | see MAEP rollback caveat |
+| Defective upgrade | roll forward, or deploy the [recovery build](recovery-package.md) | either waits out the time lock |
 
-## Emergency ingress-only pause (design only, BLOCKED)
+## Emergency ingress-only pause (design; not implemented, not activated)
 
-Blocks `initialize_agreement`, `fund` and `create_milestone`. Never blocks
-delivery, approval, settlement, refund, concession, dispute or expiry. It moves no
-funds and expires by itself after at most 72 hours. It needs a new authority,
-which requires founder approval (FD-LB-03). Not implemented.
+Why it matters: the recovery build stops new deposits, but it is an upgrade, so it
+waits out the 48 to 72 hour lock. Until then anyone can still fund an agreement in a
+program known to be broken. Only a pause outside the time lock closes that gap.
+
+| Property | Design |
+| --- | --- |
+| Blocks | `initialize_agreement` and `fund`, the two instructions the recovery build blocks |
+| Never blocks | delivery, approval, settlement, release, refund, expiry, dispute, concession |
+| State | one account holding `paused_until`; both instructions refuse while `now <= paused_until` |
+| Expires | by itself, at most 72 hours after it is set; no instruction to clear it early is needed |
+| Repeat | not until 72 hours after the last pause ended, so it cannot become permanent |
+| Authority | a separate 2 of 5 Squads multisig of the custody signers with no time lock, holding no other power |
+| Cannot | move funds, change terms, extend itself, or touch an existing agreement |
+| If the authority is stolen | new business stops for up to half the time; no funds are at risk |
+| If the pause account is missing | not paused, so losing it can never stop an exit |
+
+It needs a new authority, a new account and its own amendment, tests, mutants and
+review. **Founder approval required (FD-LB-03).** The recovery build already proves
+the hard part: with those two instructions closed, every exit still works
+(`tests/rehearsal/recovery.ts`).
 
 ## Gaps in the current verifier
 
