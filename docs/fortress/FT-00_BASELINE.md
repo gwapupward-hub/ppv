@@ -1,6 +1,6 @@
 # FT-00 — Baseline, canonical decisions and governance registers
 2026-12-21 ET | PARTIAL | Mainnet NO-GO | Custody CLOSED | Source pin [af96838bb41e9c4776b8347e4f2d32a565cbbc1a](https://github.com/gwapupward-hub/ppv/commit/af96838bb41e9c4776b8347e4f2d32a565cbbc1a).
-This is additive governance, not new protocol evidence or replacement of immutable historical records. Status vocabulary: SOURCE_VERIFIED (inspected immutable source), RECORDED_PASS (historical hosted evidence, not rerun), HISTORICAL_LIVE (prior direct chain observations, not re-observed here), REPORTED_UNVERIFIED, OPEN, BLOCKED, NOT_RUN. Do not report full gates passed on a different candidate.
+Historical FT-00 snapshot; see [FOUNDER_DECISIONS.md](FOUNDER_DECISIONS.md) for binding later decisions and [FT-00_CONTINUATION_01.md](FT-00_CONTINUATION_01.md) for recovered FINALITY candidate source and updated blocker disposition. Preserve the historical evidence below. This is additive governance, not new protocol evidence or replacement of immutable historical records. Status vocabulary: SOURCE_VERIFIED (inspected immutable source), RECORDED_PASS (historical hosted evidence, not rerun), HISTORICAL_LIVE (prior direct chain observations, not re-observed here), REPORTED_UNVERIFIED, OPEN, BLOCKED, NOT_RUN. Do not report full gates passed on a different candidate.
 
 ## Canonical specifications and decisions
 - Current founder instruction establishes FORTRESS, named roles and FT-00, forbids merge/deploy/funds/production changes. Preserve existing functionality.
