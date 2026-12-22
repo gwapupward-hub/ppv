@@ -180,9 +180,9 @@ test("the randomized property suite is itself mutation-qualified", () => {
   // milestone or bounty defect would have to be caught by.
   const script = readFileSync(join(REPO, "scripts", "mutation-qualify-property.sh"), "utf8");
 
-  // Only the property suite may run, or a deterministic test could be what
-  // "detected" the mutation.
-  assert.match(script, /PPV_ANCHOR_TEST_GLOB="tests\/invariants\/\*\*\/\*\.invariant\.ts"/);
+  // Only the property suite may run, or a deterministic test, or another
+  // randomized suite, could be what "detected" the mutation.
+  assert.match(script, /PPV_ANCHOR_TEST_GLOB="tests\/invariants\/protocol\.invariant\.ts"/);
 
   // The required classes: custody conservation, destination binding, and
   // lifecycle finality for both milestones and bounties.
