@@ -1,0 +1,516 @@
+/**
+ * F-06: the proof lifecycle, attacked with random sequences.
+ *
+ * A separate suite with its own model, so the ordinary-escrow gate and its
+ * model stay exactly as reviewed. The model below is written from
+ * docs/state-machines.md and docs/security-model.md, not from the program.
+ *
+ * After every attempted action:
+ *   PR-1  success or refusal matches the model;
+ *   PR-2  a refused action changes no observed account (atomicity);
+ *   PR-3  vault + seller balance is conserved, and the vault holds exactly what
+ *         has not been released;
+ *   PR-4  value never leaves on a citation that is unapproved, foreign,
+ *         missing its Core record, or revoked (RR13-001);
+ *   PR-5  a settlement records the proof it cited, and nothing else.
+ *
+ * Budget: PPV_PROOF_SEQUENCES, PPV_INVARIANT_SEEDS / PPV_INVARIANT_SEED,
+ * PPV_PROOF_ACTIONS.
+ */
+import * as anchor from "@coral-xyz/anchor";
+import { BN } from "@coral-xyz/anchor";
+import {
+  createAssociatedTokenAccount,
+  createMint,
+  getAccount,
+  mintTo,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
+import { createHash, randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+import fc from "fast-check";
+
+const AMOUNT = 1_000_000n;
+const TRANCHE = AMOUNT / 2n;
+
+const SEQUENCES = Number(process.env.PPV_PROOF_SEQUENCES ?? 25);
+const ACTIONS = Number(process.env.PPV_PROOF_ACTIONS ?? 14);
+const SEEDS = (process.env.PPV_INVARIANT_SEED || process.env.PPV_INVARIANT_SEEDS || "20260912")
+  .split(",")
+  .map(Number);
+
+type Actor = "buyer" | "seller" | "attacker";
+type Citation = "none" | "p0" | "p1" | "foreign";
+type CoreChoice = "matching" | "omitted" | "other" | "foreign" | "notCore";
+type Action =
+  | { kind: "submit"; actor: Actor }
+  | { kind: "approve" | "reject" | "revoke"; actor: Actor; proof: number }
+  | { kind: "fund" | "complete" | "cancel" | "refund" }
+  | { kind: "settle"; actor: Actor; cite: Citation; core: CoreChoice }
+  | { kind: "milestone"; step: "submit" | "approve"; index: number }
+  | { kind: "settleMilestone"; actor: Actor; index: number; cite: Citation; core: CoreChoice };
+
+type ModelProof = { submitter: Actor; status: "submitted" | "approved" | "rejected"; revoked: boolean };
+type Model = {
+  milestoneContract: boolean;
+  state: "open" | "funded" | "completed" | "settled" | "cancelled" | "refunded";
+  proofs: ModelProof[];
+  tranches: ("pending" | "submitted" | "approved" | "settled")[];
+  paid: bigint;
+  citedBySettlement: number | null;
+};
+
+const live = (m: Model) => m.state === "open" || m.state === "funded" || m.state === "completed";
+const isParty = (a: Actor) => a !== "attacker";
+
+/** Why a citation must be refused, or null when it is acceptable. */
+function citationRefusal(m: Model, cite: Citation, core: CoreChoice): string | null {
+  if (cite === "none") return core === "omitted" || core === "matching" ? null : "UnexpectedCoreProof";
+  if (cite === "p0" && m.proofs.length < 1) return "missingAccount";
+  if (cite === "p1" && m.proofs.length < 2) return "missingAccount";
+  if (core === "omitted") return "CoreProofRequired";
+  if (cite === "foreign") return "ProofAgreementMismatch";
+  const proof = m.proofs[cite === "p0" ? 0 : 1]!;
+  if (proof.status !== "approved") return "ProofNotApproved";
+  if (core !== "matching") return "CoreProofMismatch";
+  if (proof.revoked) return "CoreProofRevoked";
+  return null;
+}
+
+/** Null means the program must accept the action. Mutates nothing. */
+function refusal(m: Model, a: Action): string | null {
+  switch (a.kind) {
+    case "submit":
+      return isParty(a.actor) && live(m) ? null : "refused";
+    case "approve":
+    case "reject": {
+      const p = m.proofs[a.proof];
+      return p && isParty(a.actor) && live(m) && a.actor !== p.submitter && p.status === "submitted"
+        ? null
+        : "refused";
+    }
+    case "revoke": {
+      const p = m.proofs[a.proof];
+      // ppv_core: only the author, only once. The escrow state is irrelevant.
+      return p && a.actor === p.submitter && !p.revoked ? null : "refused";
+    }
+    case "fund":
+      return m.state === "open" ? null : "refused";
+    case "complete":
+      return !m.milestoneContract && m.state === "funded" ? null : "refused";
+    case "cancel":
+      return m.state === "open" ? null : "refused";
+    case "refund":
+      return m.state === "funded" || m.state === "completed" ? null : "refused";
+    case "settle":
+      if (!isParty(a.actor) || m.state !== "completed") return "refused";
+      return citationRefusal(m, a.cite, a.core);
+    case "milestone": {
+      if (!m.milestoneContract || m.state !== "funded") return "refused";
+      const from = a.step === "submit" ? "pending" : "submitted";
+      return m.tranches[a.index] === from ? null : "refused";
+    }
+    case "settleMilestone":
+      if (!m.milestoneContract || m.state !== "funded") return "refused";
+      if (!isParty(a.actor) || m.tranches[a.index] !== "approved") return "refused";
+      return citationRefusal(m, a.cite, a.core);
+  }
+}
+
+function apply(m: Model, a: Action): void {
+  switch (a.kind) {
+    case "submit":
+      m.proofs.push({ submitter: a.actor, status: "submitted", revoked: false });
+      break;
+    case "approve":
+      m.proofs[a.proof]!.status = "approved";
+      break;
+    case "reject":
+      m.proofs[a.proof]!.status = "rejected";
+      break;
+    case "revoke":
+      m.proofs[a.proof]!.revoked = true;
+      break;
+    case "fund":
+      m.state = "funded";
+      break;
+    case "complete":
+      m.state = "completed";
+      break;
+    case "cancel":
+      m.state = "cancelled";
+      break;
+    case "refund":
+      m.state = "refunded";
+      break;
+    case "settle":
+      m.paid = AMOUNT;
+      m.state = "settled";
+      m.citedBySettlement = a.cite === "p0" ? 0 : a.cite === "p1" ? 1 : null;
+      break;
+    case "milestone":
+      m.tranches[a.index] = a.step === "submit" ? "submitted" : "approved";
+      break;
+    case "settleMilestone":
+      m.tranches[a.index] = "settled";
+      m.paid += TRANCHE;
+      m.citedBySettlement = a.cite === "p0" ? 0 : a.cite === "p1" ? 1 : null;
+      if (m.tranches.every((t) => t === "settled")) m.state = "settled";
+      break;
+  }
+}
+
+const actor = fc.oneof(
+  { weight: 5, arbitrary: fc.constant<Actor>("buyer") },
+  { weight: 5, arbitrary: fc.constant<Actor>("seller") },
+  { weight: 1, arbitrary: fc.constant<Actor>("attacker") },
+);
+const proofIndex = fc.constantFrom(0, 1);
+const citation = fc.oneof(
+  { weight: 2, arbitrary: fc.constant<Citation>("none") },
+  { weight: 6, arbitrary: fc.constant<Citation>("p0") },
+  { weight: 2, arbitrary: fc.constant<Citation>("p1") },
+  { weight: 1, arbitrary: fc.constant<Citation>("foreign") },
+);
+const coreChoice = fc.oneof(
+  { weight: 7, arbitrary: fc.constant<CoreChoice>("matching") },
+  { weight: 1, arbitrary: fc.constant<CoreChoice>("omitted") },
+  { weight: 1, arbitrary: fc.constant<CoreChoice>("other") },
+  { weight: 1, arbitrary: fc.constant<CoreChoice>("foreign") },
+  { weight: 1, arbitrary: fc.constant<CoreChoice>("notCore") },
+);
+const action: fc.Arbitrary<Action> = fc.oneof(
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("submit" as const), actor }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("approve" as const), actor, proof: proofIndex }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("reject" as const), actor, proof: proofIndex }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("revoke" as const), actor, proof: proofIndex }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constantFrom("fund" as const, "complete" as const, "cancel" as const, "refund" as const) }) },
+  { weight: 5, arbitrary: fc.record({ kind: fc.constant("settle" as const), actor, cite: citation, core: coreChoice }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("milestone" as const), step: fc.constantFrom("submit" as const, "approve" as const), index: proofIndex }) },
+  { weight: 5, arbitrary: fc.record({ kind: fc.constant("settleMilestone" as const), actor, index: proofIndex, cite: citation, core: coreChoice }) },
+);
+
+/** The canonical path to a settleable, proof-backed state; a random prefix of it is replayed first. */
+function prefix(milestoneContract: boolean, revoke: boolean): Action[] {
+  const evidence: Action[] = [
+    { kind: "fund" },
+    { kind: "submit", actor: "seller" },
+    { kind: "approve", actor: "buyer", proof: 0 },
+  ];
+  const ready: Action[] = milestoneContract
+    ? [
+        { kind: "milestone", step: "submit", index: 0 },
+        { kind: "milestone", step: "approve", index: 0 },
+      ]
+    : [{ kind: "complete" }];
+  return [...evidence, ...ready, ...(revoke ? [{ kind: "revoke", actor: "seller", proof: 0 } as Action] : [])];
+}
+
+const scenario = fc.record({
+  milestoneContract: fc.boolean(),
+  revoke: fc.boolean(),
+  depth: fc.integer({ min: 0, max: 7 }),
+  tail: fc.array(action, { minLength: 1, maxLength: ACTIONS }),
+});
+
+const u32 = (n: number) => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(n);
+  return b;
+};
+
+describe("PPV proof lifecycle invariants (F-06)", () => {
+  const provider = anchor.AnchorProvider.env();
+  anchor.setProvider(provider);
+  const escrow = anchor.workspace.PpvEscrow as any;
+  const core = anchor.workspace.PpvCore as any;
+  const connection = provider.connection;
+  const payer = (provider.wallet as anchor.Wallet).payer;
+
+  const wallets = { buyer: Keypair.generate(), seller: Keypair.generate(), attacker: Keypair.generate() };
+  let mint: PublicKey;
+  let buyerTokens: PublicKey;
+  let sellerTokens: PublicKey;
+  let foreign: { proof: PublicKey; core: PublicKey };
+
+  const pda = (program: PublicKey, ...seeds: (Buffer | Uint8Array)[]) =>
+    PublicKey.findProgramAddressSync(seeds, program)[0];
+  const proofPda = (agreement: PublicKey, i: number) =>
+    pda(escrow.programId, Buffer.from("proof"), agreement.toBuffer(), u32(i));
+  const corePda = (submitter: PublicKey, agreement: PublicKey, i: number) => {
+    const id = createHash("sha256")
+      .update(Buffer.concat([Buffer.from("ppv-escrow-proof-v1"), agreement.toBuffer(), u32(i)]))
+      .digest()
+      .subarray(0, 16);
+    return pda(core.programId, Buffer.from("proof"), submitter.toBuffer(), id);
+  };
+  const milestonePda = (agreement: PublicKey, i: number) =>
+    pda(escrow.programId, Buffer.from("milestone"), agreement.toBuffer(), u32(i));
+
+  async function airdrop(key: PublicKey) {
+    const latest = await connection.getLatestBlockhash("confirmed");
+    const signature = await connection.requestAirdrop(key, 50 * LAMPORTS_PER_SOL);
+    await connection.confirmTransaction({ signature, ...latest }, "confirmed");
+  }
+
+  async function newAgreement(milestoneContract: boolean) {
+    const id = new BN(randomBytes(7));
+    const creator = wallets.buyer.publicKey;
+    const agreement = pda(escrow.programId, Buffer.from("agreement"), creator.toBuffer(), id.toArrayLike(Buffer, "le", 8));
+    const vaultAuthority = pda(escrow.programId, Buffer.from("vault"), agreement.toBuffer());
+    const vault = pda(escrow.programId, Buffer.from("vault_token"), agreement.toBuffer());
+    await escrow.methods
+      .initializeAgreement(
+        id,
+        wallets.seller.publicKey,
+        milestoneContract ? { milestoneContract: {} } : { escrow: {} },
+        new BN(AMOUNT.toString()),
+        Array(32).fill(7),
+      )
+      .accounts({ creator, mint, agreement, vaultAuthority, vault, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId })
+      .signers([wallets.buyer])
+      .rpc({ commitment: "confirmed" });
+    if (milestoneContract) {
+      for (const i of [0, 1]) {
+        await escrow.methods
+          .createMilestone(new BN(TRANCHE.toString()), Array(32).fill(31 + i))
+          .accounts({ creator, agreement, milestone: milestonePda(agreement, i), systemProgram: SystemProgram.programId })
+          .signers([wallets.buyer])
+          .rpc({ commitment: "confirmed" });
+      }
+    }
+    return { agreement, vaultAuthority, vault };
+  }
+
+  type World = Awaited<ReturnType<typeof newAgreement>>;
+
+  function submitProof(world: World, signer: Keypair, index: number) {
+    return escrow.methods
+      .submitProof(Array(32).fill(12), Array(32).fill(0))
+      .accounts({
+        submitter: signer.publicKey,
+        agreement: world.agreement,
+        proof: proofPda(world.agreement, index),
+        coreProof: corePda(signer.publicKey, world.agreement, index),
+        coreEventAuthority: pda(core.programId, Buffer.from("__event_authority")),
+        ppvCoreProgram: core.programId,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([signer])
+      .rpc({ commitment: "confirmed" });
+  }
+
+  function execute(world: World, m: Model, a: Action): Promise<string> {
+    const commitment = { commitment: "confirmed" as const };
+    const citationAccounts = (cite: Citation, choice: CoreChoice) => {
+      const index = cite === "p1" ? 1 : 0;
+      const settlementProof =
+        cite === "none" ? null : cite === "foreign" ? foreign.proof : proofPda(world.agreement, index);
+      const submitter = wallets[m.proofs[index]?.submitter ?? "seller"].publicKey;
+      const matching = cite === "foreign" ? foreign.core : corePda(submitter, world.agreement, index);
+      const coreProof =
+        choice === "omitted" || (cite === "none" && choice === "matching")
+          ? null
+          : choice === "matching"
+            ? matching
+            : choice === "other"
+              ? corePda(wallets.seller.publicKey, world.agreement, index === 0 ? 1 : 0)
+              : choice === "foreign"
+                ? foreign.core
+                : world.vault;
+      return { settlementProof, coreProof };
+    };
+
+    switch (a.kind) {
+      case "submit":
+        return submitProof(world, wallets[a.actor], m.proofs.length);
+      case "approve":
+      case "reject": {
+        const method = a.kind === "approve" ? escrow.methods.approveProof() : escrow.methods.rejectProof();
+        return method
+          .accounts({ decider: wallets[a.actor].publicKey, agreement: world.agreement, proof: proofPda(world.agreement, a.proof) })
+          .signers([wallets[a.actor]])
+          .rpc(commitment);
+      }
+      case "revoke": {
+        const submitter = wallets[m.proofs[a.proof]?.submitter ?? a.actor].publicKey;
+        return core.methods
+          .revokeProof()
+          .accounts({ authority: wallets[a.actor].publicKey, proof: corePda(submitter, world.agreement, a.proof) })
+          .signers([wallets[a.actor]])
+          .rpc(commitment);
+      }
+      case "fund":
+        return escrow.methods
+          .fund()
+          .accounts({ buyer: wallets.buyer.publicKey, agreement: world.agreement, mint, vault: world.vault, funderTokenAccount: buyerTokens, tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([wallets.buyer])
+          .rpc(commitment);
+      case "complete":
+        return escrow.methods
+          .markCompleted()
+          .accounts({ seller: wallets.seller.publicKey, agreement: world.agreement })
+          .signers([wallets.seller])
+          .rpc(commitment);
+      case "cancel":
+        return escrow.methods
+          .cancel()
+          .accounts({ creator: wallets.buyer.publicKey, agreement: world.agreement })
+          .signers([wallets.buyer])
+          .rpc(commitment);
+      case "refund":
+        return escrow.methods
+          .refund()
+          .accounts({ seller: wallets.seller.publicKey, agreement: world.agreement, mint, vault: world.vault, vaultAuthority: world.vaultAuthority, buyerTokenAccount: buyerTokens, tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([wallets.seller])
+          .rpc(commitment);
+      case "settle":
+        return escrow.methods
+          .settle()
+          .accounts({ signer: wallets[a.actor].publicKey, agreement: world.agreement, mint, vault: world.vault, vaultAuthority: world.vaultAuthority, sellerTokenAccount: sellerTokens, ...citationAccounts(a.cite, a.core), tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([wallets[a.actor]])
+          .rpc(commitment);
+      case "milestone": {
+        const signer = a.step === "submit" ? wallets.seller : wallets.buyer;
+        const method = a.step === "submit" ? escrow.methods.submitMilestone() : escrow.methods.approveMilestone();
+        return method
+          .accounts({ signer: signer.publicKey, agreement: world.agreement, milestone: milestonePda(world.agreement, a.index) })
+          .signers([signer])
+          .rpc(commitment);
+      }
+      case "settleMilestone":
+        return escrow.methods
+          .settleMilestone()
+          .accounts({ signer: wallets[a.actor].publicKey, agreement: world.agreement, milestone: milestonePda(world.agreement, a.index), mint, vault: world.vault, vaultAuthority: world.vaultAuthority, sellerTokenAccount: sellerTokens, ...citationAccounts(a.cite, a.core), tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([wallets[a.actor]])
+          .rpc(commitment);
+    }
+  }
+
+  /** Every account an action could change, as one comparable string. */
+  async function observe(world: World) {
+    const keys = [
+      world.agreement,
+      world.vault,
+      buyerTokens,
+      sellerTokens,
+      ...[0, 1].flatMap((i) => [
+        proofPda(world.agreement, i),
+        milestonePda(world.agreement, i),
+        corePda(wallets.buyer.publicKey, world.agreement, i),
+        corePda(wallets.seller.publicKey, world.agreement, i),
+      ]),
+    ];
+    const infos = await connection.getMultipleAccountsInfo(keys, "confirmed");
+    return infos.map((info) => info?.data.toString("base64") ?? "-").join("|");
+  }
+
+  const balance = async (key: PublicKey) => (await getAccount(connection, key, "confirmed")).amount;
+
+  const coverage = new Map<string, number>();
+  const count = (name: string) => coverage.set(name, (coverage.get(name) ?? 0) + 1);
+
+  before(async () => {
+    for (const wallet of Object.values(wallets)) await airdrop(wallet.publicKey);
+    mint = await createMint(connection, payer, payer.publicKey, null, 6);
+    buyerTokens = await createAssociatedTokenAccount(connection, payer, mint, wallets.buyer.publicKey);
+    sellerTokens = await createAssociatedTokenAccount(connection, payer, mint, wallets.seller.publicKey);
+    await mintTo(connection, payer, mint, buyerTokens, payer, AMOUNT * 10_000n);
+
+    // Approved evidence that belongs to a different agreement.
+    const other = await newAgreement(false);
+    await submitProof(other, wallets.seller, 0);
+    foreign = { proof: proofPda(other.agreement, 0), core: corePda(wallets.seller.publicKey, other.agreement, 0) };
+    await escrow.methods
+      .approveProof()
+      .accounts({ decider: wallets.buyer.publicKey, agreement: other.agreement, proof: foreign.proof })
+      .signers([wallets.buyer])
+      .rpc({ commitment: "confirmed" });
+  });
+
+  for (const seed of SEEDS) {
+    it(`holds PR-1 … PR-5 (seed ${seed})`, async () => {
+      await fc.assert(
+        fc.asyncProperty(scenario, async ({ milestoneContract, revoke, depth, tail }) => {
+          const world = await newAgreement(milestoneContract);
+          const m: Model = { milestoneContract, state: "open", proofs: [], tranches: ["pending", "pending"], paid: 0n, citedBySettlement: null };
+          const total = (await balance(sellerTokens)) + (await balance(world.vault));
+          const sellerStart = await balance(sellerTokens);
+          let funded = false;
+
+          for (const [step, a] of [...prefix(milestoneContract, revoke).slice(0, depth), ...tail].entries()) {
+            // The program assigns the next index; the model tracks two.
+            if (a.kind === "submit" && m.proofs.length >= 2) continue;
+            const expected = refusal(m, a);
+            const before = await observe(world);
+            let error: any = null;
+            try {
+              await execute(world, m, a);
+            } catch (caught) {
+              error = caught;
+            }
+            const where = `step ${step} ${JSON.stringify(a)} model=${expected}`;
+            const code: string | undefined = error?.error?.errorCode?.code;
+            count("attempted");
+
+            // PR-1 / PR-4
+            assert.equal(error === null, expected === null, `${where}: program ${error ? `refused ${code ?? error}` : "accepted"}`);
+            if (expected !== null) {
+              // PR-2
+              assert.equal(await observe(world), before, `${where}: refused action changed state`);
+              if (a.kind === "settle" || a.kind === "settleMilestone") {
+                count(`refused:${expected}`);
+                // The revocation must be the reason, not an incidental failure.
+                if (expected === "CoreProofRevoked") assert.equal(code, "CoreProofRevoked", where);
+              }
+              continue;
+            }
+
+            apply(m, a);
+            count(`ok:${a.kind}${"cite" in a && a.cite !== "none" ? ":cited" : ""}`);
+            if (a.kind === "fund") funded = true;
+
+            // PR-3
+            const vault = await balance(world.vault);
+            const seller = await balance(sellerTokens);
+            if (funded && m.state !== "refunded") {
+              assert.equal(vault, AMOUNT - m.paid, `${where}: vault`);
+              assert.equal(seller - sellerStart, m.paid, `${where}: seller`);
+              assert.equal(seller + vault, total + AMOUNT, `${where}: conservation`);
+            }
+            // PR-5
+            if (a.kind === "settle" || a.kind === "settleMilestone") {
+              const account = await escrow.account.escrowAgreement.fetch(world.agreement, "confirmed");
+              const cited = m.citedBySettlement === null ? PublicKey.default : proofPda(world.agreement, m.citedBySettlement);
+              if (a.kind === "settle" || m.citedBySettlement !== null) {
+                assert.equal(account.settlementProof.toBase58(), cited.toBase58(), `${where}: recorded citation`);
+              }
+            }
+          }
+        }),
+        { seed, numRuns: SEQUENCES, endOnFailure: true },
+      );
+    });
+  }
+
+  after(() => {
+    const got = Object.fromEntries([...coverage].sort());
+    console.log(`PROOF_COVERAGE ${JSON.stringify(got)}`);
+    // Reach floors: a run that never got here proved nothing about these.
+    const floors = [
+      "ok:submit",
+      "ok:approve",
+      "ok:revoke",
+      "ok:settle:cited",
+      "ok:settleMilestone:cited",
+      "refused:CoreProofRevoked",
+      "refused:CoreProofRequired",
+      "refused:CoreProofMismatch",
+      "refused:ProofNotApproved",
+      "refused:ProofAgreementMismatch",
+    ];
+    const missed = floors.filter((name) => !got[name]);
+    assert.deepEqual(missed, [], `proof lifecycle never reached: ${missed.join(", ")}`);
+  });
+});
