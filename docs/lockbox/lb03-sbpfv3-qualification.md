@@ -117,8 +117,8 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
    * Agave takes "finalized" from one cache and serves "confirmed" reads from a
      bank that another thread advances later (`rpc/src/rpc.rs`,
      `get_transaction_status`).
-   * Starving that thread gave 125 stale reads out of 406, each from an older slot
-     than the confirmation. Waiting for the slot first gave none.
+   * Starving that thread gave 125 stale reads out of 406; the ones inspected came
+     from a slot older than the confirmation. Waiting for the slot first gave none.
    * The same seed and actions passed three more times. All five seeds passed when
      replayed with slot recording: about 3,550 balance checks, no mismatch.
    * The original failure itself was not captured with slots, so the link to it is
@@ -128,7 +128,8 @@ local upgrade authority is a throwaway key, so the Squads path was not rehearsed
 
 Both are fixed in `tests/harness/confirmed-reads.cjs`. It compares slots and aligns
 commitments; it never retries on a balance or a refusal. With the thread starved,
-the authorization property failed in both runs without it and passed in both with it.
+the authorization property failed in both runs without it and passed in both with it (10 sequences,
+too few for the coverage minimum, which was not claimed).
 
 ## CI and audit integrity
 
