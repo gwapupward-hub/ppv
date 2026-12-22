@@ -299,6 +299,23 @@ impl EscrowAgreement {
         Ok(())
     }
 
+    /// A tranche that had already expired when a dispute was opened stays
+    /// expirable, so a late dispute cannot hold it. `Disputed` keeps the time
+    /// the dispute opened in `state_changed_at`.
+    pub fn require_milestone_expirable(&self, effective_deadline: i64) -> Result<()> {
+        require!(
+            self.is_milestone_contract(),
+            EscrowError::WrongAgreementType
+        );
+        require!(
+            self.state == AgreementState::Funded
+                || (self.state == AgreementState::Disputed
+                    && self.state_changed_at > effective_deadline),
+            EscrowError::BadState
+        );
+        Ok(())
+    }
+
     /// An approved tranche stays payable if a dispute is opened afterwards.
     pub fn require_milestone_payable(&self) -> Result<()> {
         require!(

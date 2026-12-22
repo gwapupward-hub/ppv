@@ -423,6 +423,7 @@ test("milestone creation derives the dense current-index PDA and exact u64 amoun
     milestoneIndex: index,
     amountBaseUnits: amount.toString(),
     termsHash,
+    deliveryDeadline: 1_900_000_000n,
   });
 
   assert.equal(spec.accounts[2]?.address, milestone.toBase58());
@@ -432,6 +433,7 @@ test("milestone creation derives the dense current-index PDA and exact u64 amoun
       discriminator("create_milestone"),
       u64(amount),
       Buffer.from(termsHash),
+      i64(1_900_000_000n),
     ]).toString("hex"),
   );
 });

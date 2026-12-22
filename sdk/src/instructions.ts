@@ -5,6 +5,7 @@ import {
   deriveCoreProof,
   deriveMilestone,
   deriveProof,
+  deriveTerms,
   deriveVault,
   deriveVaultAuthority,
   findProgramAddress,
@@ -360,6 +361,20 @@ export function buildInitializeEscrowInstruction(input: {
   );
 }
 
+/**
+ * The optional terms account. Derived unless the caller passes `null`, which is
+ * right only for an agreement created before deadlines existed: the program
+ * refuses a newer one without it.
+ */
+function optionalTerms(input: {
+  programId: Address;
+  agreement: Address;
+  terms?: Address | null;
+}): InstructionAccountSpec {
+  if (input.terms === null) return ro(input.programId);
+  return ro(input.terms ?? deriveTerms(input.programId, input.agreement).address);
+}
+
 export function buildFundEscrowInstruction(input: {
   programId: Address;
   buyer: Address;
@@ -367,6 +382,7 @@ export function buildFundEscrowInstruction(input: {
   mint: Address;
   vault: Address;
   funderTokenAccount: Address;
+  terms?: Address | null;
   tokenProgram?: Address;
 }): InstructionSpec {
   return escrowInstruction(input.programId, "fund", [
@@ -376,6 +392,7 @@ export function buildFundEscrowInstruction(input: {
     rw(input.vault),
     rw(input.funderTokenAccount),
     ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
+    optionalTerms(input),
   ]);
 }
 
@@ -383,8 +400,13 @@ export function buildMarkCompletedEscrowInstruction(input: {
   programId: Address;
   seller: Address;
   agreement: Address;
+  terms?: Address | null;
 }): InstructionSpec {
-  return escrowInstruction(input.programId, "mark_completed", [signer(input.seller), rw(input.agreement)]);
+  return escrowInstruction(input.programId, "mark_completed", [
+    signer(input.seller),
+    rw(input.agreement),
+    optionalTerms(input),
+  ]);
 }
 
 export function buildSettleEscrowInstruction(input: {
@@ -446,11 +468,12 @@ export function buildOpenDisputeEscrowInstruction(input: {
   party: Address;
   agreement: Address;
   reasonHash: Uint8Array;
+  terms?: Address | null;
 }): InstructionSpec {
   return escrowInstruction(
     input.programId,
     "open_dispute",
-    [signer(input.party), rw(input.agreement)],
+    [signer(input.party), rw(input.agreement), optionalTerms(input)],
     [fixed(input.reasonHash, 32, "reasonHash", true)],
   );
 }
@@ -481,11 +504,12 @@ export function buildSelectCounterpartyEscrowInstruction(input: {
   creator: Address;
   agreement: Address;
   counterparty: Address;
+  terms?: Address | null;
 }): InstructionSpec {
   return escrowInstruction(
     input.programId,
     "select_counterparty",
-    [signer(input.creator), rw(input.agreement)],
+    [signer(input.creator), rw(input.agreement), optionalTerms(input)],
     [addressBytes(input.counterparty)],
   );
 }
@@ -497,27 +521,219 @@ export function buildCreateMilestoneEscrowInstruction(input: {
   milestoneIndex: number;
   amountBaseUnits: bigint | string;
   termsHash: Uint8Array;
+  /** Unix seconds; not before the agreement's accepted delivery deadline. */
+  deliveryDeadline: bigint | string;
 }): InstructionSpec {
   const milestone = deriveMilestone(input.programId, input.agreement, input.milestoneIndex).address;
   return escrowInstruction(
     input.programId,
     "create_milestone",
-    [signer(input.creator, true), rw(input.agreement), rw(milestone), ro(SYSTEM_PROGRAM_ID)],
-    [positiveU64(input.amountBaseUnits, "amountBaseUnits"), fixed(input.termsHash, 32, "termsHash", true)],
+    [
+      signer(input.creator, true),
+      rw(input.agreement),
+      rw(milestone),
+      ro(SYSTEM_PROGRAM_ID),
+      ro(deriveTerms(input.programId, input.agreement).address),
+    ],
+    [
+      positiveU64(input.amountBaseUnits, "amountBaseUnits"),
+      fixed(input.termsHash, 32, "termsHash", true),
+      i64(input.deliveryDeadline, "deliveryDeadline"),
+    ],
   );
 }
 
+/** submit and reject share one accounts struct; reject names the submission. */
 export function buildUpdateMilestoneEscrowInstruction(input: {
   programId: Address;
-  action: "submit_milestone" | "approve_milestone" | "reject_milestone";
+  action: "submit_milestone" | "reject_milestone";
   signer: Address;
   agreement: Address;
   milestone: Address;
+  submission?: number;
+  terms?: Address | null;
 }): InstructionSpec {
-  return escrowInstruction(input.programId, input.action, [
-    signer(input.signer),
-    ro(input.agreement),
+  let args: Uint8Array[] = [];
+  if (input.action === "reject_milestone") {
+    if (input.submission === undefined) throw new RangeError("reject_milestone needs the submission number");
+    args = [u32(input.submission, "submission")];
+  } else if (input.action !== "submit_milestone") {
+    throw new RangeError(`not a milestone update instruction: ${input.action}`);
+  }
+  return escrowInstruction(
+    input.programId,
+    input.action,
+    [signer(input.signer), ro(input.agreement), rw(input.milestone), optionalTerms(input)],
+    args,
+  );
+}
+
+export function buildApproveMilestoneEscrowInstruction(input: {
+  programId: Address;
+  signer: Address;
+  agreement: Address;
+  milestone: Address;
+  submission: number;
+  amountBaseUnits: bigint | string;
+  recipient: Address;
+  termsHash: Uint8Array;
+  settlementProof?: Address | null;
+  coreProof?: Address | null;
+}): InstructionSpec {
+  return escrowInstruction(
+    input.programId,
+    "approve_milestone",
+    [signer(input.signer), ro(input.agreement), rw(input.milestone), ...citationAccounts(input)],
+    [
+      u32(input.submission, "submission"),
+      positiveU64(input.amountBaseUnits, "amountBaseUnits"),
+      addressBytes(input.recipient),
+      fixed(input.termsHash, 32, "termsHash", true),
+    ],
+  );
+}
+
+/** The buyer's authorization to pay. `settle` executes it. */
+export function buildApproveSettlementEscrowInstruction(input: {
+  programId: Address;
+  buyer: Address;
+  agreement: Address;
+  amountBaseUnits: bigint | string;
+  recipient: Address;
+  termsHash: Uint8Array;
+  settlementProof?: Address | null;
+  coreProof?: Address | null;
+}): InstructionSpec {
+  return escrowInstruction(
+    input.programId,
+    "approve_settlement",
+    [signer(input.buyer), rw(input.agreement), ...citationAccounts(input)],
+    [
+      positiveU64(input.amountBaseUnits, "amountBaseUnits"),
+      addressBytes(input.recipient),
+      fixed(input.termsHash, 32, "termsHash", true),
+    ],
+  );
+}
+
+export function buildProposeTermsEscrowInstruction(input: {
+  programId: Address;
+  buyer: Address;
+  agreement: Address;
+  deliveryDeadline: bigint | string;
+  graceSeconds?: bigint | string;
+  reviewSeconds?: bigint | string;
+}): InstructionSpec {
+  return escrowInstruction(
+    input.programId,
+    "propose_terms",
+    [
+      signer(input.buyer, true),
+      ro(input.agreement),
+      rw(deriveTerms(input.programId, input.agreement).address),
+      ro(SYSTEM_PROGRAM_ID),
+    ],
+    [
+      i64(input.deliveryDeadline, "deliveryDeadline"),
+      i64(input.graceSeconds ?? 0n, "graceSeconds"),
+      i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
+    ],
+  );
+}
+
+function updateTerms(
+  input: { programId: Address; signer: Address; agreement: Address },
+  name: string,
+  args: readonly Uint8Array[],
+): InstructionSpec {
+  return escrowInstruction(
+    input.programId,
+    name,
+    [signer(input.signer), ro(input.agreement), rw(deriveTerms(input.programId, input.agreement).address)],
+    args,
+  );
+}
+
+/** The seller signs the values it saw. */
+export function buildAcceptTermsEscrowInstruction(input: {
+  programId: Address;
+  signer: Address;
+  agreement: Address;
+  deliveryDeadline: bigint | string;
+  graceSeconds?: bigint | string;
+  reviewSeconds?: bigint | string;
+  amountBaseUnits: bigint | string;
+  termsHash: Uint8Array;
+}): InstructionSpec {
+  return updateTerms(input, "accept_terms", [
+    i64(input.deliveryDeadline, "deliveryDeadline"),
+    i64(input.graceSeconds ?? 0n, "graceSeconds"),
+    i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
+    positiveU64(input.amountBaseUnits, "amountBaseUnits"),
+    fixed(input.termsHash, 32, "termsHash", true),
+  ]);
+}
+
+export function buildProposeExtensionEscrowInstruction(input: {
+  programId: Address;
+  signer: Address;
+  agreement: Address;
+  graceSeconds: bigint | string;
+}): InstructionSpec {
+  return updateTerms(input, "propose_extension", [i64(input.graceSeconds, "graceSeconds")]);
+}
+
+export function buildAcceptExtensionEscrowInstruction(input: {
+  programId: Address;
+  signer: Address;
+  agreement: Address;
+  expectedVersion: number;
+  graceSeconds: bigint | string;
+}): InstructionSpec {
+  return updateTerms(input, "accept_extension", [
+    u32(input.expectedVersion, "expectedVersion"),
+    i64(input.graceSeconds, "graceSeconds"),
+  ]);
+}
+
+type ExpiryInput = {
+  programId: Address;
+  caller: Address;
+  agreement: Address;
+  mint: Address;
+  vault: Address;
+  vaultAuthority: Address;
+  buyerTokenAccount: Address;
+  tokenProgram?: Address;
+};
+
+/** Permissionless: the program fixes the recipient and the amount. */
+export function buildExpireAgreementEscrowInstruction(input: ExpiryInput): InstructionSpec {
+  return escrowInstruction(input.programId, "expire_agreement", [
+    signer(input.caller),
+    rw(input.agreement),
+    ro(deriveTerms(input.programId, input.agreement).address),
+    ro(input.mint),
+    rw(input.vault),
+    ro(input.vaultAuthority),
+    rw(input.buyerTokenAccount),
+    ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
+  ]);
+}
+
+export function buildExpireMilestoneEscrowInstruction(
+  input: ExpiryInput & { milestone: Address },
+): InstructionSpec {
+  return escrowInstruction(input.programId, "expire_milestone", [
+    signer(input.caller),
+    rw(input.agreement),
+    ro(deriveTerms(input.programId, input.agreement).address),
     rw(input.milestone),
+    ro(input.mint),
+    rw(input.vault),
+    ro(input.vaultAuthority),
+    rw(input.buyerTokenAccount),
+    ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
   ]);
 }
 

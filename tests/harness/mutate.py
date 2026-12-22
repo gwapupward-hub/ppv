@@ -74,7 +74,10 @@ MUTANTS = {
             "require!(self.is_accepted(), EscrowError::TermsNotAccepted);"),
     "M23": (T, "EscrowError::TermsMismatch ); self.require_window_open(self.delivery_deadline, now) } pub fn record_extension",
             "EscrowError::TermsMismatch ); Ok(()) } pub fn record_extension"),
-    "M24": ("instructions/expire.rs", "ctx.accounts.agreement.require_milestone_active()?;", ""),
+    "M24": (A, "&& self.state_changed_at > effective_deadline", ""),
+    "M27": ("instructions/expire.rs", "refunded_by: Pubkey::default(),", "refunded_by: caller,", 2),
+    "M25": ("instructions/open_dispute.rs", "terms.require_window_open(terms.delivery_deadline, Clock::get()?.unix_timestamp)?;", ""),
+    "M26": (A, "|| (self.state == AgreementState::Disputed && self.state_changed_at > effective_deadline)", ""),
 }
 
 

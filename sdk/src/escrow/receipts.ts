@@ -814,7 +814,15 @@ export function reconstructAgreementLifecycle(
     fundedAmount: funded?.amount ?? null,
     settledAmount: settledTotal,
     refundedAmount: refundedTotal,
-    settlementDestination: settled?.destination ?? refunded?.destination ?? null,
+    // A contract can end `Settled` on an expiry, so the last payment names the
+    // seller's account, not the last transition.
+    settlementDestination:
+      state === "Settled"
+        ? (all
+            .filter((receipt) => receipt.action === "SETTLEMENT_EXECUTED")
+            .sort((a, b) => a.slot - b.slot || a.instructionIndex - b.instructionIndex)
+            .at(-1)?.destination ?? null)
+        : (settled?.destination ?? refunded?.destination ?? null),
     outcome:
       state === "Settled"
         ? "settled"

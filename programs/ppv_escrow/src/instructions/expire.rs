@@ -98,7 +98,8 @@ pub fn handle_expire_agreement(ctx: Context<ExpireAgreement>) -> Result<()> {
         agreement: agreement_key,
         buyer: agreement.creator,
         seller: agreement.counterparty,
-        refunded_by: caller,
+        // Not a voluntary refund. The executor is in `ObligationExpired`.
+        refunded_by: Pubkey::default(),
         amount,
         mint: agreement.mint,
         destination,
@@ -166,11 +167,13 @@ pub struct ExpireMilestone<'info> {
 pub fn handle_expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let agreement_key = ctx.accounts.agreement.key();
-    ctx.accounts.agreement.require_milestone_active()?;
     ctx.accounts.milestone.require_expirable(&agreement_key)?;
     let deadline = ctx.accounts.milestone.delivery_deadline;
     ctx.accounts.terms.require_expired(deadline, now)?;
     let effective_deadline = ctx.accounts.terms.effective_deadline(deadline)?;
+    ctx.accounts
+        .agreement
+        .require_milestone_expirable(effective_deadline)?;
 
     let amount = ctx.accounts.milestone.amount;
     require!(
@@ -211,7 +214,8 @@ pub fn handle_expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
         agreement: agreement_key,
         buyer: agreement.creator,
         seller: agreement.counterparty,
-        refunded_by: caller,
+        // Not a voluntary refund. The executor is in `ObligationExpired`.
+        refunded_by: Pubkey::default(),
         amount,
         mint: agreement.mint,
         destination,

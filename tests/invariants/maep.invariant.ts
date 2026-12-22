@@ -39,6 +39,7 @@ type Model = {
   seller: bigint;
   buyer: bigint;
   authorized: bigint;
+  disputedLate?: boolean;
 };
 
 function allowed(m: Model, a: Action, late: boolean): boolean {
@@ -61,7 +62,8 @@ function allowed(m: Model, a: Action, late: boolean): boolean {
     case "expire":
       return !contract && live && late;
     case "dispute":
-      return m.assigned && m.accepted && (live || m.state === "completed");
+      // An undelivered single payment can no longer be disputed once it is late.
+      return m.assigned && m.accepted && (m.state === "completed" || (live && (contract || !late)));
     case "concede":
       return m.state === "disputed";
     case "mSubmit":
@@ -73,11 +75,17 @@ function allowed(m: Model, a: Action, late: boolean): boolean {
     case "mSettle":
       return contract && (live || m.state === "disputed") && tranche!.state === "approved";
     case "mExpire":
-      return contract && live && late && tranche!.state === "pending" && tranche!.submissions === 0;
+      return (
+        contract &&
+        (live || (m.state === "disputed" && m.disputedLate === true)) &&
+        late &&
+        tranche!.state === "pending" &&
+        tranche!.submissions === 0
+      );
   }
 }
 
-function apply(m: Model, a: Action): void {
+function apply(m: Model, a: Action, late: boolean): void {
   const remaining = () => AMOUNT - m.seller - m.buyer;
   const tranche = "index" in a ? m.tranches[a.index]! : null;
   const close = () => {
@@ -91,7 +99,10 @@ function apply(m: Model, a: Action): void {
     case "settle": m.seller += remaining(); m.state = "settled"; break;
     case "refund":
     case "expire": m.buyer += remaining(); m.state = "refunded"; break;
-    case "dispute": m.state = "disputed"; break;
+    case "dispute":
+      m.state = "disputed";
+      m.disputedLate = late;
+      break;
     case "concede":
       if (a.actor === "buyer") {
         m.authorized = AMOUNT;
@@ -214,7 +225,7 @@ describe("LB-02 MAEP invariants", () => {
       if (a.kind === "expire" || a.kind === "mExpire") count(late ? "refused:expiry:late" : "refused:expiry:early");
       return;
     }
-    apply(m, a);
+    apply(m, a, late);
     count(`ok:${a.kind}`);
     const b = await w.balances();
     assert.equal(b.vault, AMOUNT - m.seller - m.buyer, `E3 vault ${label}`);

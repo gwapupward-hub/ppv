@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::constants::{AGREEMENT_SEED, TERMS_SEED};
 use crate::errors::EscrowError;
 use crate::events::DisputeOpened;
-use crate::state::{AgreementTerms, EscrowAgreement};
+use crate::state::{AgreementState, AgreementTerms, EscrowAgreement};
 
 /// Halting the normal path.
 ///
@@ -40,6 +40,13 @@ pub fn handle_open_dispute(ctx: Context<OpenDispute>, reason_hash: [u8; 32]) -> 
             .as_ref()
             .ok_or(EscrowError::TermsRequired)?;
         require!(terms.is_accepted(), EscrowError::TermsNotAccepted);
+        // A seller who missed the deadline must not be able to block the
+        // buyer's expiry by disputing afterwards. Delivered work (`Completed`)
+        // stays disputable, and tranches are handled by `expire_milestone`.
+        let agreement = &ctx.accounts.agreement;
+        if agreement.state == AgreementState::Funded && !agreement.is_milestone_contract() {
+            terms.require_window_open(terms.delivery_deadline, Clock::get()?.unix_timestamp)?;
+        }
     }
     require!(
         reason_hash.iter().any(|byte| *byte != 0),

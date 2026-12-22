@@ -3,6 +3,7 @@
  * [Gn] / [Mn] tags name the guard each test protects; mutation qualification
  * removes a guard and expects its test to fail.
  */
+import * as anchor from "@coral-xyz/anchor";
 import assert from "node:assert/strict";
 import { PublicKey } from "@solana/web3.js";
 import { AMOUNT, DAY, errorCode, harness, TRANCHE, type Kind, type Options, type World } from "./harness/world";
@@ -105,6 +106,33 @@ describe("LB-02 MAEP and permissionless expiry", () => {
     });
   });
 
+  describe("disputes opened after a default", () => {
+    let single: World, early: World, late: World;
+    before(async () => {
+      single = await funded("escrow", { deadline: SOON });
+      early = await funded("milestone", { deadline: SOON });
+      late = await funded("milestone", { deadline: SOON });
+      await early.dispute("seller");
+      await h.waitPast(late.deadline);
+      await late.dispute("seller");
+    });
+
+    it("[M25] a defaulting seller cannot block the refund by disputing", async () => {
+      await refuses(single, () => single.dispute("seller"), "DeadlinePassed");
+      await single.expire();
+    });
+
+    it("[M26] a late dispute does not hold tranches that had already expired", async () => {
+      await late.expireMilestone(0);
+      await late.expireMilestone(1);
+      assert.equal((await late.balances()).buyer, AMOUNT);
+    });
+
+    it("[M24] a dispute opened in time holds its tranches, even past the date", async () => {
+      await refuses(early, () => early.expireMilestone(0), "BadState");
+    });
+  });
+
   describe("extensions", () => {
     it("[M15] grace only grows, and only the buyer proposes it", async () => {
       const w = await funded("escrow", { grace: 100 });
@@ -192,6 +220,27 @@ describe("LB-02 MAEP and permissionless expiry", () => {
       await refuses(late, () => late.refund(), "BadState");
     });
 
+    it("[M27] an expiry is not recorded as anyone's voluntary refund", async () => {
+      const connection = anchor.getProvider().connection;
+      const w = await funded("escrow", { deadline: SOON });
+      await h.waitPast(w.deadline);
+      const signature = await w.expire("seller");
+      const transaction = await connection.getTransaction(signature, {
+        commitment: "confirmed",
+        maxSupportedTransactionVersion: 0,
+      });
+      const events = transaction!.meta!.innerInstructions!
+        .flatMap((inner) => inner.instructions)
+        .map((instruction) => Buffer.from(anchor.utils.bytes.bs58.decode(instruction.data)).subarray(8))
+        .map((data) => h.escrow.coder.events.decode(data.toString("base64")))
+        .filter(Boolean);
+      const refunded = events.find((event: any) => /refundExecuted/i.test(event.name));
+      const expired = events.find((event: any) => /obligationExpired/i.test(event.name));
+      assert.ok(refunded && expired, "both events");
+      assert.equal(refunded.data.refundedBy.toBase58(), PublicKey.default.toBase58());
+      assert.equal(expired.data.executedBy.toBase58(), h.wallets.seller.publicKey.toBase58());
+    });
+
     it("[M9] delivered, approved and disputed obligations do not expire", async () => {
       for (const w of [delivered, approved, disputed]) await refuses(w, () => w.expire("buyer"), "BadState");
     });
@@ -212,7 +261,7 @@ describe("LB-02 MAEP and permissionless expiry", () => {
   });
 
   describe("tranches", () => {
-    let w: World, rejected: World, mixed: World, contested: World;
+    let w: World, rejected: World, mixed: World;
 
     before(async () => {
       w = await funded("milestone", { deadline: SOON, trancheOffsets: [0, DAY] });
@@ -220,8 +269,6 @@ describe("LB-02 MAEP and permissionless expiry", () => {
       rejected = await funded("milestone", { deadline: SOON });
       await rejected.submitMilestone(0);
       await rejected.rejectMilestone(0);
-      contested = await funded("milestone", { deadline: SOON });
-      await contested.dispute("seller");
       mixed = await funded("milestone", { deadline: SOON });
       await mixed.submitMilestone(0);
       await mixed.approveMilestone(0);
@@ -247,10 +294,6 @@ describe("LB-02 MAEP and permissionless expiry", () => {
       await refuses(rejected, () => rejected.expireMilestone(0), "NotExpirable");
       await rejected.submitMilestone(0);
       await refuses(rejected, () => rejected.expireMilestone(0), "NotExpirable");
-    });
-
-    it("[M24] a disputed contract's tranches do not expire", async () => {
-      await refuses(contested, () => contested.expireMilestone(0), "BadState");
     });
 
     it("paid and expired tranches close the agreement with nothing left over", async () => {
