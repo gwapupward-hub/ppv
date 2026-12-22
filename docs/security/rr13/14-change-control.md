@@ -228,3 +228,10 @@ Recorded in [19-amendment-A1.md](19-amendment-A1.md) with
 additions made since. It is **not** a re-freeze: the frozen target remains
 `e574c69570979081e34e0358673c62f87ba9220d` and `MANIFEST.sha256` is unchanged.
 No earlier review covers the changes it lists.
+
+## Amendments A2 and A3 — PROPOSED, 2026-12-22
+
+[A2](20-amendment-A2.md) (settlement authorization) and
+[A3](21-amendment-A3.md) (MAEP), inventoried together in `MANIFEST-A3.sha256`.
+Neither is a re-freeze; the frozen target is still `e574c695…`. Both change
+custody code, so both need independent review before any new target.

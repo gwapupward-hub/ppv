@@ -17,12 +17,14 @@ until a separate, explicit activation decision.
 The released binary predates the RR13-001 fix (settlement citing a revoked
 `ppv_core` commitment).
 
-**Hold: OF-ESC-01 (P0, open).** No upgrade is proposed or approved while the
+**Hold: OF-ESC-01 (P0, open).** A source fix with MAEP exists on
+`claude/lockbox-lb01-lb02`; it is not reviewed or approved for upgrade.
+No upgrade is proposed or approved while the
 candidate still lets a seller settle without the buyer. See
 [finality/of-esc-01-remediation-design.md](finality/of-esc-01-remediation-design.md).
 The candidate below fixes RR13-001 only and therefore does **not** qualify.
 
-## Candidate, as rebuilt on 2026-12-22 (not approved)
+## Obsolete candidate, rebuilt 2026-12-22 (contains OF-ESC-01, do not use)
 
 Commit `e574c69570979081e34e0358673c62f87ba9220d` (frozen RR-13 target):
 
@@ -38,6 +40,27 @@ deployed programs. It reproduces them only with the runner's paths
 This candidate does not change OF-ESC-01 (the seller can settle without the
 buyer; `docs/finality/pf-02-escrow-design-notes.md`). Decide that first, or one
 upgrade becomes two.
+
+## Extra conditions for a candidate with amendments A2 and A3
+
+Current source candidate `a7eea7e55f3bd967e5f26174388fe68a7a6fa865` (not
+approved): 789,536 bytes, binary SHA-256
+`5f06ca6406e6605f048b2c69e61c92fffe8a0c767d95fe6867fe0dd75005125f`, IDL
+`626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365`, extend by
+201,800 bytes.
+
+* Existing funded agreements keep working but gain the approval rule; unfunded
+  v1 agreements can no longer be funded. Count both on chain before proposing.
+* Every client must be upgraded first: `settle` requires `approve_settlement`.
+  The web app is not updated.
+* **No rollback once any `Approved` or `Expired` state exists.** Plan to roll
+  forward.
+* `scripts/devnet-escrow-custody.mjs` must be rewritten before target-cluster
+  evidence can be produced.
+* Approved target governance (3 of 5, 48 to 72 hour time lock, independent
+  security approval) is not in place; see
+  [lockbox/governance-qualification.md](lockbox/governance-qualification.md).
+  The verifier enforces only today's 2 of 3.
 
 ## Who does what
 

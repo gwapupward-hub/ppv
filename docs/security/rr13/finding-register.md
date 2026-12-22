@@ -58,6 +58,10 @@ refer to the F-series review. Reproduction:
 **Related, OPEN:** OF-ESC-02 (HIGH). An approved, unpaid milestone tranche can be
 frozen by the buyer opening a dispute.
 
+**Update 2026-12-22:** both are remediated in source on
+`claude/lockbox-lb01-lb02` ([A2](20-amendment-A2.md)). They stay **OPEN** until
+independently reviewed and deployed. The deployed program is unchanged.
+
 ## HIGH
 
 **None.**

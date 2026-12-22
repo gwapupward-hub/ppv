@@ -6,7 +6,7 @@
   "mainnetAuthorized": false,
   "custodyGate": "CLOSED",
   "releaseBlockers": [
-    { "id": "OF-ESC-01", "severity": "P0", "program": "ppv_escrow", "status": "OPEN" }
+    { "id": "OF-ESC-01", "severity": "P0", "program": "ppv_escrow", "status": "OPEN", "sourceFix": "claude/lockbox-lb01-lb02, unreviewed, not deployed" }
   ],
   "rr13": "OPEN",
   "legalReview": "OPEN",
