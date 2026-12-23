@@ -349,6 +349,28 @@ describe("LB-05 the limit on redeliveries", () => {
     });
   }
 
+  it("[D25] nor does one of a tranche whose evidence the seller withdrew after the review", async () => {
+    const w = await funded("milestone", { release: true, review: 5 * DAY });
+    await w.submitMilestone(0);
+    at((await h.now()) + 5 * DAY + 1);
+    await w.revoke(0);
+    await w.rejectMilestone(0, undefined, 0);
+    at((await h.now()) + 365 * DAY);
+    await refuses(w, () => w.expireMilestone(0), "NotExpirable");
+    // Still a reason to dispute, but not to hold a tranche that had lapsed before.
+    await w.dispute("seller", 0);
+    await w.expireMilestone(1);
+  });
+
+  it("[D25] with no review agreed, every rejection is late", async () => {
+    const w = await funded("milestone", { review: 0 });
+    await w.submitMilestone(0);
+    at((await h.now()) + 1);
+    await w.rejectMilestone(0);
+    at((await h.now()) + 365 * DAY);
+    await refuses(w, () => w.expireMilestone(0), "NotExpirable");
+  });
+
   it("the seller can still give the tranche back at once", async () => {
     const { w } = await rejected();
     await w.refund();

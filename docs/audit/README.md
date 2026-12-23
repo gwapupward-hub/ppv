@@ -63,8 +63,8 @@ of 3 with no time lock and a shared signer, below the approved 3 of 5
 
 ## 4. Claims to break
 
-Each has a fixed test, a randomized property and at least one deliberately removed guard
-that the fixed test catches. Guard ids are those of `tests/harness/mutate.py`.
+Each but the last has a fixed test, a randomized property and at least one deliberately
+removed guard that the fixed test catches. Claim 9 has fixed tests only. Guard ids are those of `tests/harness/mutate.py`.
 
 | # | Claim | Fixed tests | Randomized | Guards |
 | --- | --- | --- | --- | --- |
@@ -93,7 +93,15 @@ Known and accepted for this audit; please say if you disagree:
 
 1. **A dispute can lock money for good** if one side refuses both a concession and a split.
 2. Without a release agreed before funding, a silent buyer locks the money. So does a
-   seller who is gone when the buyer rejects after the review ended.
+   seller who is gone, or refuses, after a rejection that came later than the review
+   (FD-LB-24). Three ways to get there, all proved by our reviewer:
+   * the seller withdraws its evidence just after the review; it loses the payment, the
+     buyer the refund (FD-LB-25, a fix is proposed);
+   * the buyer rejects the evidence in time but the tranche late;
+   * the terms carry a review of zero. The SDK refuses to build those, the program does not.
+
+   Such a tranche also remains a reason to dispute for good, which holds tranches still
+   undelivered.
 3. A seller who misses the redelivery window loses that tranche even if the work was good.
    Founder decision, 2026-12-23.
 4. With a release agreed, a silent buyer pays for a false delivery. The program checks that

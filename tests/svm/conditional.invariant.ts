@@ -27,7 +27,7 @@ type Party = "buyer" | "seller";
 type Wait = "lastSecond" | "justDue" | "step" | "deadline" | "windowEnd" | "windowOver";
 type Signers = "both" | "buyerOnly" | "sellerOnly";
 type Action =
-  | { kind: "deliver" | "approve" | "reject" | "settle" | "expire" | "release"; index: number }
+  | { kind: "deliver" | "approve" | "reject" | "rejectShowing" | "settle" | "expire" | "release"; index: number }
   | { kind: "refund" | "refuseEvidence" | "withdrawEvidence" }
   | { kind: "releaseOther"; index: number }
   | { kind: "deliverBare" | "deliverUsed"; index: number }
@@ -75,6 +75,12 @@ const sellerDeadline = (m: Model, o: Obligation) =>
 /** A dispute opened after a tranche fell due does not hold that tranche. */
 const held = (m: Model, since: number) => m.disputedAt !== null && m.disputedAt <= since;
 
+/** The delivery rests on evidence refused in time or withdrawn, so nothing can release it. */
+function dead(m: Model, o: Obligation): boolean {
+  const e = m.evidence[o.evidence!]!;
+  return e.withdrawn || (e.refusedAt !== null && e.refusedAt <= due(m, o));
+}
+
 function releasable(m: Model, o: Obligation, evidence: number | null, now: number): boolean {
   if (!m.release || o.state !== "submitted" || now <= due(m, o)) return false;
   if (contract(m) ? held(m, due(m, o)) : m.disputedAt !== null) return false;
@@ -98,6 +104,8 @@ function allowed(m: Model, a: Action, now: number): boolean {
       return quiet && o.state === "submitted";
     case "reject":
       return contract(m) && quiet && o.state === "submitted" && reviewOpen(m, o, now);
+    case "rejectShowing":
+      return contract(m) && quiet && o.state === "submitted" && (reviewOpen(m, o, now) || dead(m, o));
     case "settle":
       return o.state === "approved" && (quiet || contract(m));
     case "expire":
@@ -161,7 +169,8 @@ function apply(m: Model, a: Action, now: number): void {
       m.evidence.push({ refusedAt: null, withdrawn: false, used: true });
       break;
     case "approve": o.state = "approved"; m.owedToSeller += m.value; break;
-    case "reject": Object.assign(o, { state: "pending", rejectedAt: now, rejectedLate: now > due(m, o) }); break;
+    case "reject":
+    case "rejectShowing": Object.assign(o, { state: "pending", rejectedAt: now, rejectedLate: now > due(m, o) }); break;
     case "release":
     case "releaseOther": m.owedToSeller += m.value; // falls through
     case "settle": o.state = "paid"; m.seller += m.value; break;
@@ -187,14 +196,14 @@ function apply(m: Model, a: Action, now: number): void {
 
 const index = fc.constantFrom(0, 1);
 const party = fc.constantFrom<Party>("buyer", "seller");
-const on = (weight: number, ...kinds: Array<"deliver" | "approve" | "reject" | "settle" | "expire" | "release" | "releaseOther" | "deliverBare" | "deliverUsed">) => ({
+const on = (weight: number, ...kinds: Array<"deliver" | "approve" | "reject" | "rejectShowing" | "settle" | "expire" | "release" | "releaseOther" | "deliverBare" | "deliverUsed">) => ({
   weight,
   arbitrary: fc.record({ kind: fc.constantFrom(...kinds), index }) as fc.Arbitrary<Action>,
 });
 const action: fc.Arbitrary<Action> = fc.oneof(
   on(5, "deliver"),
   on(1, "approve"),
-  on(1, "reject"),
+  on(1, "reject", "rejectShowing"),
   on(2, "settle"),
   on(2, "expire"),
   on(5, "release"),
@@ -249,10 +258,19 @@ const OPENINGS: Action[][] = [
   [deliver(0), wait("justDue"), { kind: "dispute", actor: "buyer", index: 0 }],
 ];
 
-// A rejection after the review starts no such time. Only tranches without a
-// release can get here, so left to chance it would hardly ever be generated.
-const lateRejection: Action[] = [deliver(0), wait("justDue"), { kind: "reject", index: 0 }, wait("windowOver")];
-const LATE: Action[][] = [[...lateRejection, { kind: "expire", index: 0 }], [...lateRejection, deliver(0)]];
+// A rejection after the review starts no such time. It needs a tranche without a
+// release, or one whose evidence is dead, so chance would hardly ever generate it.
+const lateRejections = (...death: Action[]): Action[][] => {
+  const start: Action[] = [deliver(0), ...death, { kind: "rejectShowing", index: 0 }, wait("windowOver")];
+  return [[...start, { kind: "expire", index: 0 }], [...start, deliver(0)]];
+};
+const LATE = {
+  manual: lateRejections(wait("justDue")),
+  release: [
+    ...lateRejections(wait("justDue"), { kind: "withdrawEvidence" }),
+    ...lateRejections({ kind: "refuseEvidence" }, wait("justDue")),
+  ],
+};
 
 /** An opening that rejects, or uses a second tranche, means nothing for a single payment. */
 const forTranches = (opening: Action[]) => opening.some((a) => a.kind === "reject" || ("index" in a && a.index === 1));
@@ -268,15 +286,15 @@ const general = {
 const scenario = fc.oneof(
   { weight: 6, arbitrary: fc.record({ ...general, type: fc.constantFrom<Kind>("escrow", "bounty"), opening: fc.constantFrom(...SINGLE) }) },
   { weight: 6, arbitrary: fc.record({ ...general, type: fc.constant<Kind>("milestone"), opening: fc.constantFrom(...OPENINGS) }) },
-  {
+  ...(["manual", "release"] as const).map((policy) => ({
     weight: 1,
     arbitrary: fc.record({
       ...general,
       type: fc.constant<Kind>("milestone"),
-      release: fc.constant(false),
-      opening: fc.constantFrom(...LATE),
+      release: fc.constant(policy === "release"),
+      opening: fc.constantFrom(...LATE[policy]),
     }),
-  },
+  })),
 );
 
 describe("LB-04A conditional settlement invariants", () => {
@@ -314,6 +332,7 @@ describe("LB-04A conditional settlement invariants", () => {
       case "deliverUsed": return single ? w.complete(0) : w.submitMilestone(i, 0);
       case "approve": return single ? w.approve() : w.approveMilestone(i);
       case "reject": return w.rejectMilestone(i);
+      case "rejectShowing": return w.rejectMilestone(i, undefined, evidence);
       case "settle": return single ? w.settle() : w.settleMilestone(i);
       case "expire": return single ? w.expire() : w.expireMilestone(i);
       case "release": return single ? w.release(evidence) : w.releaseMilestone(i, evidence);
@@ -340,6 +359,7 @@ describe("LB-04A conditional settlement invariants", () => {
     it(`holds S1 … S5 (seed ${seed})`, async () => {
       await fc.assert(
         fc.asyncProperty(scenario, async ({ type, release, extraReview, redelivery, paused, opening, actions }) => {
+          const policy = release ? "release" : "manual";
           const review = MIN_REVIEW + extraReview;
           const limit = type === "milestone" ? redelivery : { seconds: 0, count: 0 };
           // Far enough on that the last pause has ended and another may begin.
@@ -384,7 +404,7 @@ describe("LB-04A conditional settlement invariants", () => {
             if (!expected) {
               assert.equal(await w.observe(), before, `S2 ${where}`);
               count(`refused:${a.kind}`);
-              if (a.kind === "expire" && m.items[a.index]!.state === "pending" && m.items[a.index]!.rejectedLate) count("refused:expire:late");
+              if (a.kind === "expire" && m.items[a.index]!.state === "pending" && m.items[a.index]!.rejectedLate) count(`refused:expire:late:${policy}`);
               if (a.kind === "release") count(`refused:release:${errorCode(error)}`);
               if (["dispute", "split", "deliver", "expire"].includes(a.kind)) count(`refused:${a.kind}:${errorCode(error)}`);
               continue;
@@ -392,7 +412,7 @@ describe("LB-04A conditional settlement invariants", () => {
             apply(m, a, now);
             count(`ok:${a.kind}${a.kind === "release" || a.kind === "split" ? `:${type}` : ""}`);
             if (again) count("ok:expire:rejected");
-            if (a.kind === "reject" && m.items[a.index]!.rejectedLate) count("ok:reject:late");
+            if ((a.kind === "reject" || a.kind === "rejectShowing") && m.items[a.index]!.rejectedLate) count(`ok:reject:late:${policy}`);
             if (a.kind === "release" && m.disputedAt !== null) count("ok:release:despiteLateDispute");
             const b = await w.balances();
             assert.equal(b.vault, AMOUNT - m.seller - m.buyer, `S3 vault ${where}`);
@@ -416,7 +436,7 @@ describe("LB-04A conditional settlement invariants", () => {
       "refused:release:ReviewNotEnded", "refused:release:BadState", "refused:release:ReleaseNotAuthorized",
       "refused:release:EvidenceRejected", "refused:release:CoreProofRevoked", "refused:releaseOther",
       "refused:dispute:ReviewEnded", "refused:dispute:NothingDelivered", "refused:deliverBare", "refused:deliverUsed",
-      "ok:split:escrow", "ok:split:bounty", "ok:split:milestone", "ok:expire:rejected", "ok:reject:late", "refused:expire:late", "duringPause",
+      "ok:split:escrow", "ok:split:bounty", "ok:split:milestone", "ok:expire:rejected", "ok:reject:late:manual", "ok:reject:late:release", "refused:expire:late:manual", "refused:expire:late:release", "duringPause",
       "refused:split:NotTheBuyer", "refused:split:NotTheSeller", "refused:split:SplitMismatch", "refused:split:BadState",
       "refused:deliver:RedeliveryWindowClosed", "refused:deliver:RedeliveriesUsedUp", "refused:dispute:RedeliveryWindowClosed",
       "refused:expire:DeadlineNotReached",

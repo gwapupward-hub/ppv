@@ -744,7 +744,9 @@ export async function openAgreement(
     amount,
     mint = null,
     settlementPolicy = "Manual",
-    reviewSeconds = 0n,
+    // A tranche rejected after its review never returns, so a review of zero
+    // would cancel the redelivery rule these agreements carry.
+    reviewSeconds = agreementType === "MilestoneContract" ? 72n * 3_600n : 0n,
     deliverySeconds = DELIVERY_WINDOW_SECONDS,
   },
 ) {

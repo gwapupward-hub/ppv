@@ -749,8 +749,9 @@ function redelivery(limit: RedeliveryLimit = { seconds: 0, count: 0 }): Uint8Arr
  * terms without one. It is never filled in for the caller, because the seller
  * signs it. `DEFAULT_REDELIVERY` is the value to offer first.
  *
- * Give tranches a real `reviewSeconds` even without a release: only a rejection
- * within the review ever returns a tranche to the buyer.
+ * With a redelivery window, `reviewSeconds` is required too: only a rejection
+ * within the review ever returns a tranche, so a review of zero would cancel the
+ * refund both parties are signing for.
  */
 export function buildProposeTermsEscrowInstruction(input: {
   programId: Address;
@@ -762,6 +763,9 @@ export function buildProposeTermsEscrowInstruction(input: {
   settlementPolicy?: SettlementPolicy;
   redelivery?: RedeliveryLimit;
 }): InstructionSpec {
+  if ((input.redelivery?.seconds ?? 0) > 0 && BigInt(input.reviewSeconds ?? 0n) <= 0n) {
+    throw new RangeError("a redelivery window needs reviewSeconds above zero");
+  }
   return escrowInstruction(
     input.programId,
     "propose_terms",

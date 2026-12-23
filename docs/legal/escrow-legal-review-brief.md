@@ -24,6 +24,8 @@ first. Nothing described here is live or holds real value.
 | If both chose it, a buyer who does not answer within the review period (72 hours at least) pays the seller, even for poor work | buyer |
 | A seller who does not answer a rejection, made within the buyer's review, inside the agreed window (seven days by default) loses payment for that part, even for good work | seller |
 | A seller who misses the delivery deadline can be refunded away by anyone | seller |
+| Without the option above, a buyer who never answers leaves the money locked | seller |
+| A rejection sent after the review ended returns nothing; the money waits for the seller to act or agree | buyer |
 | A dispute ends only if one side gives up everything or both sign a division. Otherwise the money stays locked, possibly for good | both |
 | The token's issuer can freeze the money | both |
 | Transactions cannot be reversed by PPV | both |

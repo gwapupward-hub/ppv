@@ -60,7 +60,7 @@ approve before anyone is paid, and these are added
 | `settle` | either party | **`Approved` only** | `Settled` | Vault → seller |
 | `propose_terms`, `accept_terms`, and the extension pair | buyer, seller | `Open`; `Funded` for an extension | unchanged | None |
 | `expire_agreement` | anyone | `Funded`, deadline passed | `Refunded` | Vault → buyer |
-| `expire_milestone` | anyone | tranche never delivered, or rejected and not answered in time | tranche `Expired` | That tranche → buyer |
+| `expire_milestone` | anyone | tranche never delivered, or rejected within its review and not answered in time | tranche `Expired` | That tranche → buyer |
 | `release_agreement`, `release_milestone` | anyone | delivered, review unanswered, release agreed | `Settled`; tranche settled | Vault → seller |
 | `split_dispute` | **both parties** | `Disputed` | `Settled` | Vault → each side, the signed amounts |
 | `create_pause`, `set_pause_authority` | the program's upgrade authority | any | names who may pause | None |

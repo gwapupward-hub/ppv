@@ -31,7 +31,7 @@ agreement's. Grace applies to every tranche.
 | `propose_extension` | buyer | `Funded`, window open, grace strictly larger |
 | `accept_extension` | seller | `Funded`, window open; names the version and grace |
 | `expire_agreement` | anyone | plain escrow or bounty, `Funded`, past the effective deadline |
-| `expire_milestone` | anyone | contract `Funded`, or `Disputed` if the tranche had already expired when the dispute opened; tranche `Pending`, and either never submitted and past its effective deadline, or rejected and past its redelivery window |
+| `expire_milestone` | anyone | contract `Funded`, or `Disputed` if the tranche had already expired when the dispute opened; tranche `Pending`, and either never submitted and past its effective deadline, or rejected within its review and past its redelivery window |
 | `release_agreement` | anyone | plain escrow or bounty, `Completed`, release agreed, review over |
 | `release_milestone` | anyone | tranche `Submitted`, release agreed, its review over, not disputed in time |
 
@@ -77,7 +77,12 @@ seven days and two redeliveries, **approved for qualification only**.
 * **Only a rejection within the agreed review starts this clock.** A buyer that rejects
   later, which is possible without a release or when the evidence is dead, gives the
   seller unlimited time to deliver again or dispute, and nobody can take the tranche
-  back. So a review of zero means no rejection ever returns the money: agree a real one.
+  back. So a review of zero means no rejection ever returns the money; the SDK refuses to
+  build such terms, the program does not.
+* **A late rejection has two side effects.** The buyer loses its refund even if the seller
+  caused the delay, by withdrawing its evidence after the review. And the tranche stays a
+  valid reason to dispute, for either party and for good, which holds every other tranche
+  that has not yet lapsed or fallen due.
 * A dispute opened within the window holds the tranche, whichever tranche it names.
 * Bounds: 72 hours to 365 days, at most 10 redeliveries (FD-LB-20).
 * **This is the one refund that can follow a timely delivery.** The founder approved
@@ -162,14 +167,15 @@ The program cannot enforce these. A client that skips one exposes its user.
    reject each proof in between and then collect the expiry refund.
 2. **Before a buyer agrees to a release**, say plainly that silence pays the seller.
 3. **Notify the buyer** on `DeliveryRecorded`, and **the seller** on `MilestoneRejected`,
-   with the last second it has to answer.
+   with the last second it has to answer. If the tranche says `rejectedLate`, there is none.
 4. **Use only listed tokens.** The SDK refuses others, but the program accepts any
    Classic SPL mint, so a seller's client must call `requireSupportedMint` before it
    shows an agreement as safe. Take the cluster from the genesis hash, never from the
    user: `localnet` allows any token. USDC's issuer can freeze a vault; say so.
 5. **Build an acceptance only from a complete schedule**, with the count just read at
    `finalized`. Before finality a fork could replace tranches without changing the count.
-6. **"Reject" on a tranche means `reject_milestone`.** Rejecting only the evidence stops
+6. **"Reject" on a tranche means `reject_milestone`, within the review.** Send it with the
+   evidence rejection, in one transaction; one second late forfeits the refund. Rejecting only the evidence stops
    the payment but leaves the seller unable to deliver again.
 7. **Before anyone signs a split, show every approved tranche still unpaid**, and pay
    those and any tranche already due for release first, in the same transaction if
