@@ -43,7 +43,7 @@ Every PASS is local or GitHub-hosted evidence, never evidence from a public clus
 | **LB-05** division both parties sign (FD-LB-02) | PASS | both signatures, exact sum, both sides get something |
 | **LB-05** redelivery window and limit (FD-LB-18) | PARTIAL | works as approved and qualified, not activated; late rejections await FD-LB-24 to 26 |
 | **LB-05** ingress-only pause (FD-LB-03) | PASS | in source; no key named, no account on any cluster |
-| **LB-05** 72-hour minimum review (FD-LB-15) | PASS | enforced by the program |
+| **LB-05** 72-hour minimum review (FD-LB-15) | PASS | enforced by the program before any automatic payment; not for milestone contracts without one (FD-LB-26) |
 | **LB-05** listed tokens (FD-LB-19) | PARTIAL | an SDK rule and list; no web screen uses it yet, and other software can bypass it |
 | **LB-05** external audit package, A6, feature freeze | PASS | prepared; A6 not accepted |
 | **LB-05** legal-review brief | PASS | written by engineers; the review itself is BLOCKED below |
@@ -53,11 +53,11 @@ Every PASS is local or GitHub-hosted evidence, never evidence from a public clus
 | **LB-04C** indexer versions, replay, checkpoints | PASS | requalified |
 | **LB-04D** SDK, scripts, receipts, GwapScore events | PASS | custody script on localnet: 11 scenarios, 62 refusals; it still refuses devnet |
 | **LB-04D** GwapSpot web app | PARTIAL | reads LB-04 state; not merged, knows nothing of LB-05 and has no Escrow transaction screens |
-| Hosted CI on the exact commit | RESULT PENDING (HOSTED) | [jobs](evidence/lb05-hosted.txt) |
-| Independent build | RESULT PENDING (BUILD) | GitHub's machine, mine and the reviewer's |
-| F1 | RESULT PENDING (F1) | |
-| PR and release invariant tiers | RESULT PENDING (TIERS) | |
-| Removed guards | RESULT PENDING (MUTANTS) | |
+| Hosted CI on the exact commit | PASS | `30e7707`: [all 14 jobs](evidence/lb05-hosted.txt) |
+| Independent build | PASS | same Escrow bytes on GitHub's machine, mine and in the reviewer's rebuild |
+| F1 | PASS | 163 on a validator and 52 in process |
+| PR and release invariant tiers | PASS | 3,763 and 17,910 operations; no floor lowered |
+| Removed guards | PASS | 120 of 120 guards, 10 of 10 host, 4 of 4 property; clean controls pass. The randomized suite noticed 40 of the 74 it was run against: it is a second net, not the first |
 | Commerce C01 to C04 | PASS | same Core and Commerce bytes |
 | Upgrade rehearsal | PASS | from devnet's exact bytes and 93 real accounts, 35 checks each for candidate and recovery build |
 | **LB-04F** multisig, 48 and 72 hour lock, pause committee, recovery | PASS | rehearsed locally with devnet's exact Squads program |
