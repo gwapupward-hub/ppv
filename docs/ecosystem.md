@@ -69,6 +69,7 @@ event for it would put weight on something that carries none.
 | `AgreementAbandoned` | `agreement.cancelled` | cancelled |
 | `DisputeOpened` | `dispute.opened` | opened |
 | `DisputeResolved` | `dispute.resolved` | resolved_for_counterparty |
+| `DisputeSplit` (candidate) | `dispute.resolved` | resolved_split |
 | `ProofSubmitted` | `proof.created` | recorded |
 | `ProofApproved` | `proof.approved` | completed |
 | `ProofRejected` | `proof.rejected` | rejected |

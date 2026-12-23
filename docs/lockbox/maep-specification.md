@@ -1,8 +1,9 @@
 # MAEP: Mutually Agreed Expiration Protocol
 
-Status: implemented at `efa7c72` on `claude/lockbox-lb04-closure`, which adds
-[release after review](#release-after-review-lb-04a) to the LB-02 version at
-`a7eea7e`. Not deployed, not independently audited. `ppv_escrow` only.
+Status: implemented on `claude/lockbox-lb05-preaudit`. LB-02 added deadlines, LB-04
+[release after review](#release-after-review-lb-04a), LB-05 the
+[redelivery limit](#redelivery-limit-lb-05). Not deployed, not independently audited.
+`ppv_escrow` only.
 
 ## Account
 
@@ -15,7 +16,8 @@ Status: implemented at `efa7c72` on `claude/lockbox-lb04-closure`, which adds
 | `grace_seconds`, `proposed_grace_seconds` | agreed grace; a pending buyer proposal |
 | `review_seconds` | runs from each delivery; what its end means is the policy |
 | `settlement_policy` | `Manual`: silence moves no money. `ReleaseAfterReview`: see below |
-| `accepted_at`, `reserved` | audit timestamp; 31 spare bytes |
+| `redelivery` | seconds to answer a rejection, and how many redeliveries. Tranches only |
+| `accepted_at`, `reserved` | audit timestamp; 22 spare bytes |
 
 A tranche carries its own `delivery_deadline`, never earlier than the
 agreement's. Grace applies to every tranche.
@@ -25,11 +27,11 @@ agreement's. Grace applies to every tranche.
 | Instruction | Signer | Allowed when |
 | --- | --- | --- |
 | `propose_terms` | buyer, once | v2 agreement, `Open` |
-| `accept_terms` | named seller | `Open` or `Funded`; signs the deadline, grace, review, policy, amount, terms hash and number of tranches it saw; a milestone schedule must be complete |
+| `accept_terms` | named seller | `Open` or `Funded`; signs the deadline, grace, review, policy, redelivery limit, amount, terms hash and number of tranches it saw; a milestone schedule must be complete |
 | `propose_extension` | buyer | `Funded`, window open, grace strictly larger |
 | `accept_extension` | seller | `Funded`, window open; names the version and grace |
 | `expire_agreement` | anyone | plain escrow or bounty, `Funded`, past the effective deadline |
-| `expire_milestone` | anyone | contract `Funded`, or `Disputed` if the tranche had already expired when the dispute opened; tranche `Pending`, never submitted, past its effective deadline |
+| `expire_milestone` | anyone | contract `Funded`, or `Disputed` if the tranche had already expired when the dispute opened; tranche `Pending`, and either never submitted and past its effective deadline, or rejected and past its redelivery window |
 | `release_agreement` | anyone | plain escrow or bounty, `Completed`, release agreed, review over |
 | `release_milestone` | anyone | tranche `Submitted`, release agreed, its review over, not disputed in time |
 
@@ -40,7 +42,7 @@ and both happen before the money arrives (a bounty winner accepts before it can
 deliver).
 
 * **Review of at least 72 hours**, so nobody agrees by oversight to a review there
-  is no time to perform. The number is a proposal (FD-LB-15).
+  is no time to perform (approved, FD-LB-15).
 * **Delivery needs evidence**, under either policy: a proof the seller itself
   submitted to this agreement, not rejected, not withdrawn, not used before. It is
   bound to the tranche (or the whole agreement) and the submission number.
@@ -58,10 +60,25 @@ deliver).
   rejected in time or withdrawn by the seller, it can never be released, so the buyer
   may still reject or dispute after the review by presenting that evidence. Evidence
   that still stands does not reopen anything.
-* **Rejecting a tranche** restarts the review with the next submission. A resubmission
-  has **no deadline**: it can come years later and starts a fresh review, so a buyer
-  who rejected must keep watching (FD-LB-18).
+* **Rejecting a tranche** restarts the review with the next submission. It
+  must come within the [redelivery limit](#redelivery-limit-lb-05).
 * Silence is recorded as `ObligationReleased`, never as an approval.
+
+## Redelivery limit (LB-05)
+
+Every milestone contract carries one, accepted by both before funding. The SDK offers
+seven days and two redeliveries, **approved for qualification only**.
+
+* The seller may answer a rejection, by delivering again or disputing, while
+  `now <= rejected_at + seconds`. Each rejection starts a new window.
+* It may deliver again at most `count` times. After that a rejection leaves only the
+  dispute, still within the window.
+* Once `now > rejected_at + seconds`, any wallet can return the tranche to the buyer.
+* A dispute opened within the window holds the tranche, whichever tranche it names.
+* Bounds: 72 hours to 365 days, at most 10 redeliveries (FD-LB-20).
+* **This is the one refund that can follow a timely delivery.** The founder approved
+  it as an exception to LB-02B on 2026-12-23. A seller who misses the window loses
+  payment for that tranche, even if the work was good.
 
 ## Rules
 
@@ -84,7 +101,7 @@ deliver).
   accounts. The caller receives nothing. A release treats the seller the same way. `RefundExecuted.refunded_by` is
   the default key; `ObligationExpired.executed_by` names the caller.
 * **Excluded from expiry:** delivered (`Completed`), `Approved`, settled,
-  refunded, anything disputed in time, and any tranche that was ever submitted.
+  refunded, anything disputed in time, and a tranche waiting for the buyer's answer.
 * **A late dispute blocks nothing.** Undelivered single payments cannot be
   disputed after the effective deadline, and tranches that had already expired
   stay expirable.
@@ -140,10 +157,14 @@ The program cannot enforce these. A client that skips one exposes its user.
 1. **Send the evidence and the delivery in one transaction.** Sent apart, the buyer can
    reject each proof in between and then collect the expiry refund.
 2. **Before a buyer agrees to a release**, say plainly that silence pays the seller.
-3. **Notify the buyer** on `DeliveryRecorded`, including years-late resubmissions.
-4. **Show the token's freeze authority, and warn if it is set.** Whoever holds it can
-   freeze the vault, and then nothing can pay or refund (FD-LB-19).
+3. **Notify the buyer** on `DeliveryRecorded`, and **the seller** on `MilestoneRejected`,
+   with the last second it has to answer.
+4. **Use only listed tokens.** The SDK refuses others, but the program accepts any
+   Classic SPL mint, so a seller's client must call `requireSupportedMint` before it
+   shows an agreement as safe. USDC's issuer can freeze a vault; say so.
 5. **Build an acceptance only from a complete schedule**, with the count just read at
    `finalized`. Before finality a fork could replace tranches without changing the count.
 6. **"Reject" on a tranche means `reject_milestone`.** Rejecting only the evidence stops
    the payment but leaves the seller unable to deliver again.
+7. **Before anyone signs a split, show every approved tranche still unpaid**, and pay
+   those first. A split divides everything left in the vault, approved money included.

@@ -70,7 +70,7 @@ transition committed.
 | `MilestoneSettled` | `settle_milestone` | the tranche's; the payment is a `SettlementExecuted` beside it |
 | `CounterpartyAssigned` | `select_counterparty` | none — a bounty naming its payee |
 
-Added by the LB-01 to LB-04 candidate. **Not emitted by the program on devnet today.**
+Added by the LB-01 to LB-05 candidate. **Not emitted by the program on devnet today.**
 
 | Event | Emitted by | State |
 | --- | --- | --- |
@@ -79,7 +79,14 @@ Added by the LB-01 to LB-04 candidate. **Not emitted by the program on devnet to
 | `TermsProposed`, `TermsAccepted`, `ExtensionProposed` | the terms instructions | none |
 | `DeliveryRecorded` | `mark_completed`, `submit_milestone` | none — the evidence, submission and review deadline |
 | `ObligationExpired` | `expire_agreement`, `expire_milestone` | the refund is a `RefundExecuted` beside it |
+| `DisputeSplit` | `split_dispute` | `Disputed` → `Settled`; a `RefundExecuted` and a `SettlementExecuted` beside it |
+| `PauseAuthoritySet`, `IngressPaused` | `create_pause`, `set_pause_authority`; `pause_ingress` | none — about the program; they name no agreement |
 | `ObligationReleased` | `release_agreement`, `release_milestone` | the payment is a `SettlementExecuted` beside it |
+
+In a split only the `SettlementExecuted` carries the transition. The `RefundExecuted`
+has equal states: the buyer's share came back, the agreement was not refunded.
+`ObligationExpired.deliveries` is 0 when nothing was delivered, otherwise the
+rejected delivery that went unanswered.
 
 One transaction can carry several: a delivery sent with its evidence emits
 `ProofSubmitted`, `DeliveryRecorded`, then `WorkCompleted`.

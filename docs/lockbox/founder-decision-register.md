@@ -15,11 +15,11 @@ records and replaces none of them.
 
 ## LOCK-FD06 to LOCK-FD14: BLOCKED
 
-LB-04 asks for the exact approved texts "supplied by the founder". They are not in
-this session, this repository, the FORTRESS register at `e70a732`, or any message or
-upload received here. The 2026-12-22 message approves them by number only. No text is
-reconstructed and no number is mapped to a feature. **Needed from you: the nine
-texts** (FD-LB-10). Policies that are implemented are mapped below by commission
+LB-04 and LB-05 ask for the exact texts "previously supplied". They are not in this
+session, this repository, the FORTRESS register at `e70a732`, or any message or upload
+received here. The messages approve them by number only. No text is reconstructed and
+no number is mapped to a feature. The founder chose on 2026-12-23 to proceed without
+them and reconcile later. **Still needed: the nine texts** (FD-LB-10). Policies that are implemented are mapped below by commission
 clause instead, so the mapping can be finished as soon as the texts arrive.
 
 ## Approved policy to implementation
@@ -31,8 +31,11 @@ clause instead, so the mapping can be finished as soon as the texts arrive.
 | LB-04A | release after review, evidence-bound delivery | `release.rs`, `delivery.rs`, `open_dispute.rs` | `tests/svm/conditional.ts` | same |
 | LB-02D, LB-04F | 2 of 3, 3 of 5, 48 to 72 hour lock | not a program change | `tests/rehearsal/governance.ts` | local rehearsal only; real multisigs unchanged |
 | LB-04F | recovery build | feature `ingress-closed` | `tests/rehearsal/recovery.ts` | [package](recovery-package.md) |
-| LB-04B | dispute policy | none: proposal | `tests/svm/standoffs.ts` | [proposal](dispute-policy-proposal.md) |
-| LB-02E, LB-04F | ingress pause | none: design | none | [design](governance-qualification.md) |
+| FD-LB-02 | division both parties sign | `split_dispute.rs` | `tests/svm/closure.ts` D1 to D8 | [policy](dispute-policy-proposal.md) |
+| FD-LB-18 | redelivery window and limit, then refund | `terms.rs`, `milestone.rs`, `expire.rs` | same, D9 to D18 | [MAEP](maep-specification.md) |
+| FD-LB-03 | ingress-only pause | `pause.rs` | same, D19 to D24; `tests/rehearsal/governance.ts` | [governance](governance-qualification.md) |
+| FD-LB-15 | 72-hour minimum review before a release | `terms.rs`, since LB-04 | `tests/svm/conditional.ts` | [MAEP](maep-specification.md) |
+| FD-LB-19 | listed tokens only | `sdk/src/escrow/mints.ts`: a client rule | `sdk/test/instructions.test.ts` | [audit package](../audit/README.md) |
 
 ## Other registers, unchanged
 
@@ -41,9 +44,33 @@ clause instead, so the mapping can be finished as soon as the texts arrive.
   `fortress/ft-00-governance` (not merged here). FT-FD03's research status is
   superseded by D1 to D5.
 
+## LB-05 decisions, 2026-12-23
+
+Approved by the founder: **FD-LB-02, 03, 15, 18, 19 and LB-05**.
+
+| Id | Approved as | Limits set by the founder |
+| --- | --- | --- |
+| FD-LB-02 | the division both parties sign | an independent resolver stays deferred: legal review, then a separate authorization. No fallback was built, because it only makes sense with a resolver |
+| FD-LB-03 | build the pause | not created on any cluster; the freeze stays |
+| FD-LB-15 | 72 hours | |
+| FD-LB-18 | seven days and two redeliveries as the default | "for qualification, not unconditional production activation" |
+| FD-LB-19 | named tokens only | |
+
+**A recorded exception to LB-02B.** That commission says "No unilateral refund following
+timely delivery". Asked what happens when a buyer rejects a tranche and the seller
+neither delivers again nor disputes, the founder chose on 2026-12-23: the buyer is
+refunded, anyone may trigger it, only if both accepted the rule before funding, and a
+dispute opened within the window blocks it. A seller who misses the window loses
+payment for that tranche, even if the work was good.
+
+**The LB-05 commission text was not received.** The founder chose to build from the
+approvals above and this register. If the text is sent, it must be compared with what
+was built.
+
 ## Not approved
 
-A pause, resolver, dispute fallback or other new authority; acceptance of A1 to A5;
+Creating the pause account or naming its key; a resolver or dispute fallback; any other
+new authority; acceptance of A1 to A6;
 merge; deployment; upgrade; mainnet; custody activation; live transactions; authority
 changes; archive deletion; history rewriting.
 
@@ -56,12 +83,10 @@ changes; archive deletion; history rewriting.
 
 ## Open decisions
 
-LB-04 did not answer FD-LB-11 to 14. The work assumes yes and is reversible.
+FD-LB-11 to 14 are unanswered. The work assumes yes and is reversible.
 
 | Id | Question | Recommendation |
 | --- | --- | --- |
-| FD-LB-02 | Bounded dispute resolution: mutual split, named resolver, fallback | approve the split; decide the resolver after legal advice; if one is named, require the even-split fallback |
-| FD-LB-03 | Build the ingress-only pause and create its authority | yes, before real value; the time lock otherwise leaves deposits open for up to 72 hours |
 | FD-LB-04 | 365-day maximum horizon | accept |
 | FD-LB-06 | Five custody signers and their environments | name them |
 | FD-LB-07 | Ownership of `9D2J…` | confirm or disclaim; never reuse the ID |
@@ -72,8 +97,9 @@ LB-04 did not answer FD-LB-11 to 14. The work assumes yes and is reversible.
 | FD-LB-12 | Move the SkillSpector pin from 2.11.2 to 2.14.0 | yes; the current pin cannot pass its own gate |
 | FD-LB-13 | Accept that a devnet Escrow upgrade cannot be rolled back, and adopt the recovery build instead | yes |
 | FD-LB-14 | Publish the two plugin skill updates | yes, after reading them |
-| FD-LB-15 | 72 hours as the shortest review that may end in a release | accept, or name another |
 | FD-LB-16 | Merge the web read-model patch | yes, once an Escrow release exists; the v1 reader fix is worth taking now |
-| FD-LB-18 | A time limit on delivering a rejected tranche again, and what happens when it passes | decide with FD-LB-02; today there is none |
-| FD-LB-19 | Which tokens Escrow may hold, given that an issuer can freeze the vault | allow only named tokens at first, such as USDC; enforce in clients |
-| FD-LB-17 | Extend devnet's Escrow by 84,960 bytes before SIMD-0685 can remove that option | decide with the upgrade; about 0.22 SOL, no authority, but a live transaction |
+| FD-LB-17 | Extend devnet's Escrow by 202,976 bytes before SIMD-0685 can remove that option | decide with the upgrade; a fee and no new rent, because the account already holds 2.99 SOL and needs 2.04; no authority, but a live transaction |
+| FD-LB-20 | Numbers I chose for the approved features: redelivery window of at least 72 hours and at most 365 days, at most 10 redeliveries, 72-hour rest between pauses | accept, or name others |
+| FD-LB-21 | The token list: USDC only, mainnet and devnet. USDC's issuer can freeze a vault | accept for a first pilot, and tell users |
+| FD-LB-22 | FT-FD04 (approved in FORTRESS) requires an on-chain binding between a Commerce agreement and its Escrow before integrated real-value use. Nothing implements it | keep the two unlinked in every client until it is designed; a new commission, not this one |
+| FD-LB-23 | Who holds the pause key | a separate 2 of 5 multisig of the custody signers, no time lock; decide with FD-LB-06 |

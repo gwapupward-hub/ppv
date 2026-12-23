@@ -1,8 +1,9 @@
-# Escrow economic security analysis (LB-02C, LB-04A, LB-04B)
+# Escrow economic security analysis (LB-02C, LB-04, LB-05)
 
 Tests: `tests/svm/conditional.ts` (release), `tests/svm/standoffs.ts` (what stays
-locked after five years), `tests/maep.ts` (expiry), and randomized properties in
-`tests/svm/conditional.invariant.ts` (S1 to S5) and
+locked after five years), `tests/maep.ts` (expiry), `tests/svm/closure.ts` (split,
+redelivery, pause), and randomized properties in
+`tests/svm/conditional.invariant.ts` (S1 to S6) and
 `tests/invariants/maep.invariant.ts` (E1 to E5). "Residual" means the program behaves
 as designed and the outcome can still hurt someone.
 
@@ -21,13 +22,19 @@ as designed and the outcome can still hurt someone.
 | Dispute before any delivery, release agreed | refused | Closed |
 | Same, no release agreed | none | **Residual:** the seller can remove the buyer's expiry |
 | Dispute after the review ended | refused for the buyer | Closed |
-| Strategic dispute in time | stops the release | **Residual:** locks until one side concedes |
+| Strategic dispute in time | stops the release | **Residual:** locks until one side concedes or both sign a split |
+| One side forces a split | both sign the exact amounts; the sum must equal what is left | Not possible |
+| A split signed, then a tranche paid before it lands | exact sum | The split fails; sign again |
+| A split that swallows approved, unpaid money | none in the program | **Residual:** the seller signs it away. Clients must pay approved tranches first |
 | One tranche disputed | others already due or approved are paid | **Residual:** tranches under review or undelivered are held |
-| Tranche rejected, seller leaves | none | **Residual:** locked; an automatic refund would let a buyer keep good work free |
+| Tranche rejected, seller leaves | returns to the buyer after the agreed window | Closed |
+| Buyer rejects good work and waits | the seller has at least 72 hours to deliver again or dispute | **Residual: a seller that misses the window is not paid.** The founder accepted this |
+| Buyer rejects again and again | each rejection starts a full window; the count is agreed | The last answer is a dispute, which holds the money |
 | Evidence withdrawn or rejected in time | release refused; the buyer may still reject or dispute, even after the review | **Residual:** locks if neither party acts further |
 | Dispute over dead evidence, timed to hold other tranches | tranches already due or approved are still paid | **Residual:** undelivered tranches are held, as in any dispute |
-| Rejected tranche delivered again years later | full new review | **Residual:** no deadline on resubmission, so the buyer must keep watching |
-| Token issuer freezes the vault | none possible in the program | **Residual:** locked until the issuer thaws it. If the buyer controls the token, this is a way to avoid paying |
+| Rejected tranche delivered again years later | refused after the window | Closed |
+| Pause key stolen | blocks new business only, at most half the time | No funds at risk; the upgrade authority replaces the key, but its time lock applies |
+| Token issuer freezes the vault | none possible in the program | **Residual:** locked until the issuer thaws it. PPV clients open and fund only listed tokens (USDC); its issuer still can |
 | Buyer adds tranches after the seller signed | acceptance names the number of tranches | Closed |
 | Party settles to another account the seller owns | seller still owns the funds | Nuisance; the canonical rule covers only release and expiry |
 | Approval racing release, release racing expiry | disjoint states | Exactly one succeeds |
@@ -39,9 +46,9 @@ as designed and the outcome can still hurt someone.
 
 No party can take funds it was not authorized to receive in any case the suites
 exercise. With a release agreed, silence and absence always resolve. **Disputes do
-not**: a locked balance is leverage for whoever needs it less. The
-[dispute policy proposal](dispute-policy-proposal.md) bounds them and needs separate
-approval.
+not** unless one side concedes or both sign a split. A party that refuses both can hold
+the money for good, and a locked balance is leverage for whoever needs it less. Only a
+[resolver](dispute-policy-proposal.md) bounds that, and it is deferred.
 
 Release moves the burden from the seller to the buyer. A buyer who agrees to it must
 watch the agreement, or pay for whatever was delivered. Clients must say so before

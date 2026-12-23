@@ -17,7 +17,7 @@
 | 10 — Ecosystem contract | Done | `normalizeEscrowEvent`, [ecosystem.md](ecosystem.md) |
 | 11 — Credentials | Done | `escrowCredential`, [credentials.md](credentials.md) |
 | 12 — Optional NFT | **Blocked** | needs a deployed program |
-| 13 — Advanced arbitration | **Blocked** | needs the security review |
+| 13 — Advanced arbitration | **Blocked** | needs legal review and founder authorization; [freeze](audit/feature-freeze.md) |
 
 **All three programs are deployed to devnet**, and nowhere else. "Done" above
 describes code and tests; it is not a statement about the deployed bytes.

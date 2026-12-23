@@ -1,4 +1,4 @@
-# Escrow recovery package (LB-04F)
+# Escrow recovery package (LB-04F, updated in LB-05)
 
 For use after an Escrow upgrade, when the new program turns out to be wrong. Nothing
 here has been deployed or authorized.
@@ -19,14 +19,14 @@ same source.
 | --- | --- |
 | Source | same commit as the candidate |
 | Build | `scripts/build-recovery.sh <output dir>`, which also runs the checks below |
-| Binary | 648,704 bytes, SHA-256 `270eb3dde1dc8541a5ea68e5c1e4620f97652eca9b021995dc80d510dc9387f7` |
-| Reproduced | locally and on a GitHub runner, identical |
+| Binary | 767,416 bytes, SHA-256 `e68f2f404072baaf71fb61819ede8dd637e04942f9a3fc8597875e2f7b54b0b2` |
+| Reproduced | hosted reproduction pending |
 | New powers | none: no authority, no switch, no way to move funds |
 
 | Checked | Result |
 | --- | --- |
 | New agreements and deposits refused | `tests/rehearsal/recovery.ts` |
-| Delivery, approval, payment, refund, expiry, release, dispute and concession still work | same, on agreements the normal build created |
+| Delivery, approval, payment, refund, expiry, release, redelivery, dispute, concession and split still work | same, on agreements the normal build created |
 | Upgrade from devnet's exact bytes and real accounts | `scripts/rehearse-sbpfv3-upgrade.sh` |
 | Reached through a Squads multisig from the candidate | `scripts/rehearse-governance.sh` |
 
@@ -58,15 +58,17 @@ Going back from it to a larger fixed build may need another `program extend`.
 | When | Do | Who |
 | --- | --- | --- |
 | Now | Keep clients read-only. Save logs, signatures, account snapshots and the deployed binary | on call |
+| As soon as a fix is ready to propose | Raise the pause, if its account exists | pause committee |
 | Within 1 hour | Confirm by read-only replay against a snapshot. Classify with the table above | security lead |
 | Within 2 hours | Tell users what is affected and which exits work. Never ask for keys | founder |
 | Within 4 hours | Write the buffer, hand it to the vault, open the proposal | release owner |
 | Time lock | Reviewers check the bytes. Anyone can call it off | custody signers |
 | After | Execute, verify, record a new release, publish what happened | release owner |
 
-**The gap:** during the time lock deposits stay open. Clients can refuse to build them,
-but anyone can call the program directly. Only the ingress pause closes this
-([design](governance-qualification.md#emergency-ingress-only-pause-design-not-implemented-not-activated), FD-LB-03).
+**The gap:** without a pause, deposits stay open during the time lock. Clients can refuse
+to build them, but anyone can call the program directly. The
+[ingress pause](governance-qualification.md#emergency-ingress-only-pause-built-in-lb-05-not-created-on-any-cluster)
+closes this once its account exists. It lasts at most 72 hours, so time it to the wait.
 
 ## Before any upgrade
 

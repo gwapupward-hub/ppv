@@ -169,6 +169,18 @@ describe("LB-05 a dispute both parties divide", () => {
     await holds(m, TRANCHE + TRANCHE / 2n, TRANCHE / 2n);
   });
 
+  it("a division includes approved money nobody paid out yet, so clients must pay it first", async () => {
+    const m = await funded("milestone");
+    await m.submitMilestone(0);
+    await m.approveMilestone(0);
+    await m.submitMilestone(1);
+    await m.dispute("buyer", 1);
+    // The seller signs away part of a tranche the buyer had already approved.
+    await m.split(TRANCHE + TRANCHE / 2n, TRANCHE / 2n);
+    await holds(m, TRANCHE / 2n, TRANCHE + TRANCHE / 2n);
+    await refuses(m, () => m.settleMilestone(0), "BadState");
+  });
+
   it("a bounty without a payee has nobody to divide with", async () => {
     const w = await h.open("bounty");
     await refuses(w, () => w.split(BUYER, SELLER), "DestinationNotOwnedBySeller");

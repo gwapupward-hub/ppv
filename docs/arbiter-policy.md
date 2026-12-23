@@ -1,6 +1,9 @@
 # Arbiter Policy Gate
 
-Status: **inactive — PPV Foundation has no escrow or arbitration feature.**
+Status: **inactive. No PPV program has an arbiter.** Decided again on 2026-12-23: an
+independent resolver stays deferred until legal review and a separate founder
+authorization. The division both parties sign (`split_dispute`) is not arbitration:
+nobody decides but the two of them.
 
 This document prevents arbitration from entering code before its user policy
 exists. A future proposal must be approved in plain language before custodial
