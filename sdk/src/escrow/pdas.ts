@@ -18,6 +18,7 @@ export const VAULT_TOKEN_SEED = new TextEncoder().encode("vault_token");
 export const PROOF_SEED = new TextEncoder().encode("proof");
 export const MILESTONE_SEED = new TextEncoder().encode("milestone");
 export const TERMS_SEED = new TextEncoder().encode("terms");
+export const PAUSE_SEED = new TextEncoder().encode("ingress_pause");
 
 /**
  * `ppv_core`'s proof namespace. The same word as {@link PROOF_SEED}, under a
@@ -216,6 +217,14 @@ export function deriveMilestone(
 /** One terms account per agreement: the deadlines both parties accepted. */
 export function deriveTerms(programId: Address, agreement: Address): { address: Address; bump: number } {
   return findProgramAddress([TERMS_SEED, addressBytes(agreement)], programId);
+}
+
+/**
+ * The one account that can hold back new agreements and deposits. Its address
+ * is always passed, whether or not the account exists.
+ */
+export function deriveIngressPause(programId: Address): { address: Address; bump: number } {
+  return findProgramAddress([PAUSE_SEED], programId);
 }
 
 export type AgreementAddresses = {

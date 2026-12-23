@@ -4,7 +4,8 @@ use crate::constants::{AGREEMENT_SEED, TERMS_SEED};
 use crate::errors::EscrowError;
 use crate::events::{ExtensionProposed, TermsAccepted, TermsProposed};
 use crate::state::{
-    AgreementState, AgreementTerms, EscrowAgreement, SettlementPolicy, TERMS_SCHEMA_VERSION,
+    AgreementState, AgreementTerms, EscrowAgreement, RedeliveryLimit, SettlementPolicy,
+    TERMS_SCHEMA_VERSION,
 };
 
 /// The buyer states the deadlines, once. There is no instruction to replace
@@ -40,6 +41,7 @@ pub fn handle_propose_terms(
     grace_seconds: i64,
     review_seconds: i64,
     settlement_policy: SettlementPolicy,
+    redelivery: RedeliveryLimit,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let agreement = &ctx.accounts.agreement;
@@ -60,6 +62,7 @@ pub fn handle_propose_terms(
         settlement_policy,
         now,
     )?;
+    redelivery.require_valid(agreement.is_milestone_contract())?;
 
     let agreement_key = agreement.key();
     let terms = &mut ctx.accounts.terms;
@@ -74,7 +77,8 @@ pub fn handle_propose_terms(
     terms.proposed_grace_seconds = 0;
     terms.accepted_at = 0;
     terms.settlement_policy = settlement_policy;
-    terms.reserved = [0; 31];
+    terms.redelivery = redelivery;
+    terms.reserved = [0; 22];
 
     emit_cpi!(TermsProposed {
         agreement: agreement_key,
@@ -84,6 +88,7 @@ pub fn handle_propose_terms(
         grace_seconds,
         review_seconds,
         settlement_policy,
+        redelivery,
         timestamp: now,
     });
     Ok(())
@@ -117,6 +122,7 @@ pub fn handle_accept_terms(
     grace_seconds: i64,
     review_seconds: i64,
     settlement_policy: SettlementPolicy,
+    redelivery: RedeliveryLimit,
     amount: u64,
     terms_hash: [u8; 32],
     milestone_count: u32,
@@ -161,6 +167,7 @@ pub fn handle_accept_terms(
         grace_seconds,
         review_seconds,
         settlement_policy,
+        redelivery,
         now,
     )?;
 
@@ -176,6 +183,7 @@ pub fn handle_accept_terms(
         grace_seconds: terms.grace_seconds,
         review_seconds,
         settlement_policy: terms.settlement_policy,
+        redelivery: terms.redelivery,
         accepted_by: signer,
         timestamp: now,
     });
@@ -241,6 +249,7 @@ pub fn handle_accept_extension(
         grace_seconds: terms.grace_seconds,
         review_seconds: terms.review_seconds,
         settlement_policy: terms.settlement_policy,
+        redelivery: terms.redelivery,
         accepted_by: signer,
         timestamp: now,
     });

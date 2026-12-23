@@ -38,6 +38,7 @@ export const ESCROW_RECEIPT_ACTIONS = {
   AgreementAbandoned: "AGREEMENT_ABANDONED",
   DisputeOpened: "DISPUTE_OPENED",
   DisputeResolved: "DISPUTE_RESOLVED",
+  DisputeSplit: "DISPUTE_SPLIT",
   RefundExecuted: "REFUND_EXECUTED",
   MilestoneCreated: "MILESTONE_CREATED",
   MilestoneSubmitted: "MILESTONE_SUBMITTED",
@@ -434,6 +435,26 @@ function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "
         seller: event.counterparty,
         actor: event.resolvedBy,
         mint: null,
+        amount: null,
+        destination: null,
+        proof: null,
+        proofIndex: null,
+        milestone: null,
+        milestoneIndex: null,
+        previousState: event.resultingState,
+        newState: event.resultingState,
+      };
+    case "DisputeSplit":
+      return {
+        ...common,
+        agreementId: 0n,
+        buyer: event.buyer,
+        seller: event.seller,
+        // Both signed. The receipt has room for one, so it names the party that
+        // did not open the dispute, whose agreement ended it.
+        actor: event.openedBy === event.buyer ? event.seller : event.buyer,
+        mint: null,
+        // The money is reported by the two payments emitted beside this one.
         amount: null,
         destination: null,
         proof: null,

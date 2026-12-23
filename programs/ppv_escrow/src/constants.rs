@@ -39,6 +39,9 @@ pub const MILESTONE_SEED: &[u8] = b"milestone";
 /// Namespace of an agreement's accepted deadlines.
 pub const TERMS_SEED: &[u8] = b"terms";
 
+/// The one account that can hold back new business. See `instructions/pause.rs`.
+pub const PAUSE_SEED: &[u8] = b"ingress_pause";
+
 /// False only in the recovery build. Guards the two instructions that take on
 /// new obligations; nothing that pays, refunds, expires or decides reads it.
 pub const INGRESS_OPEN: bool = !cfg!(feature = "ingress-closed");

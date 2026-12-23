@@ -106,6 +106,16 @@ export class SvmConnection extends Connection {
     return signature;
   };
 
+  /** As if the program had been deployed by `authority`. */
+  setUpgradeAuthority(program: PublicKey, authority: PublicKey) {
+    const loader = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+    const key = address(PublicKey.findProgramAddressSync([program.toBuffer()], loader)[0].toBase58());
+    const account = this.svm.getAccount(key) as any;
+    const data = Uint8Array.from(account.data);
+    data.set([1, ...authority.toBytes()], 12);
+    this.svm.setAccount({ ...account, data });
+  }
+
   setTime(unixTimestamp: number) {
     const clock = this.svm.getClock();
     this.svm.setClock(

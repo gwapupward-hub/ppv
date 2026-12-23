@@ -6,6 +6,7 @@
  *   PPV_SQUADS_SNAPSHOT=<dir> PPV_RECOVERY_SO=<recovery .so> \
  *     npm run test:svm -- tests/rehearsal/governance.ts
  */
+import { BN } from "@coral-xyz/anchor";
 import * as multisig from "@sqds/multisig";
 import { address, lamports } from "@solana/kit";
 import {
@@ -116,7 +117,7 @@ describe("upgrade governance", () => {
 
     // Room to grow: in process the loader does not resize. governance-localnet does.
     const slotBytes = Buffer.alloc(8);
-    put(programData(program), LOADER, Buffer.concat([u32(3), slotBytes, Buffer.from([1]), key32(vault), elf, Buffer.alloc(600_000)]));
+    put(programData(program), LOADER, Buffer.concat([u32(3), slotBytes, Buffer.from([1]), key32(vault), elf, Buffer.alloc(800_000)]));
     put(program, LOADER, Buffer.concat([u32(2), key32(programData(program))]), true);
 
     const c = {
@@ -131,8 +132,7 @@ describe("upgrade governance", () => {
         return buffer;
       },
       next: async () => BigInt((await c.account()).transactionIndex.toString()) + 1n,
-      proposeUpgrade: async (buffer: PublicKey, member = members[0]!) => {
-        const transactionIndex = await c.next();
+      proposeUpgrade: (buffer: PublicKey, member = members[0]!) => {
         const upgrade = new TransactionInstruction({
           programId: LOADER,
           keys: [
@@ -142,6 +142,10 @@ describe("upgrade governance", () => {
           ],
           data: u32(3),
         });
+        return c.propose([upgrade], member);
+      },
+      propose: async (instructions: TransactionInstruction[], member = members[0]!) => {
+        const transactionIndex = await c.next();
         await send(
           [
             multisig.instructions.vaultTransactionCreate({
@@ -153,7 +157,7 @@ describe("upgrade governance", () => {
               transactionMessage: new TransactionMessage({
                 payerKey: vault,
                 recentBlockhash: SystemProgram.programId.toBase58(),
-                instructions: [upgrade],
+                instructions,
               }),
             }),
             multisig.instructions.proposalCreate({ multisigPda, transactionIndex, creator: member.publicKey }),
@@ -324,6 +328,64 @@ describe("upgrade governance", () => {
     });
   });
 
+  it("a pause stops new deposits while the fix waits, and reaches nothing else", async () => {
+    const DAY = 24 * HOUR;
+    const live = h.escrow.programId as PublicKey;
+    const custody = await committee(5, 3, 72 * HOUR, live, candidate("ppv_escrow"));
+    // Its own committee, two of five and no wait: it can only say "not now".
+    const guards = await committee(5, 2, 0, Keypair.generate().publicKey, candidate("ppv_core"));
+    svm.airdrop(address(custody.vault.toBase58()), lamports(BigInt(LAMPORTS_PER_SOL)));
+    const call = (builder: any) => builder.instruction() as Promise<TransactionInstruction>;
+    const naming = await call(
+      h.escrow.methods.createPause(guards.vault).accounts({ upgradeAuthority: custody.vault, payer: custody.vault }),
+    );
+    const setup = await custody.propose([naming]);
+    for (const member of custody.members.slice(0, 3)) await custody.approve(setup, member);
+    await refused(custody.execute(setup, custody.members[0]!), /TimeLockNotReleased/);
+    wait(72 * HOUR);
+    await custody.execute(setup, custody.members[0]!);
+
+    const inside = await h.open("escrow", { deadline: 30 * DAY });
+    const waiting = await h.open("escrow", { deadline: 30 * DAY });
+    await inside.fund();
+
+    // A defect is found. The fix is proposed, and the guards act at once.
+    const fix = await custody.proposeUpgrade(custody.buffer(recovery()));
+    for (const member of custody.members.slice(0, 3)) await custody.approve(fix, member);
+    const stop = await guards.propose([
+      await call(h.escrow.methods.pauseIngress(new BN(72 * HOUR)).accounts({ authority: guards.vault })),
+    ]);
+    await guards.approve(stop, guards.members[0]!);
+    await refused(guards.execute(stop, guards.members[0]!), /InvalidProposalStatus/);
+    await guards.approve(stop, guards.members[1]!);
+    await guards.execute(stop, guards.members[0]!);
+    await refused(waiting.fund(), /IngressPaused/);
+    await refused(h.open("escrow"), /IngressPaused/);
+
+    // The guards cannot hold it longer, and cannot touch what is inside.
+    wait(HOUR);
+    const longer = await guards.propose([
+      await call(h.escrow.methods.pauseIngress(new BN(72 * HOUR)).accounts({ authority: guards.vault })),
+    ]);
+    for (const member of guards.members.slice(0, 2)) await guards.approve(longer, member);
+    await refused(guards.execute(longer, guards.members[0]!), /PauseCoolingDown/);
+    await inside.complete();
+    await inside.approve();
+    await inside.settle();
+    assert.equal((await inside.balances()).seller, AMOUNT);
+
+    // The fix lands before the pause ends, so no deposit reaches the old build.
+    wait(71 * HOUR);
+    await refused(waiting.fund(), /IngressPaused/);
+    await custody.execute(fix, custody.members[0]!);
+    assert.ok(runs(await custody.running(), recovery()));
+    await refused(waiting.fund(), /IngressClosed/);
+    wait(HOUR);
+    await refused(waiting.fund(), /IngressClosed/);
+    // Put the candidate back for the next case.
+    svm.addProgramFromFile(address(live.toBase58()), "target/deploy/ppv_escrow.so");
+  });
+
   it("the recovery build goes through the same path, and live agreements still finish", async () => {
     const w = await h.open("escrow", { deadline: 30 * 24 * HOUR });
     await w.fund();
@@ -332,7 +394,7 @@ describe("upgrade governance", () => {
     const proposal = await c.proposeUpgrade(c.buffer(recovery()));
     for (const member of c.members.slice(0, 3)) await c.approve(proposal, member);
 
-    // The gap an ingress pause would close: deposits stay open during the wait.
+    // Without a pause, deposits stay open during the wait.
     const during = await h.open("escrow", { deadline: 30 * 24 * HOUR });
     await during.fund();
 

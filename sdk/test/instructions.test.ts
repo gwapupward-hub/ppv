@@ -11,6 +11,7 @@ import {
   buildCreateCommerceAgreementInstruction,
   buildCreateMilestoneEscrowInstruction,
   buildCreateProofInstruction,
+  buildFundEscrowInstruction,
   buildInitializeEscrowInstruction,
   buildReviseCommerceAgreementInstruction,
   buildSettleEscrowInstruction,
@@ -23,6 +24,7 @@ import {
   deriveLinkedCoreProofAddress,
   deriveLinkedCoreProofId,
   deriveEscrowProofAddress,
+  type Cluster,
 } from "../src/index.js";
 
 const CORE = new PublicKey("9cWE41ZDNQChvFrRoVuPQDeoVLg46ACTiZRCZaBZzfwU");
@@ -211,6 +213,7 @@ test("Escrow initialize derives its own agreement and custody addresses", () => 
 
   const spec = buildInitializeEscrowInstruction({
     programId: ESCROW.toBase58(),
+    cluster: "localnet",
     creator: creator.toBase58(),
     mint: mint.toBase58(),
     agreementId,
@@ -228,6 +231,11 @@ test("Escrow initialize derives its own agreement and custody addresses", () => 
     { address: vault.toBase58(), isSigner: false, isWritable: true },
     { address: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { address: SYSTEM_PROGRAM_ID, isSigner: false, isWritable: false },
+    {
+      address: PublicKey.findProgramAddressSync([Buffer.from("ingress_pause")], ESCROW)[0].toBase58(),
+      isSigner: false,
+      isWritable: false,
+    },
     ...eventAccounts(ESCROW),
   ]);
   assert.equal(
@@ -246,6 +254,7 @@ test("Escrow initialize derives its own agreement and custody addresses", () => 
 test("Escrow builders refuse reserved agreement types and inexact/zero amounts", () => {
   const common = {
     programId: ESCROW.toBase58(),
+    cluster: "localnet" as const,
     creator: Keypair.generate().publicKey.toBase58(),
     mint: Keypair.generate().publicKey.toBase58(),
     agreementId: "2",
@@ -264,6 +273,37 @@ test("Escrow builders refuse reserved agreement types and inexact/zero amounts",
       () => buildInitializeEscrowInstruction({ ...common, agreementType: "Escrow", amountBaseUnits }),
       RangeError,
     );
+  }
+});
+
+test("Escrow builders open and fund only in supported tokens", () => {
+  const key = () => Keypair.generate().publicKey.toBase58();
+  const USDC = {
+    "mainnet-beta": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    devnet: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+  };
+  const build = (cluster: Cluster, mint: string) => [
+    () =>
+      buildInitializeEscrowInstruction({
+        programId: ESCROW.toBase58(), cluster, mint, creator: key(), counterparty: key(),
+        agreementId: "1", amountBaseUnits: "1", termsHash: new Uint8Array(32).fill(1),
+      }),
+    () =>
+      buildFundEscrowInstruction({
+        programId: ESCROW.toBase58(), cluster, mint, buyer: key(), agreement: key(), vault: key(), funderTokenAccount: key(),
+      }),
+  ];
+  for (const cluster of ["mainnet-beta", "devnet"] as const) {
+    const other = cluster === "devnet" ? "mainnet-beta" : "devnet";
+    for (const ok of build(cluster, USDC[cluster])) ok();
+    // The other cluster's address is as unknown here as any other token.
+    for (const mint of [USDC[other], key()]) {
+      for (const bad of build(cluster, mint)) assert.throws(bad, /not a supported token/);
+    }
+  }
+  for (const ok of build("localnet", key())) ok();
+  for (const cluster of ["mainnet", "constructor", undefined]) {
+    for (const bad of build(cluster as Cluster, USDC["mainnet-beta"])) assert.throws(bad, /not a supported token/);
   }
 });
 

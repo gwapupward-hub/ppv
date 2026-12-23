@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Removes each authorization, expiry and conditional-settlement guard in turn
+# Removes each authorization, expiry, conditional-settlement, dispute-split,
+# redelivery and pause guard in turn
 # and requires the suites to notice. See tests/harness/mutate.py for the guards.
 #
 #   scripts/mutation-qualify-guards.sh [--shard i/n] [mutant ...]
@@ -52,6 +53,7 @@ for mutant in "$@"; do
     G*) files=(tests/authorization.ts) ;;
     M*) files=(tests/maep.ts) ;;
     C*) files=(tests/svm/conditional.ts) ;;
+    D*) files=(tests/svm/closure.ts) ;;
   esac
   tag=""; [[ "$mutant" == BASELINE ]] || tag="\\[${mutant%[abc]}\\]"
   rc=0; suite "$tag" "$log" "${files[@]}" || rc=$?
@@ -62,12 +64,12 @@ for mutant in "$@"; do
   elif (( rc != 0 )) && grep -qE 'AssertionError|AnchorError thrown' "$log"; then verdict=CAUGHT
   elif (( rc == 0 )); then verdict=SURVIVED; failed+=("$mutant")
   else verdict=INVALID; failed+=("$mutant"); fi
-  # The randomized suite must notice a missing conditional-settlement guard too,
+  # The randomized suite must notice a missing C or D guard too,
   # without being told where to look. What it cannot see is listed in the report.
   random=""
-  if [[ "$mutant" == C* ]]; then
+  if [[ "$mutant" == [CD]* ]]; then
     if suite "" "$mutant.random" tests/svm/conditional.invariant.ts; then random=" | randomized: missed"
-    elif grep -qE 'S[1-5] ' "$mutant.random"; then random=" | randomized: caught"
+    elif grep -qE 'S[1-6] ' "$mutant.random"; then random=" | randomized: caught"
     else random=" | randomized: coverage floor"; fi
   fi
   echo "$mutant $verdict ${counts%, }$random | $reason"

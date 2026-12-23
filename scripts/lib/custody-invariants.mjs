@@ -216,7 +216,8 @@ export function assertNoMovement(before, after, { label, invariant = "PPV-P10" }
  */
 export function assertAccountingConsistent(agreement, vaultBalance, { label } = {}) {
   const amount = toAmount(agreement.amount);
-  const settled = toAmount(agreement.settledTotal);
+  // Tranches that expired, and the buyer's share of a split, are counted apart.
+  const settled = toAmount(agreement.settledTotal) + toAmount(agreement.expiredTotal ?? 0n);
   const balance = toAmount(vaultBalance);
 
   if (settled > amount) {

@@ -1,3 +1,4 @@
+import { BN } from "@coral-xyz/anchor";
 import type { PublicKey } from "@solana/web3.js";
 
 import type { AgreementFlavour, GeneratedAction, MilestoneRef } from "./actions";
@@ -33,7 +34,17 @@ export type MilestoneModelState = "absent" | "pending" | "submitted" | "approved
 export type MilestoneModel = {
   state: MilestoneModelState;
   allocation: bigint;
+  /** How often it was delivered: the first time, and again after a rejection. */
+  deliveries: number;
 };
+
+/** What the harness agrees for every milestone contract. */
+export const REDELIVERY = { seconds: 604_800, count: 2 };
+/** The argument for `proposeTerms` and `acceptTerms`: zero for any other agreement. */
+export const redeliveryFor = (milestoneContract: boolean) =>
+  milestoneContract
+    ? { seconds: new BN(REDELIVERY.seconds), count: REDELIVERY.count }
+    : { seconds: new BN(0), count: 0 };
 
 export type EscrowModel = {
   flavour: AgreementFlavour;
@@ -120,8 +131,8 @@ function no(reason: string): Prediction {
 
 export function emptyMilestones(): [MilestoneModel, MilestoneModel] {
   return [
-    { state: "absent", allocation: 0n },
-    { state: "absent", allocation: 0n },
+    { state: "absent", allocation: 0n, deliveries: 0 },
+    { state: "absent", allocation: 0n, deliveries: 0 },
   ];
 }
 
@@ -389,6 +400,9 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
         if (milestone.state !== "pending") {
           return no(`tranche ${slot} is ${milestone.state}, not pending`);
         }
+        if (milestone.deliveries > REDELIVERY.count) {
+          return no(`tranche ${slot} was already delivered again ${REDELIVERY.count} times`);
+        }
         return OK;
       }
       if (action.kind === "approveMilestone" || action.kind === "rejectMilestone") {
@@ -501,7 +515,7 @@ export function applySuccess(model: EscrowModel, action: GeneratedAction): Escro
       const slot = model.milestones.findIndex((milestone) => milestone.state === "absent");
       const allocation = allocationFor(action, slot);
       const milestones = [...model.milestones] as [MilestoneModel, MilestoneModel];
-      milestones[slot] = { state: "pending", allocation };
+      milestones[slot] = { state: "pending", allocation, deliveries: 0 };
       return { ...model, milestones, milestoneTotal: model.milestoneTotal + allocation };
     }
     case "submitMilestone":
@@ -547,7 +561,8 @@ function withMilestone(
 ): EscrowModel {
   const slot = slotOf(action.accounts.milestone) as 0 | 1;
   const milestones = [...model.milestones] as [MilestoneModel, MilestoneModel];
-  milestones[slot] = { ...milestones[slot], state };
+  const deliveries = milestones[slot].deliveries + (state === "submitted" ? 1 : 0);
+  milestones[slot] = { ...milestones[slot], state, deliveries };
   return { ...model, milestones };
 }
 

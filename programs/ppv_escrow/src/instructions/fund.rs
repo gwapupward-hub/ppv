@@ -1,9 +1,10 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
-use crate::constants::{AGREEMENT_SEED, TERMS_SEED, VAULT_TOKEN_SEED};
+use crate::constants::{AGREEMENT_SEED, PAUSE_SEED, TERMS_SEED, VAULT_TOKEN_SEED};
 use crate::errors::EscrowError;
 use crate::events::AgreementFunded;
+use crate::instructions::pause::require_ingress_open;
 use crate::state::{AgreementTerms, EscrowAgreement};
 
 #[event_cpi]
@@ -40,10 +41,14 @@ pub struct Fund<'info> {
     pub token_program: Program<'info, Token>,
     #[account(seeds = [TERMS_SEED, agreement.key().as_ref()], bump = terms.bump)]
     pub terms: Option<Account<'info, AgreementTerms>>,
+    /// CHECK: the seeds fix the address; read by `require_ingress_open`.
+    #[account(seeds = [PAUSE_SEED], bump)]
+    pub pause: UncheckedAccount<'info>,
 }
 
 pub fn handle_fund(ctx: Context<Fund>) -> Result<()> {
     let buyer = ctx.accounts.buyer.key();
+    require_ingress_open(&ctx.accounts.pause, Clock::get()?.unix_timestamp)?;
     ctx.accounts.agreement.require_fundable(&buyer)?;
     // A milestone contract's schedule is fixed before its money arrives, and
     // the tranches must account for all of it. Funding a partly-planned

@@ -15,7 +15,7 @@
  */
 import assert from "node:assert/strict";
 import fc from "fast-check";
-import { AMOUNT, errorCode, harness, TRANCHE, type Kind, type World } from "../harness/world";
+import { AMOUNT, errorCode, harness, REDELIVERY, TRANCHE, type Kind, type World } from "../harness/world";
 
 const SEQUENCES = Number(process.env.PPV_MAEP_SEQUENCES ?? 80);
 const SEEDS = (process.env.PPV_INVARIANT_SEED || process.env.PPV_INVARIANT_SEEDS || "20260912")
@@ -67,8 +67,13 @@ function allowed(m: Model, a: Action, late: boolean): boolean {
     case "concede":
       return m.state === "disputed";
     case "mSubmit":
-      // Only the first submission is held to the deadline.
-      return contract && live && tranche!.state === "pending" && (tranche!.submissions > 0 || !late);
+      // Only the first submission is held to the deadline; later ones to the count.
+      return (
+        contract &&
+        live &&
+        tranche!.state === "pending" &&
+        (tranche!.submissions === 0 ? !late : tranche!.submissions <= REDELIVERY.count)
+      );
     case "mApprove":
     case "mReject":
       return contract && live && tranche!.state === "submitted";
@@ -80,6 +85,7 @@ function allowed(m: Model, a: Action, late: boolean): boolean {
         (live || (m.state === "disputed" && m.disputedLate === true)) &&
         late &&
         tranche!.state === "pending" &&
+        // A rejected one has days left to be delivered again; see conditional.invariant.
         tranche!.submissions === 0
       );
   }

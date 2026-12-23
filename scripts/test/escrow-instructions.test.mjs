@@ -40,6 +40,11 @@ import {
   submitMilestoneInstruction,
   acceptExtensionInstruction,
   acceptTermsInstruction,
+  createPauseInstruction,
+  deriveIngressPause,
+  pauseIngressInstruction,
+  setPauseAuthorityInstruction,
+  splitDisputeInstruction,
   approveMilestoneInstruction,
   approveSettlementInstruction,
   deriveTerms,
@@ -112,6 +117,11 @@ const termsHash = Buffer.alloc(32, 9);
  * for each account, in order. Written out rather than derived so a wrong
  * address is a wrong address, not a coincidence of two derivations agreeing.
  */
+const PROGRAM_DATA = PublicKey.findProgramAddressSync(
+  [ESCROW_PROGRAM_ID.toBuffer()],
+  new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"),
+)[0];
+
 const CASES = [
   {
     name: "initialize_agreement",
@@ -125,7 +135,7 @@ const CASES = [
         amount: 25n,
         termsHash,
       }),
-    accounts: [creator, mint, agreement, vaultAuthority, vault, TOKEN_PROGRAM_ID, SystemProgram.programId],
+    accounts: [creator, mint, agreement, vaultAuthority, vault, TOKEN_PROGRAM_ID, SystemProgram.programId, deriveIngressPause()[0]],
     signers: [creator],
     writable: [creator, agreement, vault],
   },
@@ -140,7 +150,7 @@ const CASES = [
         vault,
         funderTokenAccount: otherAccount,
       }),
-    accounts: [creator, agreement, mint, vault, otherAccount, TOKEN_PROGRAM_ID, deriveTerms(agreement)[0]],
+    accounts: [creator, agreement, mint, vault, otherAccount, TOKEN_PROGRAM_ID, deriveTerms(agreement)[0], deriveIngressPause()[0]],
     signers: [creator],
     writable: [agreement, vault, otherAccount],
   },
@@ -498,6 +508,50 @@ const CASES = [
     signers: [creator],
     writable: [proof],
   },
+  {
+    name: "split_dispute",
+    struct: "SplitDispute",
+    instruction: () =>
+      splitDisputeInstruction({
+        buyer: creator,
+        seller: counterparty,
+        agreement,
+        mint,
+        vault,
+        vaultAuthority,
+        buyerTokenAccount: otherAccount,
+        sellerTokenAccount: proof,
+        buyerAmount: 1n,
+        sellerAmount: 2n,
+      }),
+    accounts: [creator, counterparty, agreement, mint, vault, vaultAuthority, otherAccount, proof, TOKEN_PROGRAM_ID],
+    signers: [creator, counterparty],
+    writable: [agreement, vault, otherAccount, proof],
+  },
+  {
+    name: "create_pause",
+    struct: "CreatePause",
+    instruction: () => createPauseInstruction({ upgradeAuthority: creator, payer: counterparty, authority: otherAccount }),
+    accounts: [creator, counterparty, deriveIngressPause()[0], PROGRAM_DATA, SystemProgram.programId],
+    signers: [creator, counterparty],
+    writable: [counterparty, deriveIngressPause()[0]],
+  },
+  {
+    name: "set_pause_authority",
+    struct: "SetPauseAuthority",
+    instruction: () => setPauseAuthorityInstruction({ upgradeAuthority: creator, authority: otherAccount }),
+    accounts: [creator, deriveIngressPause()[0], PROGRAM_DATA],
+    signers: [creator],
+    writable: [deriveIngressPause()[0]],
+  },
+  {
+    name: "pause_ingress",
+    struct: "PauseIngress",
+    instruction: () => pauseIngressInstruction({ authority: creator, seconds: 60 }),
+    accounts: [creator, deriveIngressPause()[0]],
+    signers: [creator],
+    writable: [deriveIngressPause()[0]],
+  },
 ];
 
 for (const kase of CASES) {
@@ -785,6 +839,23 @@ test("a delivery cannot leave out its evidence by accident", () => {
     () => markCompletedInstruction({ seller: counterparty, agreement, evidence: proof, coreProof: null }),
     /supplied together/,
   );
+});
+
+test("the redelivery limit and the split amounts are encoded where the program reads them", () => {
+  const common = { buyer: creator, agreement, deliveryDeadline: 1n };
+  const none = proposeTermsInstruction(common).data;
+  assert.equal(none.length, 8 + 24 + 1 + 9);
+  assert.ok(none.subarray(33).every((byte) => byte === 0));
+  const some = proposeTermsInstruction({ ...common, redelivery: { seconds: 604_800, count: 2 } }).data;
+  assert.equal(some.readBigInt64LE(33), 604_800n);
+  assert.equal(some[41], 2);
+  assert.throws(() => proposeTermsInstruction({ ...common, redelivery: { seconds: 1, count: 256 } }), /not a u8/);
+  const accepted = acceptTermsInstruction({
+    signerKey: counterparty, agreement, deliveryDeadline: 1n, amount: 7n, termsHash, redelivery: { seconds: 604_800, count: 2 },
+  }).data;
+  assert.deepEqual([accepted.readBigInt64LE(33), accepted[41], accepted.readBigUInt64LE(42)], [604_800n, 2, 7n]);
+  const split = CASES.find((kase) => kase.name === "split_dispute").instruction().data;
+  assert.deepEqual([split.length, split.readBigUInt64LE(8), split.readBigUInt64LE(16)], [24, 1n, 2n]);
 });
 
 test("a release policy is written out or it is Manual", () => {

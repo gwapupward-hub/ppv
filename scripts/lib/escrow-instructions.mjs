@@ -101,6 +101,11 @@ export function deriveTerms(agreement, programId = ESCROW_PROGRAM_ID) {
   );
 }
 
+/** Always passed, whether or not anyone has created the account. */
+export function deriveIngressPause(programId = ESCROW_PROGRAM_ID) {
+  return PublicKey.findProgramAddressSync([Buffer.from("ingress_pause")], programId);
+}
+
 export function i64(value) {
   const out = Buffer.alloc(8);
   out.writeBigInt64LE(BigInt(value));
@@ -254,6 +259,7 @@ export function initializeAgreementInstruction({
       rw(vault),
       ro(tokenProgram),
       ro(SystemProgram.programId),
+      ro(deriveIngressPause(programId)[0]),
     ],
     Buffer.concat([
       u64(agreementId),
@@ -286,6 +292,7 @@ export function fundInstruction({
       rw(funderTokenAccount),
       ro(tokenProgram),
       optionalTerms(terms, agreement, programId),
+      ro(deriveIngressPause(programId)[0]),
     ],
     Buffer.alloc(0),
     programId,
@@ -444,6 +451,81 @@ export function resolveDisputeInstruction({
   );
 }
 
+/** Both parties sign the one transaction. The amounts must add up to what is owed. */
+export function splitDisputeInstruction({
+  buyer,
+  seller,
+  agreement,
+  mint,
+  vault,
+  vaultAuthority,
+  buyerTokenAccount,
+  sellerTokenAccount,
+  buyerAmount,
+  sellerAmount,
+  programId = ESCROW_PROGRAM_ID,
+  tokenProgram = TOKEN_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "split_dispute",
+    [
+      signer(buyer),
+      signer(seller),
+      rw(agreement),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(buyerTokenAccount),
+      rw(sellerTokenAccount),
+      ro(tokenProgram),
+    ],
+    Buffer.concat([u64(buyerAmount), u64(sellerAmount)]),
+    programId,
+  );
+}
+
+const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+
+function programData(programId) {
+  return PublicKey.findProgramAddressSync([programId.toBuffer()], UPGRADEABLE_LOADER)[0];
+}
+
+/** Signed by the program's upgrade authority. Works once. */
+export function createPauseInstruction({ upgradeAuthority, payer, authority, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "create_pause",
+    [
+      signer(upgradeAuthority),
+      signer(payer, true),
+      rw(deriveIngressPause(programId)[0]),
+      ro(programData(programId)),
+      ro(SystemProgram.programId),
+    ],
+    authority.toBuffer(),
+    programId,
+  );
+}
+
+/** Signed by the program's upgrade authority. */
+export function setPauseAuthorityInstruction({ upgradeAuthority, authority, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "set_pause_authority",
+    [signer(upgradeAuthority), rw(deriveIngressPause(programId)[0]), ro(programData(programId))],
+    authority.toBuffer(),
+    programId,
+  );
+}
+
+/** Signed by the pause authority. */
+export function pauseIngressInstruction({ authority, seconds, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "pause_ingress",
+    [signer(authority), rw(deriveIngressPause(programId)[0])],
+    i64(seconds),
+    programId,
+  );
+}
+
 export function selectCounterpartyInstruction({
   creator,
   agreement,
@@ -589,6 +671,14 @@ function policyByte(policy) {
   return Buffer.from([index]);
 }
 
+/** Zero for every agreement that is not a milestone contract. */
+export const NO_REDELIVERY = Object.freeze({ seconds: 0, count: 0 });
+
+function redeliveryBytes({ seconds, count }) {
+  if (!Number.isInteger(count) || count < 0 || count > 255) throw new Error("redelivery.count is not a u8");
+  return Buffer.concat([i64(seconds), Buffer.from([count])]);
+}
+
 export function proposeTermsInstruction({
   buyer,
   agreement,
@@ -596,6 +686,7 @@ export function proposeTermsInstruction({
   graceSeconds = 0,
   reviewSeconds = 0,
   settlementPolicy = "Manual",
+  redelivery = NO_REDELIVERY,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
@@ -611,6 +702,7 @@ export function proposeTermsInstruction({
       i64(graceSeconds),
       i64(reviewSeconds),
       policyByte(settlementPolicy),
+      redeliveryBytes(redelivery),
     ]),
     programId,
   );
@@ -633,6 +725,7 @@ export function acceptTermsInstruction({
   graceSeconds = 0,
   reviewSeconds = 0,
   settlementPolicy = "Manual",
+  redelivery = NO_REDELIVERY,
   amount,
   termsHash,
   milestoneCount = 0,
@@ -643,6 +736,7 @@ export function acceptTermsInstruction({
     i64(graceSeconds),
     i64(reviewSeconds),
     policyByte(settlementPolicy),
+    redeliveryBytes(redelivery),
     u64(amount),
     Buffer.from(termsHash),
     u32(milestoneCount),

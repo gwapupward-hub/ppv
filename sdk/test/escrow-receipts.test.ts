@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   ReceiptError,
   escrowReceiptFromEvent,
+  isEscrowReceiptEvent,
   reconstructAgreementLifecycle,
   type EscrowEventEnvelope,
   type PpvEscrowEvent,
@@ -22,7 +23,9 @@ import {
   REFUND_FIXTURE,
   PROOF_FIXTURE,
   PROOF_REJECTED_FIXTURE,
+  PAUSE_FIXTURE,
   SETTLEMENT_FIXTURE,
+  SPLIT_FIXTURE,
   addressFromByte,
   signatureFromByte,
 } from "./helpers/escrow-events.js";
@@ -172,7 +175,7 @@ test("a receipt cannot be built without a slot", () => {
 test("receipts from two agreements cannot be merged into one history", () => {
   const mine = lifecycleReceipts();
   const theirs = escrowReceiptFromEvent(
-    envelope({ ...LIFECYCLE_FIXTURE[0]!, agreement: addressFromByte(11) }, 7),
+    envelope({ ...OPENED_FIXTURE, agreement: addressFromByte(11) }, 7),
   );
   assert.throws(() => reconstructAgreementLifecycle([...mine, theirs]), /more than one agreement/);
 });
@@ -448,6 +451,29 @@ test("a conceded dispute rebuilds as a refund, with the concession recorded", ()
     lifecycle.receipts.map((entry) => entry.action),
     ["AGREEMENT_OPENED", "AGREEMENT_FUNDED", "DISPUTE_OPENED", "REFUND_EXECUTED", "DISPUTE_RESOLVED"],
   );
+});
+
+test("a split dispute rebuilds as one ending that pays both sides", () => {
+  const history = (split: readonly PpvEscrowEvent[]) =>
+    [LIFECYCLE_FIXTURE[0]!, LIFECYCLE_FIXTURE[1]!, DISPUTE_FIXTURE[0]!, ...split].map((event, index) =>
+      escrowReceiptFromEvent(envelope(event, index)),
+    );
+  const lifecycle = reconstructAgreementLifecycle(history(SPLIT_FIXTURE));
+  assert.equal(lifecycle.state, "Settled");
+  assert.equal(lifecycle.outcome, "settled");
+  assert.equal(lifecycle.settledAmount, 60_000_000n);
+  const split = lifecycle.receipts.find((receipt) => receipt.action === "DISPUTE_SPLIT");
+  assert.equal(split?.amount, null, "the money is reported by the two payments");
+  assert.equal(split?.kind, "annotation");
+  // Losing either half leaves a history that does not add up.
+  assert.throws(() => reconstructAgreementLifecycle(history([SPLIT_FIXTURE[0]!, SPLIT_FIXTURE[2]!])), /does not match/);
+});
+
+test("a pause belongs to no agreement and carries no receipt", () => {
+  for (const event of PAUSE_FIXTURE) {
+    assert.equal(isEscrowReceiptEvent(event), false);
+    assert.throws(() => escrowReceiptFromEvent(envelope(event, 0)), /carries no receipt/);
+  }
 });
 
 test("an agreement cannot be both settled and refunded", () => {

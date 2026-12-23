@@ -8,6 +8,9 @@ import {
   FIXTURE_ADDRESSES,
   InMemoryChainSource,
   LIFECYCLE_FIXTURE,
+  PAUSE_FIXTURE,
+  SPLIT_FIXTURE,
+  DISPUTE_FIXTURE,
   PROGRAM_ID,
   addressFromByte,
   signatureFor,
@@ -90,7 +93,7 @@ test("events for other agreements in the same transaction are left alone", async
         signature: signatureFor(index + 1),
         slot: 100 + index,
         // One transaction, two agreements: a batching client is allowed.
-        events: [event, { ...LIFECYCLE_FIXTURE[0]!, agreement: other }],
+        events: [event, { ...LIFECYCLE_FIXTURE[0]!, agreement: other } as (typeof LIFECYCLE_FIXTURE)[number]],
       }),
       [AGREEMENT, other],
     );
@@ -98,7 +101,30 @@ test("events for other agreements in the same transaction are left alone", async
 
   const result = await replayAgreement(source, AGREEMENT, options);
   assert.equal(result.events.length, 5);
-  assert.ok(result.events.every((envelope) => envelope.event.agreement === AGREEMENT));
+  assert.ok(result.events.every((envelope) => "agreement" in envelope.event && envelope.event.agreement === AGREEMENT));
+  assert.equal(result.lifecycle.state, "Settled");
+});
+
+test("an event about the program belongs to no agreement's history", async () => {
+  const source = new InMemoryChainSource();
+  LIFECYCLE_FIXTURE.forEach((event, index) => {
+    source.add(
+      transactionFor({ signature: signatureFor(index + 1), slot: 100 + index, events: [...PAUSE_FIXTURE, event] }),
+      [AGREEMENT],
+    );
+  });
+  const result = await replayAgreement(source, AGREEMENT, options);
+  assert.deepEqual(result.events.map((envelope) => envelope.event.name), LIFECYCLE_FIXTURE.map((event) => event.name));
+});
+
+test("a dispute both parties divided replays as settled", async () => {
+  const source = new InMemoryChainSource();
+  const history = [...LIFECYCLE_FIXTURE.slice(0, 2), DISPUTE_FIXTURE[0]!].map((event) => [event]);
+  [...history, [...SPLIT_FIXTURE]].forEach((events, index) => {
+    source.add(transactionFor({ signature: signatureFor(index + 1), slot: 100 + index, events }), [AGREEMENT]);
+  });
+  const result = await replayAgreement(source, AGREEMENT, options);
+  assert.equal(result.events.length, 3 + SPLIT_FIXTURE.length);
   assert.equal(result.lifecycle.state, "Settled");
 });
 

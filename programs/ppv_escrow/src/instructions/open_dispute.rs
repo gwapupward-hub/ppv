@@ -66,9 +66,15 @@ fn require_valid_dispute(
 ) -> Result<()> {
     let unanswered = if agreement.is_milestone_contract() {
         let tranche = milestone.ok_or(EscrowError::NothingDelivered)?;
-        tranche
-            .require_contestable(agreement_key)?
-            .map(|since| (tranche.milestone_index, tranche.submission_count, since))
+        let since = tranche.require_contestable(agreement_key)?;
+        if since.is_none() {
+            // Past its window a rejected tranche belongs to the buyer, and is
+            // no longer a reason to hold the others.
+            terms
+                .redelivery
+                .require_answerable(tranche.submitted_at, now)?;
+        }
+        since.map(|since| (tranche.milestone_index, tranche.submission_count, since))
     } else {
         require!(
             agreement.state == AgreementState::Completed,

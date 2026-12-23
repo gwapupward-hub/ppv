@@ -3,12 +3,14 @@ pub mod enums;
 #[cfg(test)]
 mod lifecycle_model;
 pub mod milestone;
+pub mod pause;
 pub mod proof;
 pub mod terms;
 
 pub use agreement::*;
 pub use enums::*;
 pub use milestone::*;
+pub use pause::*;
 pub use proof::*;
 pub use terms::*;
 

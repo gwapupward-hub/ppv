@@ -3,6 +3,7 @@ use anchor_lang::prelude::*;
 use crate::errors::EscrowError;
 use crate::state::agreement::EscrowAgreement;
 use crate::state::enums::MilestoneState;
+use crate::state::terms::AgreementTerms;
 
 pub const MILESTONE_SCHEMA_VERSION: u8 = 1;
 
@@ -28,11 +29,12 @@ pub struct Milestone {
     /// address when it cited none.
     pub proof: Pubkey,
     pub created_at: i64,
+    /// When it was last delivered, or, while `Pending` again, last rejected.
     pub submitted_at: i64,
     pub approved_at: i64,
     pub settled_at: i64,
     /// How many times the seller has submitted. An approval or rejection names
-    /// the submission it answers, and a tranche ever submitted never expires.
+    /// the submission it answers.
     pub submission_count: u32,
     /// Zero on tranches created before deadlines existed; those never expire.
     pub delivery_deadline: i64,
@@ -161,17 +163,36 @@ impl Milestone {
         }
     }
 
-    /// Only a tranche the seller never submitted may expire. A rejected
-    /// submission was still a delivery the buyer cannot take back alone.
+    /// A tranche that waits on the seller: never delivered, or rejected and not
+    /// delivered again. Tranches older than deadlines never expire.
     pub fn require_expirable(&self, agreement_key: &Pubkey) -> Result<()> {
         self.require_belongs_to(agreement_key)?;
         require!(
-            self.state == MilestoneState::Pending
-                && self.submission_count == 0
-                && self.delivery_deadline != 0,
+            self.state == MilestoneState::Pending && self.delivery_deadline != 0,
             EscrowError::NotExpirable
         );
         Ok(())
+    }
+
+    /// The last second the seller has before the tranche returns to the buyer:
+    /// to deliver, or to answer a rejection.
+    pub fn seller_deadline(&self, terms: &AgreementTerms) -> Result<i64> {
+        if self.submission_count == 0 {
+            terms.effective_deadline(self.delivery_deadline)
+        } else {
+            terms.redelivery.ends_at(self.submitted_at)
+        }
+    }
+
+    /// The same moment, seen from the seller's side.
+    pub fn require_deliverable(&self, terms: &AgreementTerms, now: i64) -> Result<()> {
+        if self.submission_count == 0 {
+            terms.require_window_open(self.delivery_deadline, now)
+        } else {
+            terms
+                .redelivery
+                .require_redeliverable(self.submission_count, self.submitted_at, now)
+        }
     }
 
     pub fn record_expired(&mut self) {

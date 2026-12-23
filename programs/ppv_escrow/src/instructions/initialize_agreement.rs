@@ -5,9 +5,10 @@ use anchor_lang::system_program::{
 };
 use anchor_spl::token::{self, InitializeAccount3, Mint, Token};
 
-use crate::constants::{AGREEMENT_SEED, VAULT_AUTHORITY_SEED, VAULT_TOKEN_SEED};
+use crate::constants::{AGREEMENT_SEED, PAUSE_SEED, VAULT_AUTHORITY_SEED, VAULT_TOKEN_SEED};
 use crate::errors::EscrowError;
 use crate::events::AgreementOpened;
+use crate::instructions::pause::require_ingress_open;
 use crate::state::{AgreementState, AgreementType, EscrowAgreement, AGREEMENT_SCHEMA_VERSION};
 
 #[event_cpi]
@@ -43,6 +44,9 @@ pub struct InitializeAgreement<'info> {
     pub vault: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+    /// CHECK: the seeds fix the address; read by `require_ingress_open`.
+    #[account(seeds = [PAUSE_SEED], bump)]
+    pub pause: UncheckedAccount<'info>,
 }
 
 pub fn handle_initialize_agreement(
@@ -54,6 +58,7 @@ pub fn handle_initialize_agreement(
     terms_hash: [u8; 32],
 ) -> Result<()> {
     let creator = ctx.accounts.creator.key();
+    require_ingress_open(&ctx.accounts.pause, Clock::get()?.unix_timestamp)?;
 
     // A bounty may start without a payee: applicants need to see the money
     // exists before doing the work, and the sponsor names the winner later. No

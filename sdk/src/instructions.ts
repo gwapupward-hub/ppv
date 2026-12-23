@@ -3,6 +3,7 @@ import {
   coreProofId,
   deriveAgreement as deriveEscrowAgreement,
   deriveCoreProof,
+  deriveIngressPause,
   deriveMilestone,
   deriveProof,
   deriveTerms,
@@ -11,7 +12,8 @@ import {
   findProgramAddress,
   type Address,
 } from "./escrow/pdas.js";
-import { SETTLEMENT_POLICIES, type SettlementPolicy } from "./escrow/states.js";
+import { requireSupportedMint, type Cluster } from "./escrow/mints.js";
+import { SETTLEMENT_POLICIES, type RedeliveryLimit, type SettlementPolicy } from "./escrow/states.js";
 import { anchorDiscriminator } from "./reputation/hashing.js";
 
 export const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
@@ -317,8 +319,10 @@ function citationAccounts(input: {
   ];
 }
 
+/** `cluster` decides which tokens are accepted. See `escrow/mints.ts`. */
 export function buildInitializeEscrowInstruction(input: {
   programId: Address;
+  cluster: Cluster;
   creator: Address;
   mint: Address;
   agreementId: bigint | string;
@@ -328,6 +332,7 @@ export function buildInitializeEscrowInstruction(input: {
   termsHash: Uint8Array;
   tokenProgram?: Address;
 }): InstructionSpec {
+  requireSupportedMint(input.cluster, input.mint);
   const agreementType = input.agreementType ?? "Escrow";
   const agreementTypeIndex = ESCROW_AGREEMENT_TYPES[agreementType];
   if (agreementTypeIndex === undefined) throw new RangeError(`unknown agreement type: ${agreementType}`);
@@ -351,6 +356,7 @@ export function buildInitializeEscrowInstruction(input: {
       rw(vault),
       ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
       ro(SYSTEM_PROGRAM_ID),
+      ro(deriveIngressPause(input.programId).address),
     ],
     [
       u64(input.agreementId, "agreementId"),
@@ -378,6 +384,7 @@ function optionalTerms(input: {
 
 export function buildFundEscrowInstruction(input: {
   programId: Address;
+  cluster: Cluster;
   buyer: Address;
   agreement: Address;
   mint: Address;
@@ -386,6 +393,7 @@ export function buildFundEscrowInstruction(input: {
   terms?: Address | null;
   tokenProgram?: Address;
 }): InstructionSpec {
+  requireSupportedMint(input.cluster, input.mint);
   return escrowInstruction(input.programId, "fund", [
     signer(input.buyer),
     rw(input.agreement),
@@ -394,6 +402,7 @@ export function buildFundEscrowInstruction(input: {
     rw(input.funderTokenAccount),
     ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
     optionalTerms(input),
+    ro(deriveIngressPause(input.programId).address),
   ]);
 }
 
@@ -548,6 +557,45 @@ export function buildResolveDisputeEscrowInstruction(input: {
   ]);
 }
 
+/**
+ * Ends a dispute by agreement. Both parties sign the one transaction. The two
+ * amounts must be positive and add up to everything the vault still owes.
+ */
+export function buildSplitDisputeEscrowInstruction(input: {
+  programId: Address;
+  buyer: Address;
+  seller: Address;
+  agreement: Address;
+  mint: Address;
+  vault: Address;
+  vaultAuthority: Address;
+  buyerTokenAccount: Address;
+  sellerTokenAccount: Address;
+  buyerAmountBaseUnits: bigint | string;
+  sellerAmountBaseUnits: bigint | string;
+  tokenProgram?: Address;
+}): InstructionSpec {
+  return escrowInstruction(
+    input.programId,
+    "split_dispute",
+    [
+      signer(input.buyer),
+      signer(input.seller),
+      rw(input.agreement),
+      ro(input.mint),
+      rw(input.vault),
+      ro(input.vaultAuthority),
+      rw(input.buyerTokenAccount),
+      rw(input.sellerTokenAccount),
+      ro(input.tokenProgram ?? CLASSIC_TOKEN_PROGRAM_ID),
+    ],
+    [
+      positiveU64(input.buyerAmountBaseUnits, "buyerAmountBaseUnits"),
+      positiveU64(input.sellerAmountBaseUnits, "sellerAmountBaseUnits"),
+    ],
+  );
+}
+
 export function buildSelectCounterpartyEscrowInstruction(input: {
   programId: Address;
   creator: Address;
@@ -688,6 +736,19 @@ function settlementPolicy(policy: SettlementPolicy = "Manual"): Uint8Array {
   return Uint8Array.of(index);
 }
 
+/** Zero for every agreement that is not a milestone contract. */
+function redelivery(limit: RedeliveryLimit = { seconds: 0, count: 0 }): Uint8Array {
+  if (!Number.isInteger(limit.count) || limit.count < 0 || limit.count > 255) {
+    throw new RangeError("redelivery.count is out of u8 range");
+  }
+  return concat([i64(BigInt(limit.seconds), "redelivery.seconds"), Uint8Array.of(limit.count)]);
+}
+
+/**
+ * `redelivery` is required for a milestone contract, where the program refuses
+ * terms without one. It is never filled in for the caller, because the seller
+ * signs it. `DEFAULT_REDELIVERY` is the value to offer first.
+ */
 export function buildProposeTermsEscrowInstruction(input: {
   programId: Address;
   buyer: Address;
@@ -696,6 +757,7 @@ export function buildProposeTermsEscrowInstruction(input: {
   graceSeconds?: bigint | string;
   reviewSeconds?: bigint | string;
   settlementPolicy?: SettlementPolicy;
+  redelivery?: RedeliveryLimit;
 }): InstructionSpec {
   return escrowInstruction(
     input.programId,
@@ -711,6 +773,7 @@ export function buildProposeTermsEscrowInstruction(input: {
       i64(input.graceSeconds ?? 0n, "graceSeconds"),
       i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
       settlementPolicy(input.settlementPolicy),
+      redelivery(input.redelivery),
     ],
   );
 }
@@ -737,6 +800,7 @@ export function buildAcceptTermsEscrowInstruction(input: {
   graceSeconds?: bigint | string;
   reviewSeconds?: bigint | string;
   settlementPolicy?: SettlementPolicy;
+  redelivery?: RedeliveryLimit;
   amountBaseUnits: bigint | string;
   termsHash: Uint8Array;
   /** The number of tranches the seller read. Leave out for the other types. */
@@ -747,6 +811,7 @@ export function buildAcceptTermsEscrowInstruction(input: {
     i64(input.graceSeconds ?? 0n, "graceSeconds"),
     i64(input.reviewSeconds ?? 0n, "reviewSeconds"),
     settlementPolicy(input.settlementPolicy),
+    redelivery(input.redelivery),
     positiveU64(input.amountBaseUnits, "amountBaseUnits"),
     fixed(input.termsHash, 32, "termsHash", true),
     u32(input.milestoneCount ?? 0, "milestoneCount"),

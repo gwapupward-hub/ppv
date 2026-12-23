@@ -62,6 +62,16 @@ describe("LB-04B standoffs", () => {
       }
     });
 
+    it("a tranche the buyer rejected and the seller abandoned", async () => {
+      const w = await open("milestone", true);
+      await w.submitMilestone(0);
+      await w.rejectMilestone(0);
+      await later();
+      await w.expireMilestone(0);
+      await w.expireMilestone(1);
+      assert.deepEqual(await w.balances(), { vault: 0n, buyer: AMOUNT, seller: 0n, attacker: 0n });
+    });
+
     it("no keeper runs for five years: nothing expires, and any wallet can still finish it", async () => {
       const w = await open("milestone", true);
       await w.submitMilestone(0);
@@ -119,26 +129,16 @@ describe("LB-04B standoffs", () => {
       await locked(w, AMOUNT);
     });
 
-    it("a tranche the buyer rejected and the seller abandoned", async () => {
-      const w = await open("milestone", true);
-      await w.submitMilestone(0);
-      await w.rejectMilestone(0);
-      await later();
-      await w.expireMilestone(1);
-      await locked(w, TRANCHE);
-    });
   });
 
-  it("a rejected tranche can be delivered again at any later time, with a full review", async () => {
-    const w = await open("milestone", true);
-    await w.submitMilestone(0);
-    await w.rejectMilestone(0);
+  it("a locked dispute ends the moment both agree on a division, five years later too", async () => {
+    const w = await open("escrow", true);
+    await w.complete();
+    await w.dispute("buyer");
     await later();
-    await w.submitMilestone(0);
-    await assert.rejects(w.releaseMilestone(0, 1));
-    chain.setTime((await h.now()) + w.review + 1);
-    await w.releaseMilestone(0, 1);
-    assert.equal((await w.balances()).seller, TRANCHE);
+    await locked(w, AMOUNT);
+    await w.split(AMOUNT / 4n, AMOUNT - AMOUNT / 4n);
+    assert.deepEqual(await w.balances(), { vault: 0n, buyer: AMOUNT / 4n, seller: AMOUNT - AMOUNT / 4n, attacker: 0n });
   });
 
   it("what is already approved is never part of the standoff", async () => {

@@ -20,6 +20,63 @@ pub const MAX_HORIZON_SECONDS: i64 = 365 * 24 * 60 * 60;
 /// oversight or by a client's default, to a review it has no time to perform.
 pub const MIN_RELEASE_REVIEW_SECONDS: i64 = 72 * 60 * 60;
 
+/// The shortest time a seller has to answer a rejection. Without a floor, a
+/// buyer could reject and take the tranche back before the seller noticed.
+pub const MIN_REDELIVERY_SECONDS: i64 = 72 * 60 * 60;
+
+/// Bounds how long one tranche can go back and forth.
+pub const MAX_REDELIVERIES: u8 = 10;
+
+/// What happens after the buyer rejects a tranche. The seller has `seconds` to
+/// deliver again or dispute, and may deliver again at most `count` times. If it
+/// does neither in time, the tranche goes back to the buyer.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct RedeliveryLimit {
+    pub seconds: i64,
+    pub count: u8,
+}
+
+impl RedeliveryLimit {
+    /// Only tranches can be rejected, so for any other agreement a limit would
+    /// be a promise nothing keeps.
+    pub fn require_valid(&self, is_milestone_contract: bool) -> Result<()> {
+        let valid = if is_milestone_contract {
+            (MIN_REDELIVERY_SECONDS..=MAX_HORIZON_SECONDS).contains(&self.seconds)
+                && self.count <= MAX_REDELIVERIES
+        } else {
+            *self == Self::default()
+        };
+        require!(valid, EscrowError::InvalidRedeliveryLimit);
+        Ok(())
+    }
+
+    /// The last second at which the seller may answer a rejection.
+    pub fn ends_at(&self, rejected_at: i64) -> Result<i64> {
+        Ok(rejected_at
+            .checked_add(self.seconds)
+            .ok_or(EscrowError::Overflow)?)
+    }
+
+    pub fn require_answerable(&self, rejected_at: i64, now: i64) -> Result<()> {
+        require!(
+            now <= self.ends_at(rejected_at)?,
+            EscrowError::RedeliveryWindowClosed
+        );
+        Ok(())
+    }
+
+    /// `delivered` is how often the tranche was delivered so far, at least once.
+    pub fn require_redeliverable(&self, delivered: u32, rejected_at: i64, now: i64) -> Result<()> {
+        require!(
+            delivered <= u32::from(self.count),
+            EscrowError::RedeliveriesUsedUp
+        );
+        self.require_answerable(rejected_at, now)
+    }
+}
+
 /// A separate account rather than new fields on the agreement: existing
 /// agreement accounts keep their size and need no migration.
 #[account]
@@ -40,7 +97,8 @@ pub struct AgreementTerms {
     pub proposed_grace_seconds: i64,
     pub accepted_at: i64,
     pub settlement_policy: SettlementPolicy,
-    pub reserved: [u8; 31],
+    pub redelivery: RedeliveryLimit,
+    pub reserved: [u8; 22],
 }
 
 impl AgreementTerms {
@@ -139,6 +197,7 @@ impl AgreementTerms {
         grace: i64,
         review: i64,
         policy: SettlementPolicy,
+        redelivery: RedeliveryLimit,
         now: i64,
     ) -> Result<()> {
         require!(!self.is_accepted(), EscrowError::TermsAlreadyAccepted);
@@ -146,7 +205,8 @@ impl AgreementTerms {
             deadline == self.delivery_deadline
                 && grace == self.grace_seconds
                 && review == self.review_seconds
-                && policy == self.settlement_policy,
+                && policy == self.settlement_policy
+                && redelivery == self.redelivery,
             EscrowError::TermsMismatch
         );
         self.require_window_open(self.delivery_deadline, now)
@@ -202,6 +262,10 @@ mod tests {
     use super::*;
 
     const NOW: i64 = 1_000;
+    const LIMIT: RedeliveryLimit = RedeliveryLimit {
+        seconds: MIN_REDELIVERY_SECONDS,
+        count: 2,
+    };
 
     fn terms() -> AgreementTerms {
         AgreementTerms {
@@ -216,7 +280,8 @@ mod tests {
             proposed_grace_seconds: 0,
             accepted_at: NOW,
             settlement_policy: SettlementPolicy::Manual,
-            reserved: [0; 31],
+            redelivery: LIMIT,
+            reserved: [0; 22],
         }
     }
 
@@ -248,23 +313,30 @@ mod tests {
         let mut t = terms();
         t.accepted_version = 0;
         assert!(t
-            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, NOW)
+            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, LIMIT, NOW)
             .is_ok());
         assert!(t
-            .require_acceptable(NOW + 101, 10, 50, SettlementPolicy::Manual, NOW)
+            .require_acceptable(NOW + 101, 10, 50, SettlementPolicy::Manual, LIMIT, NOW)
             .is_err());
         assert!(t
-            .require_acceptable(NOW + 100, 11, 50, SettlementPolicy::Manual, NOW)
+            .require_acceptable(NOW + 100, 11, 50, SettlementPolicy::Manual, LIMIT, NOW)
             .is_err());
         assert!(t
-            .require_acceptable(NOW + 100, 10, 49, SettlementPolicy::Manual, NOW)
+            .require_acceptable(NOW + 100, 10, 49, SettlementPolicy::Manual, LIMIT, NOW)
             .is_err());
         assert!(t
-            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, NOW + 111)
+            .require_acceptable(
+                NOW + 100,
+                10,
+                50,
+                SettlementPolicy::Manual,
+                LIMIT,
+                NOW + 111
+            )
             .is_err());
         t.record_accepted(NOW);
         assert!(t
-            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, NOW)
+            .require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, LIMIT, NOW)
             .is_err());
     }
 
@@ -291,8 +363,60 @@ mod tests {
         t.accepted_version = 0;
         let policy = SettlementPolicy::ReleaseAfterReview;
         assert!(t
-            .require_acceptable(NOW + 100, 10, 50, policy, NOW)
+            .require_acceptable(NOW + 100, 10, 50, policy, LIMIT, NOW)
             .is_err());
+    }
+
+    #[test]
+    fn the_redelivery_limit_is_part_of_what_the_seller_accepts() {
+        let mut t = terms();
+        t.accepted_version = 0;
+        let accept = |limit| {
+            t.require_acceptable(NOW + 100, 10, 50, SettlementPolicy::Manual, limit, NOW)
+                .is_ok()
+        };
+        assert!(accept(LIMIT));
+        assert!(!accept(RedeliveryLimit { count: 1, ..LIMIT }));
+        assert!(!accept(RedeliveryLimit {
+            seconds: LIMIT.seconds + 1,
+            ..LIMIT
+        }));
+    }
+
+    #[test]
+    fn redelivery_limits_are_bounded_and_only_for_tranches() {
+        let ok = |seconds, count| {
+            RedeliveryLimit { seconds, count }
+                .require_valid(true)
+                .is_ok()
+        };
+        assert!(ok(MIN_REDELIVERY_SECONDS, 0));
+        assert!(ok(MAX_HORIZON_SECONDS, MAX_REDELIVERIES));
+        assert!(!ok(MIN_REDELIVERY_SECONDS - 1, 2));
+        assert!(!ok(MAX_HORIZON_SECONDS + 1, 2));
+        assert!(!ok(MIN_REDELIVERY_SECONDS, MAX_REDELIVERIES + 1));
+        assert!(!ok(0, 0));
+        assert!(RedeliveryLimit::default().require_valid(false).is_ok());
+        assert!(LIMIT.require_valid(false).is_err());
+    }
+
+    #[test]
+    fn a_rejection_can_be_answered_until_its_window_ends_and_no_oftener_than_agreed() {
+        let end = NOW + LIMIT.seconds;
+        for (delivered, now, open) in [
+            (1, end, true),
+            (2, end, true),
+            (3, end, false),
+            (1, end + 1, false),
+        ] {
+            assert_eq!(
+                LIMIT.require_redeliverable(delivered, NOW, now).is_ok(),
+                open
+            );
+        }
+        // The last rejection can still be disputed.
+        assert!(LIMIT.require_answerable(NOW, end).is_ok());
+        assert!(LIMIT.require_answerable(NOW, end + 1).is_err());
     }
 
     #[test]

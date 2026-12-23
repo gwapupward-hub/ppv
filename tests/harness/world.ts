@@ -28,6 +28,11 @@ export const TERMS = Array(32).fill(7);
 export const trancheTerms = (i: number) => Array(32).fill(31 + i);
 export const DAY = 86_400;
 export const MIN_REVIEW = 3 * DAY;
+/** What a milestone contract gets unless a test says otherwise. */
+export const REDELIVERY = { seconds: 7 * DAY, count: 2 };
+const NO_REDELIVERY = { seconds: 0, count: 0 };
+export type Redelivery = typeof REDELIVERY;
+const redeliveryArg = ({ seconds, count }: Redelivery) => ({ seconds: new BN(seconds), count });
 const POLICIES = { manual: { manual: {} }, release: { releaseAfterReview: {} } };
 export type Actor = "buyer" | "seller" | "attacker";
 export type Kind = "escrow" | "bounty" | "milestone";
@@ -45,6 +50,7 @@ export type Options = {
   release?: boolean;
   /** Milestone contracts: how many of the two tranches to schedule. */
   tranches?: number;
+  redelivery?: Redelivery;
 };
 
 const u32 = (n: number) => {
@@ -125,6 +131,7 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
     const deadline = (await now()) + (options.deadline ?? DAY);
     const grace = options.grace ?? 0;
     const review = options.review ?? (options.release ? MIN_REVIEW : 0);
+    const redelivery = options.redelivery ?? (kind === "milestone" ? REDELIVERY : NO_REDELIVERY);
     const policy: keyof typeof POLICIES = options.release ? "release" : "manual";
     const trancheDeadline = (i: number) => deadline + (options.trancheOffsets?.[i] ?? 0);
 
@@ -186,16 +193,17 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
       review,
       deadline,
       grace,
+      redelivery,
       proof,
       coreProof,
       milestone,
       trancheDeadline,
 
-      propose: (actor: Actor = "buyer", at = deadline, g = grace, r = review, p = policy) =>
-        signed(escrow.methods.proposeTerms(new BN(at), new BN(g), new BN(r), POLICIES[p]).accounts({ buyer: key(actor), agreement }), actor),
+      propose: (actor: Actor = "buyer", at = deadline, g = grace, r = review, p = policy, limit = redelivery) =>
+        signed(escrow.methods.proposeTerms(new BN(at), new BN(g), new BN(r), POLICIES[p], redeliveryArg(limit)).accounts({ buyer: key(actor), agreement }), actor),
       accept: (
         actor: Actor = "seller",
-        over: { deadline?: number; grace?: number; review?: number; policy?: keyof typeof POLICIES; amount?: bigint; terms?: number[]; milestones?: number } = {},
+        over: { deadline?: number; grace?: number; review?: number; policy?: keyof typeof POLICIES; redelivery?: Redelivery; amount?: bigint; terms?: number[]; milestones?: number } = {},
       ) =>
         signed(
           escrow.methods
@@ -204,6 +212,7 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
               new BN(over.grace ?? grace),
               new BN(over.review ?? review),
               POLICIES[over.policy ?? policy],
+              redeliveryArg(over.redelivery ?? redelivery),
               new BN((over.amount ?? AMOUNT).toString()),
               over.terms ?? TERMS,
               over.milestones ?? (kind === "milestone" ? Number(AMOUNT / TRANCHE) : 0),
@@ -279,6 +288,23 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
           escrow.methods.resolveDispute().accounts({ signer: key(actor), ...custody, destination: actor === "buyer" ? sellerTokens : buyerTokens }),
           actor,
         ),
+      /** One transaction signed by `buyer` and `seller`, whoever they are. */
+      split: (
+        buyerAmount: bigint,
+        sellerAmount: bigint,
+        over: { buyer?: Actor; seller?: Actor; toBuyer?: PublicKey; toSeller?: PublicKey } = {},
+      ): Promise<string> =>
+        escrow.methods
+          .splitDispute(new BN(buyerAmount.toString()), new BN(sellerAmount.toString()))
+          .accounts({
+            buyer: key(over.buyer ?? "buyer"),
+            seller: key(over.seller ?? "seller"),
+            ...custody,
+            buyerTokenAccount: over.toBuyer ?? buyerTokens,
+            sellerTokenAccount: over.toSeller ?? sellerTokens,
+          })
+          .signers([wallets[over.buyer ?? "buyer"], wallets[over.seller ?? "seller"]])
+          .rpc(commitment),
       refund: () =>
         signed(escrow.methods.refund().accounts({ seller, ...custody, buyerTokenAccount: buyerTokens }), "seller"),
       expire: (actor: Actor = "attacker", destination: PublicKey = buyerCanonical) =>
@@ -365,7 +391,26 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
     return world;
   }
 
-  return { escrow, wallets, setup, open, now, waitPast };
+  /** Throwaway keys. The pause account is one per program, not per agreement. */
+  const governance = { upgrade: Keypair.generate(), pauser: Keypair.generate() };
+  const pauseAddress = pda(escrow.programId, Buffer.from("ingress_pause"));
+  const pause = {
+    address: pauseAddress,
+    governance,
+    create: (authority = governance.pauser.publicKey, by = governance.upgrade): Promise<string> =>
+      escrow.methods
+        .createPause(authority)
+        .accounts({ upgradeAuthority: by.publicKey, payer: payer.publicKey })
+        .signers([by])
+        .rpc(commitment),
+    setAuthority: (authority: PublicKey, by = governance.upgrade): Promise<string> =>
+      escrow.methods.setPauseAuthority(authority).accounts({ upgradeAuthority: by.publicKey }).signers([by]).rpc(commitment),
+    start: (seconds: number, by = governance.pauser): Promise<string> =>
+      escrow.methods.pauseIngress(new BN(seconds)).accounts({ authority: by.publicKey }).signers([by]).rpc(commitment),
+    until: async () => (await escrow.account.ingressPause.fetch(pauseAddress, "confirmed")).pausedUntil.toNumber() as number,
+  };
+
+  return { escrow, wallets, setup, open, now, waitPast, pause };
 }
 
 export type Harness = ReturnType<typeof harness>;

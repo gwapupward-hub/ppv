@@ -25,7 +25,8 @@ pub mod state;
 pub use constants::*;
 pub use instructions::*;
 pub use state::{
-    AgreementState, AgreementType, DisputeOutcome, MilestoneState, ProofStatus, SettlementPolicy,
+    AgreementState, AgreementType, DisputeOutcome, MilestoneState, ProofStatus, RedeliveryLimit,
+    SettlementPolicy,
 };
 
 // PERMANENT PROTOCOL IDENTITY — frozen in Sprint 4.
@@ -168,6 +169,15 @@ pub mod ppv_escrow {
         instructions::resolve_dispute::handle_resolve_dispute(ctx)
     }
 
+    /// Ends a dispute by agreement: both parties sign one exact division.
+    pub fn split_dispute(
+        ctx: Context<SplitDispute>,
+        buyer_amount: u64,
+        seller_amount: u64,
+    ) -> Result<()> {
+        instructions::split_dispute::handle_split_dispute(ctx, buyer_amount, seller_amount)
+    }
+
     /// Returns escrowed money to the buyer on the seller's own signature.
     pub fn refund(ctx: Context<Refund>) -> Result<()> {
         instructions::refund::handle_refund(ctx)
@@ -204,6 +214,7 @@ pub mod ppv_escrow {
         grace_seconds: i64,
         review_seconds: i64,
         settlement_policy: SettlementPolicy,
+        redelivery: RedeliveryLimit,
     ) -> Result<()> {
         instructions::terms::handle_propose_terms(
             ctx,
@@ -211,6 +222,7 @@ pub mod ppv_escrow {
             grace_seconds,
             review_seconds,
             settlement_policy,
+            redelivery,
         )
     }
 
@@ -221,6 +233,7 @@ pub mod ppv_escrow {
         grace_seconds: i64,
         review_seconds: i64,
         settlement_policy: SettlementPolicy,
+        redelivery: RedeliveryLimit,
         amount: u64,
         terms_hash: [u8; 32],
         milestone_count: u32,
@@ -231,6 +244,7 @@ pub mod ppv_escrow {
             grace_seconds,
             review_seconds,
             settlement_policy,
+            redelivery,
             amount,
             terms_hash,
             milestone_count,
@@ -256,7 +270,8 @@ pub mod ppv_escrow {
         instructions::expire::handle_expire_agreement(ctx)
     }
 
-    /// Permissionless. Returns a never-submitted tranche to the buyer.
+    /// Permissionless. Returns a tranche to the buyer that the seller never
+    /// delivered, or whose rejection it did not answer in time.
     pub fn expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
         instructions::expire::handle_expire_milestone(ctx)
     }
@@ -269,5 +284,21 @@ pub mod ppv_escrow {
     /// Permissionless. The same, for one tranche.
     pub fn release_milestone(ctx: Context<ReleaseMilestone>) -> Result<()> {
         instructions::release::handle_release_milestone(ctx)
+    }
+
+    /// Upgrade authority only, once. Names who may pause.
+    pub fn create_pause(ctx: Context<CreatePause>, authority: Pubkey) -> Result<()> {
+        instructions::pause::handle_create_pause(ctx, authority)
+    }
+
+    /// Upgrade authority only. Replaces who may pause; changes no pause.
+    pub fn set_pause_authority(ctx: Context<SetPauseAuthority>, authority: Pubkey) -> Result<()> {
+        instructions::pause::handle_set_pause_authority(ctx, authority)
+    }
+
+    /// Pause authority only. Refuses new agreements and deposits for at most 72
+    /// hours. Every way out of an existing agreement stays open.
+    pub fn pause_ingress(ctx: Context<PauseIngress>, seconds: i64) -> Result<()> {
+        instructions::pause::handle_pause_ingress(ctx, seconds)
     }
 }

@@ -109,8 +109,27 @@ function mapEscrowEvent(event: PpvEscrowEvent): Mapped | null {
     // buyer approved. Approval has its own events.
     case "DeliveryRecorded":
     case "ObligationReleased":
+    // About the program, not about anyone's conduct.
+    case "PauseAuthoritySet":
+    case "IngressPaused":
       return null;
+    case "DisputeSplit":
+      return {
+        eventType: "dispute.resolved",
+        // Both parties signed; neither conceded. Named in the order buyer,
+        // seller, which carries no meaning for a split.
+        actorWallet: event.buyer,
+        counterpartyWallet: event.seller,
+        outcome: "resolved_split",
+        amount: null,
+        mint: null,
+        milestoneIndex: null,
+        ppvProofId: null,
+        proofHash: null,
+      };
     case "RefundExecuted":
+      // The buyer's share of a split: the agreement was not refunded.
+      if (event.previousState === event.newState) return null;
       // Only a named seller can give money back by choice. Expiry records the
       // default key as the refunder, which an unclaimed bounty also has as its
       // seller, so an unnamed seller is never the actor.
@@ -158,7 +177,7 @@ function mapEscrowEvent(event: PpvEscrowEvent): Mapped | null {
         actorWallet: event.resolvedBy,
         counterpartyWallet: event.beneficiary,
         // Resolution is by concession, so the money always goes to the party
-        // the resolver is not. There is no split outcome to report yet.
+        // the resolver is not. A split has its own event.
         outcome: "resolved_for_counterparty",
         amount: null,
         mint: null,
@@ -278,7 +297,8 @@ export async function normalizeEscrowEvent(
   }
 
   const mapped = mapEscrowEvent(envelope.event);
-  if (!mapped) return null;
+  if (!mapped || !("agreement" in envelope.event)) return null;
+  const { agreement } = envelope.event;
 
   const [actorGnsRecord, counterpartyGnsRecord] = await Promise.all([
     options.resolveGns(mapped.actorWallet),
@@ -311,8 +331,8 @@ export async function normalizeEscrowEvent(
       : null,
     ppvProofId: mapped.ppvProofId,
     proofHash: mapped.proofHash,
-    agreementId: envelope.event.agreement,
-    escrowId: envelope.event.agreement,
+    agreementId: agreement,
+    escrowId: agreement,
     milestoneIndex: mapped.milestoneIndex,
     sourceProduct: null,
     sourceObjectId: null,

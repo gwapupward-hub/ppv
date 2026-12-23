@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::{AgreementState, SettlementPolicy};
+use crate::state::{AgreementState, RedeliveryLimit, SettlementPolicy};
 
 #[event]
 pub struct TermsProposed {
@@ -11,6 +11,7 @@ pub struct TermsProposed {
     pub grace_seconds: i64,
     pub review_seconds: i64,
     pub settlement_policy: SettlementPolicy,
+    pub redelivery: RedeliveryLimit,
     pub timestamp: i64,
 }
 
@@ -23,6 +24,7 @@ pub struct TermsAccepted {
     pub grace_seconds: i64,
     pub review_seconds: i64,
     pub settlement_policy: SettlementPolicy,
+    pub redelivery: RedeliveryLimit,
     pub accepted_by: Pubkey,
     pub timestamp: i64,
 }
@@ -37,11 +39,14 @@ pub struct ExtensionProposed {
 }
 
 /// An unmet obligation returned to the buyer. `RefundExecuted` is emitted
-/// beside it for the money itself.
+/// beside it for the money itself. `deliveries` is zero if nothing was ever
+/// delivered; otherwise the last delivery was rejected and not answered in time,
+/// which says nothing about whose fault that was.
 #[event]
 pub struct ObligationExpired {
     pub agreement: Pubkey,
     pub milestone: Option<Pubkey>,
+    pub deliveries: u32,
     pub buyer: Pubkey,
     pub seller: Pubkey,
     pub amount: u64,

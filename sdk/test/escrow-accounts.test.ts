@@ -199,7 +199,7 @@ test("a proof account round-trips at the size the program allocates", () => {
 });
 
 test("terms written before a release policy existed decode as Manual", () => {
-  const encode = (policy: number) =>
+  const encode = (policy: number, redelivery = { seconds: 0, count: 0 }) =>
     Uint8Array.from(
       Buffer.concat([
         Buffer.from(AGREEMENT_TERMS_ACCOUNT_DISCRIMINATOR),
@@ -209,7 +209,9 @@ test("terms written before a release policy existed decode as Manual", () => {
         u32(1),
         ...[1_800_000_000, 60, 259_200, 0, 1_700_000_000].map(i64),
         Buffer.from([policy]), // the first byte that used to be reserved
-        Buffer.alloc(31),
+        i64(redelivery.seconds), // and the next nine
+        Buffer.from([redelivery.count]),
+        Buffer.alloc(22),
       ]),
     );
   assert.equal(encode(0).length, AGREEMENT_TERMS_ACCOUNT_SIZE);
@@ -217,6 +219,9 @@ test("terms written before a release policy existed decode as Manual", () => {
     assert.equal(decodeAgreementTermsAccount(encode(index)).settlementPolicy, policy);
   });
   assert.throws(() => decodeAgreementTermsAccount(encode(2)), /unknown settlement policy/);
+  assert.deepEqual(decodeAgreementTermsAccount(encode(0)).redelivery, { seconds: 0, count: 0 });
+  const limit = { seconds: 604_800, count: 2 };
+  assert.deepEqual(decodeAgreementTermsAccount(encode(1, limit)).redelivery, limit);
 });
 
 test("an undecided proof reports no decision rather than a stale one", () => {

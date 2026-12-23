@@ -11,7 +11,7 @@ import type {
 import type { AgreementAddresses, Fixture } from "./fixture";
 import { DEADLINE } from "./fixture";
 import { withEvidence } from "../harness/evidence";
-import { allocationFor } from "./model";
+import { allocationFor, redeliveryFor } from "./model";
 
 /**
  * Turns a generated action into an actual transaction against the validator.
@@ -417,7 +417,7 @@ async function acceptIfDue(fixture: Fixture, agreement: PublicKey): Promise<void
   const current = await escrow.account.agreementTerms.fetch(terms, "confirmed");
   if (current.acceptedVersion !== 0) return;
   await escrow.methods
-    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), { manual: {} }, account.amount, account.termsHash, account.milestoneCount)
+    .acceptTerms(DEADLINE, new anchor.BN(0), new anchor.BN(0), { manual: {} }, redeliveryFor("milestoneContract" in account.agreementType), account.amount, account.termsHash, account.milestoneCount)
     .accounts({ signer: seller.publicKey, agreement })
     .signers([seller])
     .rpc({ commitment: "confirmed" });

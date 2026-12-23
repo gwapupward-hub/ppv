@@ -1,5 +1,6 @@
 import * as anchor from "@coral-xyz/anchor";
 import { BN } from "@coral-xyz/anchor";
+import { redeliveryFor } from "./invariants/model";
 import {
   createAccount,
   createAssociatedTokenAccount,
@@ -249,7 +250,7 @@ describe("PPV escrow kernel", () => {
       .signers([creator])
       .rpc();
     await escrow.methods
-      .proposeTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL)
+      .proposeTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL, redeliveryFor("milestoneContract" in (options?.agreementType ?? {})))
       .accounts({ buyer: creator.publicKey, agreement: derived.agreement })
       .signers([creator])
       .rpc();
@@ -268,7 +269,7 @@ describe("PPV escrow kernel", () => {
     );
     if ((await escrow.account.agreementTerms.fetch(terms)).acceptedVersion !== 0) return;
     await escrow.methods
-      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL, account.amount, account.termsHash, account.milestoneCount)
+      .acceptTerms(DEADLINE, NO_GRACE, NO_GRACE, MANUAL, redeliveryFor("milestoneContract" in account.agreementType), account.amount, account.termsHash, account.milestoneCount)
       .accounts({ signer: winner.publicKey, agreement: agreement.agreement })
       .signers([winner])
       .rpc();

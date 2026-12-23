@@ -6,6 +6,7 @@ import type {
   AgreementType,
   DisputeOutcome,
   MilestoneState,
+  RedeliveryLimit,
   SettlementPolicy,
 } from "./states.js";
 
@@ -57,6 +58,9 @@ export const PPV_ESCROW_EVENT_NAMES = [
   "MilestoneApprovalBound",
   "DeliveryRecorded",
   "ObligationReleased",
+  "DisputeSplit",
+  "PauseAuthoritySet",
+  "IngressPaused",
 ] as const;
 export type PpvEscrowEventName = (typeof PPV_ESCROW_EVENT_NAMES)[number];
 
@@ -252,6 +256,7 @@ type TermsValues = Base & {
   graceSeconds: number;
   reviewSeconds: number;
   settlementPolicy: SettlementPolicy;
+  redelivery: RedeliveryLimit;
 };
 
 export type EscrowTermsProposedEvent = TermsValues & { name: "TermsProposed" };
@@ -264,10 +269,16 @@ export type EscrowExtensionProposedEvent = Base & {
   proposedGraceSeconds: number;
 };
 
-/** An unmet obligation returned to the buyer, beside its `RefundExecuted`. */
+/**
+ * An obligation returned to the buyer because the seller's time ran out, beside
+ * its `RefundExecuted`. `deliveries` is zero if nothing was ever delivered.
+ * Otherwise the last delivery was rejected and not answered in time, which does
+ * not say that the rejection was right.
+ */
 export type EscrowObligationExpiredEvent = Base & {
   name: "ObligationExpired";
   milestone: string | null;
+  deliveries: number;
   buyer: string;
   seller: string;
   amount: bigint;
@@ -315,7 +326,40 @@ export type EscrowMilestoneApprovalBoundEvent = Base & {
   proof: string | null;
 };
 
+/**
+ * A dispute both parties ended with one signed division. The money is reported
+ * by the `RefundExecuted` and the `SettlementExecuted` beside it.
+ */
+export type EscrowDisputeSplitEvent = Base & {
+  name: "DisputeSplit";
+  buyer: string;
+  seller: string;
+  buyerAmount: bigint;
+  sellerAmount: bigint;
+  openedBy: string;
+  resultingState: AgreementState;
+};
+
+/** About the program, not an agreement, so these two name none. */
+type ProgramBase = { program: "ppv_escrow"; timestamp: number };
+
+export type EscrowPauseAuthoritySetEvent = ProgramBase & {
+  name: "PauseAuthoritySet";
+  authority: string;
+  setBy: string;
+};
+
+/** New agreements and deposits are refused through `pausedUntil`. */
+export type EscrowIngressPausedEvent = ProgramBase & {
+  name: "IngressPaused";
+  authority: string;
+  pausedUntil: number;
+};
+
 export type PpvEscrowEvent =
+  | EscrowDisputeSplitEvent
+  | EscrowPauseAuthoritySetEvent
+  | EscrowIngressPausedEvent
   | EscrowSettlementApprovedEvent
   | EscrowTermsProposedEvent
   | EscrowTermsAcceptedEvent
@@ -516,6 +560,38 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         timestamp: reader.i64(),
       };
       break;
+    case "DisputeSplit":
+      event = {
+        program: "ppv_escrow",
+        name: "DisputeSplit",
+        agreement: reader.pubkey(),
+        buyer: reader.pubkey(),
+        seller: reader.pubkey(),
+        buyerAmount: reader.u64(),
+        sellerAmount: reader.u64(),
+        openedBy: reader.pubkey(),
+        resultingState: reader.state(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "PauseAuthoritySet":
+      event = {
+        program: "ppv_escrow",
+        name: "PauseAuthoritySet",
+        authority: reader.pubkey(),
+        setBy: reader.pubkey(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "IngressPaused":
+      event = {
+        program: "ppv_escrow",
+        name: "IngressPaused",
+        authority: reader.pubkey(),
+        pausedUntil: reader.i64(),
+        timestamp: reader.i64(),
+      };
+      break;
     case "RefundExecuted":
       event = {
         program: "ppv_escrow",
@@ -601,6 +677,7 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         graceSeconds: reader.i64(),
         reviewSeconds: reader.i64(),
         settlementPolicy: reader.settlementPolicy(),
+        redelivery: reader.redelivery(),
         timestamp: reader.i64(),
       };
       break;
@@ -615,6 +692,7 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         graceSeconds: reader.i64(),
         reviewSeconds: reader.i64(),
         settlementPolicy: reader.settlementPolicy(),
+        redelivery: reader.redelivery(),
         acceptedBy: reader.pubkey(),
         timestamp: reader.i64(),
       };
@@ -636,6 +714,7 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         name: "ObligationExpired",
         agreement: reader.pubkey(),
         milestone: reader.optionalPubkey(),
+        deliveries: reader.u32(),
         buyer: reader.pubkey(),
         seller: reader.pubkey(),
         amount: reader.u64(),

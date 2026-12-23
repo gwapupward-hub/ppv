@@ -122,4 +122,24 @@ pub enum EscrowError {
     DestinationNotCanonical,
     #[msg("This build accepts no new agreements or deposits")]
     IngressClosed,
+    #[msg("New agreements and deposits are paused")]
+    IngressPaused,
+    #[msg("A pause lasts at most 72 hours")]
+    InvalidPause,
+    #[msg("Another pause is not allowed until 72 hours after the last one ended")]
+    PauseCoolingDown,
+    #[msg("Signer is not the pause authority")]
+    NotThePauseAuthority,
+    #[msg("Only this program's upgrade authority may name the pause authority")]
+    NotTheUpgradeAuthority,
+    #[msg("The pause authority must be a separate key")]
+    InvalidPauseAuthority,
+    #[msg("Both sides of a split must be positive and add up to what the vault owes")]
+    SplitMismatch,
+    #[msg("The redelivery limit does not fit this agreement")]
+    InvalidRedeliveryLimit,
+    #[msg("This tranche has used all its redeliveries")]
+    RedeliveriesUsedUp,
+    #[msg("The time to answer this rejection has passed")]
+    RedeliveryWindowClosed,
 }

@@ -14,6 +14,7 @@ describe("recovery build", () => {
   const chain = svmChain();
   const h = harness(chain);
   const w: Record<string, World> = {};
+  let rejectedAt = 0;
   const path = process.env.PPV_RECOVERY_SO;
   const refused = (run: Promise<unknown>) =>
     assert.rejects(run, (error) => (assert.equal(errorCode(error), "IngressClosed", String(error)), true));
@@ -23,12 +24,19 @@ describe("recovery build", () => {
   before(async () => {
     assert.ok(path, "PPV_RECOVERY_SO names the recovery build");
     await h.setup();
-    for (const name of ["refund", "settle", "expire", "dispute", "buyerConcedes"]) {
+    for (const name of ["refund", "settle", "expire", "dispute", "buyerConcedes", "divide"]) {
       w[name] = await h.open("escrow");
       await w[name]!.fund();
     }
     w.release = await h.open("escrow", { release: true, deadline: 5 * DAY });
     w.tranches = await h.open("milestone", { deadline: 5 * DAY });
+    w.rejected = await h.open("milestone", { deadline: 90 * DAY, redelivery: { seconds: 60 * DAY, count: 2 } });
+    await w.rejected.fund();
+    for (const i of [0, 1]) {
+      await w.rejected.submitMilestone(i);
+      await w.rejected.rejectMilestone(i);
+    }
+    rejectedAt = await h.now();
     w.unfunded = await h.open("escrow");
     await w.release.fund();
     await w.tranches.fund();
@@ -59,6 +67,13 @@ describe("recovery build", () => {
     await ends(w.buyerConcedes!, AMOUNT, 0n);
   });
 
+  it("still lets both parties divide a dispute", async () => {
+    await w.divide!.complete();
+    await w.divide!.dispute("buyer");
+    await w.divide!.split(TRANCHE / 2n, AMOUNT - TRANCHE / 2n);
+    await ends(w.divide!, AMOUNT - TRANCHE / 2n, TRANCHE / 2n);
+  });
+
   it("still refunds, and expires what was never delivered", async () => {
     await w.refund!.refund();
     await ends(w.refund!, 0n, AMOUNT);
@@ -82,5 +97,15 @@ describe("recovery build", () => {
     await h.waitPast(w.tranches!.deadline);
     await w.tranches!.expireMilestone(1);
     await ends(w.tranches!, TRANCHE, TRANCHE);
+  });
+
+  it("still takes a tranche again, and returns one that never came", async () => {
+    const until = rejectedAt + w.rejected!.redelivery.seconds;
+    await w.rejected!.submitMilestone(0);
+    await w.rejected!.approveMilestone(0);
+    await w.rejected!.settleMilestone(0);
+    chain.setTime(until + 1);
+    await w.rejected!.expireMilestone(1);
+    await ends(w.rejected!, TRANCHE, TRANCHE);
   });
 });

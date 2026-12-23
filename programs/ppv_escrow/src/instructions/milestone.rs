@@ -225,11 +225,7 @@ pub fn handle_submit_milestone(ctx: Context<SubmitMilestone>) -> Result<()> {
             .as_ref()
             .ok_or(EscrowError::TermsRequired)?;
         require!(terms.is_accepted(), EscrowError::TermsNotAccepted);
-        // Only the first submission is held to the deadline. Once delivered
-        // on time, a tranche can be resubmitted after a rejection.
-        if ctx.accounts.milestone.submission_count == 0 {
-            terms.require_window_open(ctx.accounts.milestone.delivery_deadline, now)?;
-        }
+        ctx.accounts.milestone.require_deliverable(terms, now)?;
         if terms.releases_after_review() {
             review_deadline = Some(terms.review_deadline(now)?);
         }

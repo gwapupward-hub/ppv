@@ -6,6 +6,7 @@ import {
   milestoneStateFromIndex,
   proofStatusFromIndex,
   settlementPolicyFromIndex,
+  type RedeliveryLimit,
   type AgreementState,
   type AgreementType,
   type DisputeOutcome,
@@ -93,6 +94,10 @@ export class BorshReader {
 
   settlementPolicy(): SettlementPolicy {
     return settlementPolicyFromIndex(this.u8());
+  }
+
+  redelivery(): RedeliveryLimit {
+    return { seconds: this.i64(), count: this.u8() };
   }
 
   optionalI64(): number | null {

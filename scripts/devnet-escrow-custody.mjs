@@ -84,6 +84,7 @@ import {
   expireAgreementInstruction,
   fundInstruction,
   initializeAgreementInstruction,
+  NO_REDELIVERY,
   markCompletedInstruction,
   openDisputeInstruction,
   proposeTermsInstruction,
@@ -91,6 +92,7 @@ import {
   rejectMilestoneInstruction,
   releaseAgreementInstruction,
   resolveDisputeInstruction,
+  splitDisputeInstruction,
   selectCounterpartyInstruction,
   settleInstruction,
   settleMilestoneInstruction,
@@ -114,6 +116,7 @@ import {
   assertAccountingConsistent,
   assertFunding,
   assertNoMovement,
+  assertDeltas,
   assertPayout,
   assertTerminal,
 } from "./lib/custody-invariants.mjs";
@@ -187,6 +190,7 @@ export const SCENARIO_COVERAGE = Object.freeze({
   refund: ["refund"],
   disputeToSeller: ["concession / dispute"],
   disputeToBuyer: ["concession / dispute"],
+  disputeSplit: [],
   milestones: ["milestone release"],
   bounty: ["bounty counterparty selection"],
   proofs: ["approval"],
@@ -206,13 +210,13 @@ export const LAMPORTS_PER_SOL = 1_000_000_000;
  * The buyer is the creator of every agreement, and a creator pays rent for
  * every account its instructions open. Over the full matrix that is:
  *
- *   12 agreements        × 0.003410 SOL = 0.04092   (EscrowAgreement, 362 bytes)
- *   12 vault token accts × 0.002039 SOL = 0.02447   (SPL token account, 165 bytes)
- *   12 terms             × 0.001796 SOL = 0.02155   (AgreementTerms, 130 bytes)
+ *   13 agreements        × 0.003410 SOL = 0.04433   (EscrowAgreement, 362 bytes)
+ *   13 vault token accts × 0.002039 SOL = 0.02651   (SPL token account, 165 bytes)
+ *   13 terms             × 0.001796 SOL = 0.02335   (AgreementTerms, 130 bytes)
  *    3 milestones        × 0.002165 SOL = 0.00649   (Milestone, 183 bytes)
  *   ~40 transaction fees                 = 0.00020
  *                                        ----------
- *                                          0.09363 SOL
+ *                                          0.10088 SOL
  *
  * The seller pays rent for its evidence, about 0.004 SOL for each delivery.
  *
@@ -611,6 +615,8 @@ export async function readProof(ctx, proof) {
 
 /** How long a seller has to deliver, where the scenario is not about the deadline. */
 export const DELIVERY_WINDOW_SECONDS = 3_600n;
+/** What a milestone contract agrees for tranches the buyer rejects. */
+export const REDELIVERY = Object.freeze({ seconds: 604_800, count: 2 });
 
 /**
  * The clock the program judges deadlines by. An operator's own clock would be a
@@ -753,6 +759,7 @@ export async function openAgreement(
     deliveryDeadline: (await chainTime(ctx)) + deliverySeconds,
     reviewSeconds,
     settlementPolicy,
+    redelivery: agreementType === "MilestoneContract" ? REDELIVERY : NO_REDELIVERY,
   };
 
   const before = await snapshotBalances(ctx.client, watched(ctx));
@@ -1463,6 +1470,103 @@ export async function scenarioDispute(ctx, { conceder, label, expectState, viaCo
   );
 
   return finish(ctx, handle, negatives, isBuyerConceding ? "disputeToSeller" : "disputeToBuyer");
+}
+
+/**
+ * Phase 7 — a dispute both parties divide. One transaction carries both
+ * signatures and both amounts; either party alone, or a sum that is not exactly
+ * what the vault owes, is refused.
+ */
+export async function scenarioSplit(ctx) {
+  log("\nPhase 7 — dispute, both parties divide");
+  const label = "split";
+  const amount = 20n;
+  const handle = await openAgreement(ctx, {
+    label,
+    creator: ctx.buyer,
+    counterparty: ctx.seller.publicKey,
+    amount,
+  });
+  const vault = handle.vault.toBase58();
+  const divide = (buyerAmount, sellerAmount, over = {}) =>
+    splitDisputeInstruction({
+      buyer: ctx.buyer.publicKey,
+      seller: ctx.seller.publicKey,
+      agreement: handle.agreement,
+      mint: handle.mint,
+      vault: handle.vault,
+      vaultAuthority: handle.vaultAuthority,
+      buyerTokenAccount: ctx.ata.buyer,
+      sellerTokenAccount: ctx.ata.seller,
+      buyerAmount,
+      sellerAmount,
+      ...over,
+    });
+  const refused = (name, instructions, signers) =>
+    refuse(ctx, handle, { label: `${label}: ${name}`, invariant: "PPV-P4", instructions, signers });
+  const negatives = [];
+
+  await valueStep(ctx, handle, {
+    label: `${label}: fund`,
+    invariant: "PPV-P8",
+    instructions: [
+      fundInstruction({
+        buyer: ctx.buyer.publicKey,
+        agreement: handle.agreement,
+        mint: handle.mint,
+        vault: handle.vault,
+        funderTokenAccount: ctx.ata.buyer,
+      }),
+    ],
+    signers: [ctx.buyer],
+    expectState: "Funded",
+    expected: (before, after) =>
+      assertFunding(before, after, { buyer: ctx.ata.buyer.toBase58(), vault, amount, label: `${label}: fund` }),
+  });
+  await deliver(ctx, handle);
+  negatives.push(await refused("divide what is not disputed", [divide(5n, 15n)], [ctx.buyer, ctx.seller]));
+
+  await valueStep(ctx, handle, {
+    label: `${label}: open_dispute`,
+    invariant: "PPV-P10",
+    instructions: [
+      openDisputeInstruction({
+        party: ctx.buyer.publicKey,
+        agreement: handle.agreement,
+        reasonHash: runHash(ctx.runId, `${label}:reason`),
+      }),
+    ],
+    signers: [ctx.buyer],
+    expectState: "Disputed",
+    expected: (before, after) => assertNoMovement(before, after, { label: `${label}: open_dispute` }),
+  });
+
+  const { buyer, seller, outsider } = ctx;
+  negatives.push(
+    await refused("the buyer divides without the seller", [divide(5n, 15n, { seller: outsider.publicKey })], [buyer, outsider]),
+    await refused("the seller divides without the buyer", [divide(5n, 15n, { buyer: outsider.publicKey })], [outsider, seller]),
+    await refused("divide more than the vault owes", [divide(5n, 16n)], [buyer, seller]),
+    await refused("the buyer's share goes to somebody else", [divide(5n, 15n, { buyerTokenAccount: ctx.ata.outsider })], [buyer, seller]),
+  );
+
+  await valueStep(ctx, handle, {
+    label: `${label}: split_dispute`,
+    invariant: "PPV-P4",
+    instructions: [divide(5n, 15n)],
+    signers: [buyer, seller],
+    expectState: "Settled",
+    expected: (before, after) =>
+      assertDeltas(
+        before,
+        after,
+        { [vault]: -amount, [ctx.ata.buyer.toBase58()]: 5n, [ctx.ata.seller.toBase58()]: 15n },
+        { label: `${label}: split_dispute`, invariant: "PPV-P4" },
+      ),
+  });
+  await requireEmptyVault(ctx, handle, label);
+  assertTerminal(handle.account.state, { label });
+  negatives.push(await refused("divide a second time", [divide(5n, 15n)], [buyer, seller]));
+  return finish(ctx, handle, negatives, "disputeSplit");
 }
 
 /**
@@ -2676,7 +2780,8 @@ function finish(ctx, handle, negatives, scenarioKey) {
     mint: handle.mint.toBase58(),
     amount: handle.amount.toString(),
     finalState: handle.account.state,
-    settledTotal: handle.account.settledTotal.toString(),
+    // Everything that left the vault. A split records the buyer's share apart.
+    settledTotal: (handle.account.settledTotal + handle.account.expiredTotal).toString(),
     signatures: handle.signatures,
     negatives: negatives.map((n) => n.label),
     milestones: handle.milestones ?? [],
@@ -3067,6 +3172,7 @@ export async function runScenarios(ctx) {
     expectState: "Refunded",
     viaCompleted: true,
   });
+  await scenarioSplit(ctx);
   await scenarioMilestones(ctx);
   await scenarioBounty(ctx);
   await scenarioProofs(ctx);

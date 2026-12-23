@@ -144,7 +144,7 @@ const deliveryDeadline = BigInt(Math.floor(Date.now() / 1000) + 3_600);
 
 const sent = [
   ["legacy", await legacy([
-    initializeAgreementInstruction({ creator: buyer.publicKey, mint, agreementId: 1n, counterparty: seller.publicKey, amount, termsHash }),
+    initializeAgreementInstruction({ creator: buyer.publicKey, mint, agreementId: 1n, counterparty: seller.publicKey, amount, termsHash, cluster: "localnet" }),
   ], buyer)],
   [0, await version0([proposeTermsInstruction({ buyer: buyer.publicKey, agreement, deliveryDeadline })], buyer)],
   [1, await version1([acceptTermsInstruction({ signerKey: seller.publicKey, agreement, deliveryDeadline, amount, termsHash })], seller)],

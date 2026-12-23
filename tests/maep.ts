@@ -298,8 +298,9 @@ describe("LB-02 MAEP and permissionless expiry", () => {
       await refuses(w, () => w.expireMilestone(1), "NotExpirable");
     });
 
-    it("[M12] a tranche delivered in time never expires, even when rejected", async () => {
-      await refuses(rejected, () => rejected.expireMilestone(0), "NotExpirable");
+    it("[M12] a tranche delivered in time outlives its deadline, even when rejected", async () => {
+      // Its time to answer the rejection is days longer than this deadline.
+      await refuses(rejected, () => rejected.expireMilestone(0), "DeadlineNotReached");
       await rejected.submitMilestone(0);
       await refuses(rejected, () => rejected.expireMilestone(0), "NotExpirable");
     });

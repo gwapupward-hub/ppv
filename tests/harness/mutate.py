@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Removes one authorization, expiry or conditional-settlement guard from a program tree.
+"""Removes one Escrow custody guard from a program tree.
 
     python3 -I tests/harness/mutate.py <tree> <mutant>
     python3 -I tests/harness/mutate.py --list
@@ -19,6 +19,11 @@ IT = "instructions/terms.rs"
 P = "state/proof.rs"
 R = "instructions/release.rs"
 D = "instructions/open_dispute.rs"
+SP = "instructions/split_dispute.rs"
+IP = "instructions/pause.rs"
+PS = "state/pause.rs"
+E = "instructions/expire.rs"
+SPLIT = "buyer_amount > 0 && seller_amount > 0 && buyer_amount.checked_add(seller_amount) == Some(self.remaining()),"
 
 MUTANTS = {
     # LB-01: who may authorize a payment, and what the authorization binds.
@@ -62,8 +67,8 @@ MUTANTS = {
     "M10": (T, ".checked_add(self.grace_seconds)", ".checked_add(0)"),
     "M11": ("instructions/expire.rs",
             "constraint = buyer_token_account.owner == agreement.creator @ EscrowError::DestinationNotOwnedByBuyer,", "", 2),
-    "M12": (M, "&& self.submission_count == 0", ""),
-    "M13": (IM, "terms.require_window_open(ctx.accounts.milestone.delivery_deadline, now)?;", ""),
+    "M12": (M, "if self.submission_count == 0 { terms.effective_deadline(self.delivery_deadline)", "if true || self.submission_count == 0 { terms.effective_deadline(self.delivery_deadline)"),
+    "M13": (M, "terms.require_window_open(self.delivery_deadline, now)", "Ok(())"),
     "M14": (IM, "delivery_deadline >= ctx.accounts.terms.delivery_deadline &&", ""),
     "M15": (T, "require!(grace > self.grace_seconds, EscrowError::InvalidDeadline);", ""),
     "M16": (IT, "let agreement = &ctx.accounts.agreement; require_keys_eq!(signer, agreement.counterparty, EscrowError::NotTheSeller); require!( agreement.state",
@@ -124,6 +129,44 @@ MUTANTS = {
     "C28b": (P, "self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked", "self.is_rejected_by(i64::MAX) || review_deadline == 0 || core.status == CoreProofStatus::Revoked"),
     "C29": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "let _ = (agreement_key, milestone, submission); self.require_core_commitment(core)?;"),
     "C30": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "self.require_delivered(agreement_key, milestone, submission)?;"),
+    # LB-05: a dispute both parties divide.
+    "D1a": (A, "require_keys_eq!(*seller, self.counterparty, EscrowError::NotTheSeller); require!( self.state == AgreementState::Disputed, EscrowError::BadState ); require!( buyer_amount",
+            "let _ = seller; require!( self.state == AgreementState::Disputed, EscrowError::BadState ); require!( buyer_amount"),
+    "D1b": (A, "require_keys_eq!(*buyer, self.creator, EscrowError::NotTheBuyer); require_keys_eq!(*seller, self.counterparty,",
+            "let _ = buyer; require_keys_eq!(*seller, self.counterparty,"),
+    "D2a": (SP, "pub buyer: Signer<'info>,", "/// CHECK: mutant\n pub buyer: UncheckedAccount<'info>,"),
+    "D2b": (SP, "pub seller: Signer<'info>,", "/// CHECK: mutant\n pub seller: UncheckedAccount<'info>,"),
+    "D3": (A, "require!( self.state == AgreementState::Disputed, EscrowError::BadState ); require!( buyer_amount", "require!( buyer_amount"),
+    "D4": (A, SPLIT, "buyer_amount > 0 && seller_amount > 0,"),
+    "D5": (A, SPLIT, "buyer_amount.checked_add(seller_amount) == Some(self.remaining()),"),
+    "D6a": (SP, "constraint = buyer_token_account.owner == agreement.creator @ EscrowError::DestinationNotOwnedByBuyer,", ""),
+    "D6b": (SP, "constraint = seller_token_account.owner == agreement.counterparty @ EscrowError::DestinationNotOwnedBySeller,", ""),
+    "D7": (A, "self.expired_total = expired; self.record_settled(now);", "self.expired_total = expired;"),
+    "D8": (A, SPLIT, "buyer_amount > 0 && seller_amount > 0 && buyer_amount.checked_add(seller_amount) == Some(self.amount),"),
+    # LB-05: how long, and how often, a rejected tranche may come back.
+    "D9": (T, "&& redelivery == self.redelivery", ""),
+    "D10": (IT, "redelivery.require_valid(agreement.is_milestone_contract())?;", ""),
+    "D11": (T, "require!( delivered <= u32::from(self.count), EscrowError::RedeliveriesUsedUp );", "let _ = delivered;"),
+    "D12a": (T, "EscrowError::RedeliveriesUsedUp ); self.require_answerable(rejected_at, now)", "EscrowError::RedeliveriesUsedUp ); let _ = (rejected_at, now); Ok(())"),
+    "D12b": (T, "now <= self.ends_at(rejected_at)?, EscrowError::RedeliveryWindowClosed", "now < self.ends_at(rejected_at)?, EscrowError::RedeliveryWindowClosed"),
+    "D13a": (E, "require!(now > effective_deadline, EscrowError::DeadlineNotReached);", ""),
+    "D13b": (E, "require!(now > effective_deadline, EscrowError::DeadlineNotReached);", "require!(now >= effective_deadline, EscrowError::DeadlineNotReached);"),
+    "D14": (M, "self.state == MilestoneState::Pending && self.delivery_deadline != 0,", "self.state != MilestoneState::Settled && self.delivery_deadline != 0,"),
+    "D15": (M, "self.state = MilestoneState::Pending; self.submitted_at = now;", "self.state = MilestoneState::Pending; let _ = now;"),
+    "D16": (E, "ctx.accounts .agreement .require_tranche_undisputed(effective_deadline)?;", ""),
+    "D17": (D, "terms .redelivery .require_answerable(tranche.submitted_at, now)?;", ""),
+    "D18": (A, "|| (self.state == AgreementState::Disputed && self.state_changed_at > due_at)", ""),
+    # LB-05: who may pause new business, for how long, and that it cannot be avoided.
+    "D19a": (IP, "constraint = program_data.upgrade_authority_address == Some(upgrade_authority.key()) @ EscrowError::NotTheUpgradeAuthority,", "", 2),
+    "D19b": (IP, "IngressPause::require_valid_authority(&authority, &set_by)?;", "", 2),
+    "D20a": (PS, "require_keys_eq!(*signer, self.authority, EscrowError::NotThePauseAuthority);", "let _ = signer;"),
+    "D20b": (PS, "(1..=MAX_PAUSE_SECONDS).contains(&seconds)", "seconds != 0"),
+    "D21a": ("instructions/initialize_agreement.rs", "require_ingress_open(&ctx.accounts.pause, Clock::get()?.unix_timestamp)?;", "let _ = require_ingress_open;"),
+    "D21b": ("instructions/fund.rs", "require_ingress_open(&ctx.accounts.pause, Clock::get()?.unix_timestamp)?;", "let _ = require_ingress_open;"),
+    "D21c": (PS, "now > self.paused_until, EscrowError::IngressPaused", "now >= self.paused_until, EscrowError::IngressPaused"),
+    "D22a": (PS, "self.paused_until == 0 || now > self.paused_until.saturating_add(MAX_PAUSE_SECONDS),", "true || now == 0,"),
+    "D22b": (IP, "ctx.accounts.pause.authority = authority;", "ctx.accounts.pause.authority = authority; ctx.accounts.pause.paused_until = 0;"),
+    "D23": ("instructions/fund.rs", "#[account(seeds = [PAUSE_SEED], bump)]", ""),
 }
 
 

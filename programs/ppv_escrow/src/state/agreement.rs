@@ -62,8 +62,8 @@ pub struct EscrowAgreement {
     /// The evidence the buyer cited when approving settlement, or the default
     /// address. Occupies formerly reserved bytes; zero on existing accounts.
     pub approved_evidence: Pubkey,
-    /// Returned to the buyer by tranche expiry. The other 8 formerly reserved
-    /// bytes.
+    /// Returned to the buyer by tranche expiry or a split. The other 8 formerly
+    /// reserved bytes.
     pub expired_total: u64,
 }
 
@@ -508,6 +508,48 @@ impl EscrowAgreement {
         Ok(())
     }
 
+    /// Resolution by agreement: both parties sign one division of what the vault
+    /// still owes. The sum must be exact, so if a tranche is paid between the
+    /// signing and the execution, the split fails instead of dividing a
+    /// different amount. An agreement can be disputed only once, so naming it
+    /// also names the dispute. A side that gets nothing is a concession, which
+    /// needs only one signature.
+    pub fn require_splittable(
+        &self,
+        buyer: &Pubkey,
+        seller: &Pubkey,
+        buyer_amount: u64,
+        seller_amount: u64,
+    ) -> Result<()> {
+        require_keys_eq!(*buyer, self.creator, EscrowError::NotTheBuyer);
+        require_keys_eq!(*seller, self.counterparty, EscrowError::NotTheSeller);
+        require!(
+            self.state == AgreementState::Disputed,
+            EscrowError::BadState
+        );
+        require!(
+            buyer_amount > 0
+                && seller_amount > 0
+                && buyer_amount.checked_add(seller_amount) == Some(self.remaining()),
+            EscrowError::SplitMismatch
+        );
+        Ok(())
+    }
+
+    /// Each share goes to the total that names it, so the account alone shows
+    /// who received what.
+    pub fn record_split(&mut self, buyer_amount: u64, seller_amount: u64, now: i64) -> Result<()> {
+        let expired = self
+            .expired_total
+            .checked_add(buyer_amount)
+            .ok_or(EscrowError::Overflow)?;
+        self.record_payout(seller_amount)?;
+        self.expired_total = expired;
+        self.record_settled(now);
+        self.state_changed_at = now;
+        Ok(())
+    }
+
     /// A seller giving the money back without an argument. Restricted to the
     /// seller because it is the seller's claim being surrendered; a buyer who
     /// wants its money back over the seller's objection has to dispute.
@@ -613,6 +655,25 @@ mod tests {
             Pubkey::new_unique(),
             Pubkey::new_unique(),
         )
+    }
+
+    #[test]
+    fn a_split_needs_both_parties_a_dispute_and_the_exact_sum() {
+        let (buyer, seller, other) = parties();
+        let mut a = open(buyer, seller);
+        a.record_funded(20);
+        assert!(a.require_splittable(&buyer, &seller, 40, 60).is_err());
+        a.record_disputed(buyer, 30);
+        assert!(a.require_splittable(&buyer, &seller, 40, 60).is_ok());
+        assert!(a.require_splittable(&buyer, &other, 40, 60).is_err());
+        assert!(a.require_splittable(&other, &seller, 40, 60).is_err());
+        for (b, s) in [(40, 59), (40, 61), (0, 100), (100, 0), (u64::MAX, 101)] {
+            assert!(a.require_splittable(&buyer, &seller, b, s).is_err());
+        }
+        a.record_split(40, 60, 50).unwrap();
+        assert_eq!((a.settled_total, a.expired_total), (60, 40));
+        assert_eq!((a.remaining(), a.state), (0, AgreementState::Settled));
+        assert!(a.require_splittable(&buyer, &seller, 40, 60).is_err());
     }
 
     #[test]

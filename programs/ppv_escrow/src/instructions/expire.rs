@@ -92,6 +92,7 @@ pub fn handle_expire_agreement(ctx: Context<ExpireAgreement>) -> Result<()> {
     emit_cpi!(ObligationExpired {
         agreement: agreement_key,
         milestone: None,
+        deliveries: 0,
         buyer: agreement.creator,
         seller: agreement.counterparty,
         amount,
@@ -174,9 +175,11 @@ pub fn handle_expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let agreement_key = ctx.accounts.agreement.key();
     ctx.accounts.milestone.require_expirable(&agreement_key)?;
-    let deadline = ctx.accounts.milestone.delivery_deadline;
-    ctx.accounts.terms.require_expired(deadline, now)?;
-    let effective_deadline = ctx.accounts.terms.effective_deadline(deadline)?;
+    let effective_deadline = ctx
+        .accounts
+        .milestone
+        .seller_deadline(&ctx.accounts.terms)?;
+    require!(now > effective_deadline, EscrowError::DeadlineNotReached);
     ctx.accounts
         .agreement
         .require_tranche_undisputed(effective_deadline)?;
@@ -206,6 +209,7 @@ pub fn handle_expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
     let caller = ctx.accounts.caller.key();
     let destination = ctx.accounts.buyer_token_account.key();
     let previous_state = ctx.accounts.agreement.state;
+    let deliveries = ctx.accounts.milestone.submission_count;
     ctx.accounts.milestone.record_expired();
     let milestone_key = ctx.accounts.milestone.key();
     let agreement = &mut ctx.accounts.agreement;
@@ -214,6 +218,7 @@ pub fn handle_expire_milestone(ctx: Context<ExpireMilestone>) -> Result<()> {
     emit_cpi!(ObligationExpired {
         agreement: agreement_key,
         milestone: Some(milestone_key),
+        deliveries,
         buyer: agreement.creator,
         seller: agreement.counterparty,
         amount,

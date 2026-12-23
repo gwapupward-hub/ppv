@@ -11,7 +11,10 @@ import type { ChainSource, RpcSignatureEntry, RpcTransaction, SignaturePage } fr
 // drift from the layout the decoder is tested against.
 export {
   FIXTURE_ADDRESSES,
+  DISPUTE_FIXTURE,
   LIFECYCLE_FIXTURE,
+  PAUSE_FIXTURE,
+  SPLIT_FIXTURE,
   addressFromByte,
   encodeEscrowEvent,
 } from "../../../sdk/test/helpers/escrow-events.js";

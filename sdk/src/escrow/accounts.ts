@@ -5,6 +5,7 @@ import type {
   AgreementType,
   MilestoneState,
   ProofStatus,
+  RedeliveryLimit,
   SettlementPolicy,
 } from "./states.js";
 
@@ -212,6 +213,8 @@ export type AgreementTermsAccount = {
   acceptedAt: number;
   /** Whether an unanswered review pays the seller or moves no money. */
   settlementPolicy: SettlementPolicy;
+  /** All zero unless the agreement is a milestone contract. */
+  redelivery: RedeliveryLimit;
 };
 
 export const AGREEMENT_TERMS_ACCOUNT_DISCRIMINATOR = anchorDiscriminator("account", "AgreementTerms");
@@ -236,8 +239,9 @@ export function decodeAgreementTermsAccount(data: Uint8Array): AgreementTermsAcc
     proposedGraceSeconds: reader.i64(),
     acceptedAt: reader.i64(),
     settlementPolicy: reader.settlementPolicy(),
+    redelivery: reader.redelivery(),
   };
-  reader.skip(31); // reserved
+  reader.skip(22); // reserved
   if (reader.remaining !== 0) throw new RangeError("terms account has trailing bytes");
   return account;
 }

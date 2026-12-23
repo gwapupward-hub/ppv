@@ -44,6 +44,20 @@ export type SettlementPolicy = (typeof SETTLEMENT_POLICIES)[number];
 /** The shortest review that may end in a release: 72 hours. */
 export const MIN_RELEASE_REVIEW_SECONDS = 72 * 60 * 60;
 
+/**
+ * What a rejection leads to: the seller has `seconds` to deliver again or
+ * dispute, and may deliver again at most `count` times. If it does neither in
+ * time, anyone can return the tranche to the buyer.
+ */
+export type RedeliveryLimit = { readonly seconds: number; readonly count: number };
+
+/** What the program accepts for a milestone contract. */
+export const MIN_REDELIVERY_SECONDS = 72 * 60 * 60;
+export const MAX_REDELIVERIES = 10;
+
+/** Offered to users first: seven days, two redeliveries. Not applied by itself. */
+export const DEFAULT_REDELIVERY: RedeliveryLimit = Object.freeze({ seconds: 7 * 24 * 60 * 60, count: 2 });
+
 /** `Proof.deliveredMilestone` for an agreement delivered as a whole. */
 export const WHOLE_AGREEMENT = 0xffff_ffff;
 
@@ -89,7 +103,8 @@ const MILESTONE_TRANSITIONS: Readonly<
   // A refusal sends the tranche back to be redone, unlike a proof decision.
   reject_milestone: { from: "Submitted", to: "Pending" },
   settle_milestone: { from: "Approved", to: "Settled" },
-  // Also requires the accepted deadline to have passed with no submission ever.
+  // Also requires that the seller's time ran out: to deliver, or to answer a
+  // rejection.
   expire_milestone: { from: "Pending", to: "Expired" },
   // Also requires an accepted `ReleaseAfterReview` and an ended review.
   release_milestone: { from: "Submitted", to: "Settled" },
@@ -138,6 +153,7 @@ export const ESCROW_ACTIONS = [
   "cancel",
   "open_dispute",
   "resolve_dispute",
+  "split_dispute",
   "refund",
   "expire_agreement",
   "release_agreement",
@@ -160,6 +176,7 @@ const TRANSITIONS: Readonly<
   // The outcome depends on which party concedes, so this is the one action
   // whose destination is not fixed by its source.
   resolve_dispute: { from: ["Disputed"], to: ["Settled", "Refunded"] },
+  split_dispute: { from: ["Disputed"], to: ["Settled"] },
   refund: { from: ["Funded", "Completed", "Approved"], to: ["Refunded"] },
   // Also requires the accepted deadline to have passed.
   expire_agreement: { from: ["Funded"], to: ["Refunded"] },
@@ -169,7 +186,7 @@ const TRANSITIONS: Readonly<
 
 /** Who the program requires as the signer of each action. */
 export const ACTION_SIGNER: Readonly<
-  Record<EscrowAction, "buyer" | "seller" | "either_party" | "conceding_party" | "anyone">
+  Record<EscrowAction, "buyer" | "seller" | "either_party" | "conceding_party" | "both_parties" | "anyone">
 > = {
   select_counterparty: "buyer",
   fund: "buyer",
@@ -180,6 +197,8 @@ export const ACTION_SIGNER: Readonly<
   open_dispute: "either_party",
   // The signer gives up its own claim; the money goes to the other party.
   resolve_dispute: "conceding_party",
+  // One transaction, signed by both, naming both amounts.
+  split_dispute: "both_parties",
   refund: "seller",
   expire_agreement: "anyone",
   release_agreement: "anyone",

@@ -163,8 +163,9 @@ export async function replayAgreement(
       eventAuthority,
     })) {
       // One transaction can legitimately touch several agreements. Only this
-      // agreement's events belong in this replay.
-      if (envelope.event.agreement !== agreement) continue;
+      // agreement's events belong in this replay, and an event about the
+      // program itself, such as a pause, belongs to none.
+      if (!("agreement" in envelope.event) || envelope.event.agreement !== agreement) continue;
       events.push(envelope);
       store.addEvent(envelope);
     }
