@@ -164,12 +164,17 @@ export type MilestoneAccount = {
   submissionCount: number;
   /** Zero for a tranche created before deadlines existed. */
   deliveryDeadline: number;
+  /**
+   * While `Pending` again: rejected after the review ended, so the seller may
+   * answer at any time and the tranche never returns to the buyer by itself.
+   */
+  rejectedLate: boolean;
 };
 
 export const MILESTONE_ACCOUNT_DISCRIMINATOR = anchorDiscriminator("account", "Milestone");
 
 /** 8 discriminator + 2 bumps + key + u32 + u64 + hash + state + key + 4 times + reserved. */
-export const MILESTONE_ACCOUNT_SIZE = 8 + 2 + 32 + 4 + 8 + 32 + 1 + 32 + 8 * 4 + 4 + 8 + 20;
+export const MILESTONE_ACCOUNT_SIZE = 8 + 2 + 32 + 4 + 8 + 32 + 1 + 32 + 8 * 4 + 4 + 8 + 1 + 19;
 
 export function decodeMilestoneAccount(data: Uint8Array): MilestoneAccount {
   if (!bytesEqual(data.subarray(0, 8), MILESTONE_ACCOUNT_DISCRIMINATOR)) {
@@ -191,8 +196,9 @@ export function decodeMilestoneAccount(data: Uint8Array): MilestoneAccount {
     settledAt: reader.i64(),
     submissionCount: reader.u32(),
     deliveryDeadline: reader.i64(),
+    rejectedLate: reader.u8() === 1,
   };
-  reader.skip(20); // reserved
+  reader.skip(19); // reserved
   if (reader.remaining !== 0) throw new RangeError("milestone account has trailing bytes");
   return account;
 }

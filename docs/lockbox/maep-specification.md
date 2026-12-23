@@ -72,8 +72,12 @@ seven days and two redeliveries, **approved for qualification only**.
 * The seller may answer a rejection, by delivering again or disputing, while
   `now <= rejected_at + seconds`. Each rejection starts a new window.
 * It may deliver again at most `count` times. After that a rejection leaves only the
-  dispute, still within the window.
+  dispute, still within the window. The tranche waits for the window to end either way.
 * Once `now > rejected_at + seconds`, any wallet can return the tranche to the buyer.
+* **Only a rejection within the agreed review starts this clock.** A buyer that rejects
+  later, which is possible without a release or when the evidence is dead, gives the
+  seller unlimited time to deliver again or dispute, and nobody can take the tranche
+  back. So a review of zero means no rejection ever returns the money: agree a real one.
 * A dispute opened within the window holds the tranche, whichever tranche it names.
 * Bounds: 72 hours to 365 days, at most 10 redeliveries (FD-LB-20).
 * **This is the one refund that can follow a timely delivery.** The founder approved
@@ -161,10 +165,12 @@ The program cannot enforce these. A client that skips one exposes its user.
    with the last second it has to answer.
 4. **Use only listed tokens.** The SDK refuses others, but the program accepts any
    Classic SPL mint, so a seller's client must call `requireSupportedMint` before it
-   shows an agreement as safe. USDC's issuer can freeze a vault; say so.
+   shows an agreement as safe. Take the cluster from the genesis hash, never from the
+   user: `localnet` allows any token. USDC's issuer can freeze a vault; say so.
 5. **Build an acceptance only from a complete schedule**, with the count just read at
    `finalized`. Before finality a fork could replace tranches without changing the count.
 6. **"Reject" on a tranche means `reject_milestone`.** Rejecting only the evidence stops
    the payment but leaves the seller unable to deliver again.
 7. **Before anyone signs a split, show every approved tranche still unpaid**, and pay
-   those first. A split divides everything left in the vault, approved money included.
+   those and any tranche already due for release first, in the same transaction if
+   possible. A split divides everything left in the vault, approved money included.

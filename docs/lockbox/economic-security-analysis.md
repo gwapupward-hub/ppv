@@ -29,11 +29,12 @@ as designed and the outcome can still hurt someone.
 | One tranche disputed | others already due or approved are paid | **Residual:** tranches under review or undelivered are held |
 | Tranche rejected, seller leaves | returns to the buyer after the agreed window | Closed |
 | Buyer rejects good work and waits | the seller has at least 72 hours to deliver again or dispute | **Residual: a seller that misses the window is not paid.** The founder accepted this |
+| Buyer stays silent for years, then rejects | a rejection after the agreed review never returns the money | Closed. Found by the reviewer, fixed. **Residual:** if the seller is gone too, it stays locked |
 | Buyer rejects again and again | each rejection starts a full window; the count is agreed | The last answer is a dispute, which holds the money |
 | Evidence withdrawn or rejected in time | release refused; the buyer may still reject or dispute, even after the review | **Residual:** locks if neither party acts further |
 | Dispute over dead evidence, timed to hold other tranches | tranches already due or approved are still paid | **Residual:** undelivered tranches are held, as in any dispute |
 | Rejected tranche delivered again years later | refused after the window | Closed |
-| Pause key stolen | blocks new business only, at most half the time | No funds at risk; the upgrade authority replaces the key, but its time lock applies |
+| Pause key stolen | blocks new business only, at most half the time, or uses the pause up so it is missing when needed | No funds at risk; the upgrade authority replaces the key, but its time lock applies |
 | Token issuer freezes the vault | none possible in the program | **Residual:** locked until the issuer thaws it. PPV clients open and fund only listed tokens (USDC); its issuer still can |
 | Buyer adds tranches after the seller signed | acceptance names the number of tranches | Closed |
 | Party settles to another account the seller owns | seller still owns the funds | Nuisance; the canonical rule covers only release and expiry |

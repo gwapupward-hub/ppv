@@ -748,6 +748,9 @@ function redelivery(limit: RedeliveryLimit = { seconds: 0, count: 0 }): Uint8Arr
  * `redelivery` is required for a milestone contract, where the program refuses
  * terms without one. It is never filled in for the caller, because the seller
  * signs it. `DEFAULT_REDELIVERY` is the value to offer first.
+ *
+ * Give tranches a real `reviewSeconds` even without a release: only a rejection
+ * within the review ever returns a tranche to the buyer.
  */
 export function buildProposeTermsEscrowInstruction(input: {
   programId: Address;

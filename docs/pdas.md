@@ -35,7 +35,7 @@ deployment artifact regenerated per environment.
 | Proof (decision) | `["proof", agreement, proof_index_le_u32]` | The index is the agreement's own counter, not a client's choice. Holds no content hash — see the ppv_core record below. |
 | Milestone | `["milestone", agreement, milestone_index_le_u32]` | Likewise counter-assigned; the schedule is dense and ordered. |
 | Terms (candidate) | `["terms", agreement]` | Deadlines, review, policy and redelivery limit both parties accepted. |
-| Pause (candidate) | `["pause"]` | One per program. Holds back new agreements and deposits, nothing else. |
+| Pause (candidate) | `["ingress_pause"]` | One per program. Holds back new agreements and deposits, nothing else. |
 
 `agreement_id` is a `u64` chosen by the creator and encoded little-endian, the
 same bytes the program seeds with.

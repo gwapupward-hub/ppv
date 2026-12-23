@@ -19,7 +19,7 @@ import fc from "fast-check";
 import { svmChain } from "../harness/litesvm";
 import { AMOUNT, DAY, errorCode, harness, MIN_REVIEW, TRANCHE, type Actor, type Kind, type Redelivery, type World } from "../harness/world";
 
-const SEQUENCES = Number(process.env.PPV_CONDITIONAL_SEQUENCES ?? 200);
+const SEQUENCES = Number(process.env.PPV_CONDITIONAL_SEQUENCES ?? 300);
 const SEEDS = (process.env.PPV_INVARIANT_SEED || process.env.PPV_INVARIANT_SEEDS || "20260912").split(",").map(Number);
 const DEADLINE = 5 * DAY;
 
@@ -41,6 +41,7 @@ type Obligation = {
   submissions: number;
   deliveredAt: number;
   rejectedAt: number;
+  rejectedLate: boolean;
   evidence: number | null;
 };
 type Evidence = { refusedAt: number | null; withdrawn: boolean; used: boolean };
@@ -68,7 +69,8 @@ const due = (m: Model, o: Obligation) => o.deliveredAt + m.review;
 const reviewOpen = (m: Model, o: Obligation, now: number) => !m.release || now <= due(m, o);
 
 /** When the seller's time to deliver, or to deliver again, ends. */
-const sellerDeadline = (m: Model, o: Obligation) => (o.submissions === 0 ? m.deadline : o.rejectedAt + m.redelivery.seconds);
+const sellerDeadline = (m: Model, o: Obligation) =>
+  o.submissions === 0 ? m.deadline : o.rejectedLate ? Infinity : o.rejectedAt + m.redelivery.seconds;
 
 /** A dispute opened after a tranche fell due does not hold that tranche. */
 const held = (m: Model, since: number) => m.disputedAt !== null && m.disputedAt <= since;
@@ -159,7 +161,7 @@ function apply(m: Model, a: Action, now: number): void {
       m.evidence.push({ refusedAt: null, withdrawn: false, used: true });
       break;
     case "approve": o.state = "approved"; m.owedToSeller += m.value; break;
-    case "reject": o.state = "pending"; o.rejectedAt = now; break;
+    case "reject": Object.assign(o, { state: "pending", rejectedAt: now, rejectedLate: now > due(m, o) }); break;
     case "release":
     case "releaseOther": m.owedToSeller += m.value; // falls through
     case "settle": o.state = "paid"; m.seller += m.value; break;
@@ -240,19 +242,42 @@ const OPENINGS: Action[][] = [
   [...refused, { kind: "dispute", actor: "seller", index: 0 }, wait("windowOver"), { kind: "expire", index: 0 }],
   // A slow rejection: the seller's time runs from it, not from the delivery.
   [deliver(0), wait("lastSecond"), { kind: "reject", index: 0 }, wait("step"), deliver(0)],
+  [...refused, wait("windowOver"), { kind: "dispute", actor: "seller", index: 0 }],
   [deliver(0), { kind: "dispute", actor: "buyer", index: 0 }, { kind: "split", signers: "both", quarters: 1, off: -1 }],
   [deliver(0), { kind: "dispute", actor: "buyer", index: 0 }],
+  [deliver(0), { kind: "dispute", actor: "buyer", index: 0 }, { kind: "split", signers: "both", quarters: 1, off: 0 }],
+  [deliver(0), wait("justDue"), { kind: "dispute", actor: "buyer", index: 0 }],
 ];
 
-const scenario = fc.record({
-  type: fc.constantFrom<Kind>("escrow", "bounty", "milestone"),
+// A rejection after the review starts no such time. Only tranches without a
+// release can get here, so left to chance it would hardly ever be generated.
+const lateRejection: Action[] = [deliver(0), wait("justDue"), { kind: "reject", index: 0 }, wait("windowOver")];
+const LATE: Action[][] = [[...lateRejection, { kind: "expire", index: 0 }], [...lateRejection, deliver(0)]];
+
+/** An opening that rejects, or uses a second tranche, means nothing for a single payment. */
+const forTranches = (opening: Action[]) => opening.some((a) => a.kind === "reject" || ("index" in a && a.index === 1));
+const SINGLE = OPENINGS.filter((opening) => !forTranches(opening));
+
+const general = {
   release: fc.oneof({ weight: 5, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
   extraReview: fc.constantFrom(0, 1, 3600, 30 * DAY),
   redelivery: fc.record({ seconds: fc.constantFrom(3 * DAY, 7 * DAY, 60 * DAY), count: fc.constantFrom(0, 1, 2) }),
   paused: fc.boolean(),
-  opening: fc.constantFrom(...OPENINGS),
   actions: fc.array(action, { minLength: 3, maxLength: 12 }),
-});
+};
+const scenario = fc.oneof(
+  { weight: 6, arbitrary: fc.record({ ...general, type: fc.constantFrom<Kind>("escrow", "bounty"), opening: fc.constantFrom(...SINGLE) }) },
+  { weight: 6, arbitrary: fc.record({ ...general, type: fc.constant<Kind>("milestone"), opening: fc.constantFrom(...OPENINGS) }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      ...general,
+      type: fc.constant<Kind>("milestone"),
+      release: fc.constant(false),
+      opening: fc.constantFrom(...LATE),
+    }),
+  },
+);
 
 describe("LB-04A conditional settlement invariants", () => {
   const chain = svmChain();
@@ -270,7 +295,7 @@ describe("LB-04A conditional settlement invariants", () => {
     const next = open.length > 0 ? Math.min(...open) : null;
     if (until === "deadline") return Math.max(now, m.deadline + 1);
     if (until === "windowEnd" || until === "windowOver") {
-      const windows = m.items.filter((o) => o.state === "pending" && o.submissions > 0).map((o) => sellerDeadline(m, o)).filter((t) => t >= now);
+      const windows = m.items.filter((o) => o.state === "pending" && o.submissions > 0).map((o) => o.rejectedAt + m.redelivery.seconds).filter((t) => t >= now);
       return windows.length === 0 ? now + 997 : Math.min(...windows) + (until === "windowOver" ? 1 : 0);
     }
     if (until === "step" || next === null) return now + 997;
@@ -329,7 +354,7 @@ describe("LB-04A conditional settlement invariants", () => {
             await h.pause.start(3 * DAY);
             await assert.rejects(h.open(type, { deadline: DEADLINE }), /IngressPaused/, "S6");
           }
-          const blank = (): Obligation => ({ state: "pending", submissions: 0, deliveredAt: 0, rejectedAt: 0, evidence: null });
+          const blank = (): Obligation => ({ state: "pending", submissions: 0, deliveredAt: 0, rejectedAt: 0, rejectedLate: false, evidence: null });
           const m: Model = {
             type, release, review, deadline: w.deadline, redelivery: limit,
             items: type === "milestone" ? [blank(), blank()] : [blank()],
@@ -359,6 +384,7 @@ describe("LB-04A conditional settlement invariants", () => {
             if (!expected) {
               assert.equal(await w.observe(), before, `S2 ${where}`);
               count(`refused:${a.kind}`);
+              if (a.kind === "expire" && m.items[a.index]!.state === "pending" && m.items[a.index]!.rejectedLate) count("refused:expire:late");
               if (a.kind === "release") count(`refused:release:${errorCode(error)}`);
               if (["dispute", "split", "deliver", "expire"].includes(a.kind)) count(`refused:${a.kind}:${errorCode(error)}`);
               continue;
@@ -366,6 +392,7 @@ describe("LB-04A conditional settlement invariants", () => {
             apply(m, a, now);
             count(`ok:${a.kind}${a.kind === "release" || a.kind === "split" ? `:${type}` : ""}`);
             if (again) count("ok:expire:rejected");
+            if (a.kind === "reject" && m.items[a.index]!.rejectedLate) count("ok:reject:late");
             if (a.kind === "release" && m.disputedAt !== null) count("ok:release:despiteLateDispute");
             const b = await w.balances();
             assert.equal(b.vault, AMOUNT - m.seller - m.buyer, `S3 vault ${where}`);
@@ -389,7 +416,7 @@ describe("LB-04A conditional settlement invariants", () => {
       "refused:release:ReviewNotEnded", "refused:release:BadState", "refused:release:ReleaseNotAuthorized",
       "refused:release:EvidenceRejected", "refused:release:CoreProofRevoked", "refused:releaseOther",
       "refused:dispute:ReviewEnded", "refused:dispute:NothingDelivered", "refused:deliverBare", "refused:deliverUsed",
-      "ok:split:escrow", "ok:split:bounty", "ok:split:milestone", "ok:expire:rejected", "duringPause",
+      "ok:split:escrow", "ok:split:bounty", "ok:split:milestone", "ok:expire:rejected", "ok:reject:late", "refused:expire:late", "duringPause",
       "refused:split:NotTheBuyer", "refused:split:NotTheSeller", "refused:split:SplitMismatch", "refused:split:BadState",
       "refused:deliver:RedeliveryWindowClosed", "refused:deliver:RedeliveriesUsedUp", "refused:dispute:RedeliveryWindowClosed",
       "refused:expire:DeadlineNotReached",

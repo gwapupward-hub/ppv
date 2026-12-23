@@ -70,9 +70,7 @@ fn require_valid_dispute(
         if since.is_none() {
             // Past its window a rejected tranche belongs to the buyer, and is
             // no longer a reason to hold the others.
-            terms
-                .redelivery
-                .require_answerable(tranche.submitted_at, now)?;
+            tranche.require_answerable(terms, now)?;
         }
         since.map(|since| (tranche.milestone_index, tranche.submission_count, since))
     } else {

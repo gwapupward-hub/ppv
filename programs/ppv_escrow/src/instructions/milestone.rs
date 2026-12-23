@@ -93,7 +93,8 @@ pub fn handle_create_milestone(
     milestone.settled_at = 0;
     milestone.submission_count = 0;
     milestone.delivery_deadline = delivery_deadline;
-    milestone.reserved = [0; 20];
+    milestone.rejected_late = false;
+    milestone.reserved = [0; 19];
 
     let milestone_key = milestone.key();
     let agreement = &ctx.accounts.agreement;
@@ -347,6 +348,7 @@ pub fn handle_reject_milestone(ctx: Context<UpdateMilestone>, submission: u32) -
     ctx.accounts.milestone.require_submission(submission)?;
 
     let now = Clock::get()?.unix_timestamp;
+    let mut late = false;
     if ctx.accounts.agreement.requires_terms() {
         // Once the tranche is due for release, rejecting it is too late.
         let terms = ctx
@@ -367,13 +369,14 @@ pub fn handle_reject_milestone(ctx: Context<UpdateMilestone>, submission: u32) -
             ctx.accounts.evidence.as_deref().map(|p| &**p),
             &ctx.accounts.core_proof,
         )?;
+        late = now > terms.review_deadline(ctx.accounts.milestone.submitted_at)?;
     }
     let agreement = &ctx.accounts.agreement;
     let (creator, counterparty, agreement_state) =
         (agreement.creator, agreement.counterparty, agreement.state);
 
     let milestone = &mut ctx.accounts.milestone;
-    let previous_state = milestone.record_rejected(now);
+    let previous_state = milestone.record_rejected(late, now);
 
     emit_cpi!(MilestoneRejected {
         agreement: agreement_key,

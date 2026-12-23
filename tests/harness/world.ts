@@ -130,7 +130,7 @@ export function harness(chain: SvmChain | undefined = process.env.PPV_CHAIN === 
 
     const deadline = (await now()) + (options.deadline ?? DAY);
     const grace = options.grace ?? 0;
-    const review = options.review ?? (options.release ? MIN_REVIEW : 0);
+    const review = options.review ?? (options.release || kind === "milestone" ? MIN_REVIEW : 0);
     const redelivery = options.redelivery ?? (kind === "milestone" ? REDELIVERY : NO_REDELIVERY);
     const policy: keyof typeof POLICIES = options.release ? "release" : "manual";
     const trancheDeadline = (i: number) => deadline + (options.trancheOffsets?.[i] ?? 0);

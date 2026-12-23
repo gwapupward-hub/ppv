@@ -68,12 +68,12 @@ impl RedeliveryLimit {
     }
 
     /// `delivered` is how often the tranche was delivered so far, at least once.
-    pub fn require_redeliverable(&self, delivered: u32, rejected_at: i64, now: i64) -> Result<()> {
+    pub fn require_count_left(&self, delivered: u32) -> Result<()> {
         require!(
             delivered <= u32::from(self.count),
             EscrowError::RedeliveriesUsedUp
         );
-        self.require_answerable(rejected_at, now)
+        Ok(())
     }
 }
 
@@ -409,10 +409,9 @@ mod tests {
             (3, end, false),
             (1, end + 1, false),
         ] {
-            assert_eq!(
-                LIMIT.require_redeliverable(delivered, NOW, now).is_ok(),
-                open
-            );
+            let answerable = LIMIT.require_count_left(delivered).is_ok()
+                && LIMIT.require_answerable(NOW, now).is_ok();
+            assert_eq!(answerable, open);
         }
         // The last rejection can still be disputed.
         assert!(LIMIT.require_answerable(NOW, end).is_ok());

@@ -49,7 +49,7 @@ multisigs.
 ### Finding: the upgrade would have failed after the full wait
 
 An upgrade run by a multisig is a call from another program, and Solana lets an
-account grow by only 10,240 bytes inside one. The candidate needs 202,976 more than
+account grow by only 10,240 bytes inside one. The candidate needs 203,912 more than
 devnet's Escrow. The earlier rehearsals missed this because their authority was a
 plain key.
 
@@ -109,7 +109,7 @@ The recovery build stops new deposits, but it is an upgrade, so it waits out the
 | --- | --- |
 | Blocks | `initialize_agreement` and `fund`, the two instructions the recovery build blocks |
 | Never blocks | delivery, approval, settlement, release, refund, expiry, dispute, concession |
-| State | one account, `["pause"]`, holding `paused_until`; both instructions refuse while `now <= paused_until` |
+| State | one account, `["ingress_pause"]`, holding `paused_until`; both instructions refuse while `now <= paused_until` |
 | Expires | by itself, at most 72 hours after it is set; no instruction to clear it early is needed |
 | Repeat | not until 72 hours after the last pause ended. A new key does not reset this |
 | Named by | the program's upgrade authority, so through the full time lock; never itself |
@@ -117,6 +117,7 @@ The recovery build stops new deposits, but it is an upgrade, so it waits out the
 | Cannot | move funds, change terms, extend itself, or touch an existing agreement |
 | If the authority is stolen | new business stops for up to half the time; no funds are at risk |
 | If the pause account is missing | not paused. Callers must still pass its address, so it cannot be left out unnoticed |
+| A careless or stolen key pauses for one second | the next pause must still wait 72 hours, and a new key does not change that. So a stolen key can also take the brake away |
 | Ending it early | not possible, so a false alarm costs up to 72 hours of new business |
 
 **It covers the wait only if used at the right moment.** A pause lasts at most 72 hours

@@ -32,7 +32,7 @@ clause instead, so the mapping can be finished as soon as the texts arrive.
 | LB-02D, LB-04F | 2 of 3, 3 of 5, 48 to 72 hour lock | not a program change | `tests/rehearsal/governance.ts` | local rehearsal only; real multisigs unchanged |
 | LB-04F | recovery build | feature `ingress-closed` | `tests/rehearsal/recovery.ts` | [package](recovery-package.md) |
 | FD-LB-02 | division both parties sign | `split_dispute.rs` | `tests/svm/closure.ts` D1 to D8 | [policy](dispute-policy-proposal.md) |
-| FD-LB-18 | redelivery window and limit, then refund | `terms.rs`, `milestone.rs`, `expire.rs` | same, D9 to D18 | [MAEP](maep-specification.md) |
+| FD-LB-18 | redelivery window and limit, then refund | `terms.rs`, `milestone.rs`, `expire.rs` | same, D9 to D18, D25 | [MAEP](maep-specification.md) |
 | FD-LB-03 | ingress-only pause | `pause.rs` | same, D19 to D24; `tests/rehearsal/governance.ts` | [governance](governance-qualification.md) |
 | FD-LB-15 | 72-hour minimum review before a release | `terms.rs`, since LB-04 | `tests/svm/conditional.ts` | [MAEP](maep-specification.md) |
 | FD-LB-19 | listed tokens only | `sdk/src/escrow/mints.ts`: a client rule | `sdk/test/instructions.test.ts` | [audit package](../audit/README.md) |
@@ -62,6 +62,12 @@ neither delivers again nor disputes, the founder chose on 2026-12-23: the buyer 
 refunded, anyone may trigger it, only if both accepted the rule before funding, and a
 dispute opened within the window blocks it. A seller who misses the window loses
 payment for that tranche, even if the work was good.
+
+**Limited by engineering to what was asked.** The question described an ordinary
+rejection. The independent review showed that a buyer could also stay silent for years,
+reject, and start the clock on a seller no longer watching. Nobody approved that, so
+LB-02B still governs it: a rejection after the agreed review never returns the money
+(FD-LB-24).
 
 **The LB-05 commission text was not received.** The founder chose to build from the
 approvals above and this register. If the text is sent, it must be compared with what
@@ -98,8 +104,9 @@ FD-LB-11 to 14 are unanswered. The work assumes yes and is reversible.
 | FD-LB-13 | Accept that a devnet Escrow upgrade cannot be rolled back, and adopt the recovery build instead | yes |
 | FD-LB-14 | Publish the two plugin skill updates | yes, after reading them |
 | FD-LB-16 | Merge the web read-model patch | yes, once an Escrow release exists; the v1 reader fix is worth taking now |
-| FD-LB-17 | Extend devnet's Escrow by 202,976 bytes before SIMD-0685 can remove that option | decide with the upgrade; a fee and no new rent, because the account already holds 2.99 SOL and needs 2.04; no authority, but a live transaction |
+| FD-LB-17 | Extend devnet's Escrow by 203,912 bytes before SIMD-0685 can remove that option | decide with the upgrade; a fee and no new rent, because the account already holds 2.99 SOL and needs 2.04; no authority, but a live transaction |
 | FD-LB-20 | Numbers I chose for the approved features: redelivery window of at least 72 hours and at most 365 days, at most 10 redeliveries, 72-hour rest between pauses | accept, or name others |
 | FD-LB-21 | The token list: USDC only, mainnet and devnet. USDC's issuer can freeze a vault | accept for a first pilot, and tell users |
 | FD-LB-22 | FT-FD04 (approved in FORTRESS) requires an on-chain binding between a Commerce agreement and its Escrow before integrated real-value use. Nothing implements it | keep the two unlinked in every client until it is designed; a new commission, not this one |
 | FD-LB-23 | Who holds the pause key | a separate 2 of 5 multisig of the custody signers, no time lock; decide with FD-LB-06 |
+| FD-LB-24 | A rejection that comes after the agreed review does not start the refund clock. If the seller is then gone for good, that tranche stays locked | accept; the alternative lets a buyer who ignored a delivery for years take the money back |

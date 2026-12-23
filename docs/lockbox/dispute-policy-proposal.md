@@ -15,12 +15,13 @@ years, and `tests/svm/closure.ts`.
 | --- | --- | --- |
 | Buyer silent, release agreed | yes, seller paid | any wallet |
 | Seller never delivers | yes, buyer refunded | any wallet |
-| Tranche rejected, seller leaves | yes, buyer refunded after the window | any wallet |
+| Tranche rejected within the review, seller leaves | yes, buyer refunded after the window | any wallet |
 | No keeper running | yes, whenever someone submits | any wallet |
 | Tranche already approved | yes, it is paid even during a dispute | either party |
 | Buyer silent, no release agreed | **no** | buyer approves, or seller refunds |
 | **Any dispute opened in time, one side gone or refusing** | **no** | either side by conceding everything, or both by signing a split |
 | Evidence rejected in time, or withdrawn, and nothing more done | **no** | buyer rejects the tranche, disputes or approves; seller refunds |
+| Tranche rejected after the review, seller gone | **no** | nobody but the seller |
 | Vault frozen by the token's issuer | **no** | nobody but the issuer |
 
 Nobody can take the other side's money in any of these. The harm is a lock, and a lock

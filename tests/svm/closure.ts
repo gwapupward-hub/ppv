@@ -181,7 +181,7 @@ describe("LB-05 a dispute both parties divide", () => {
     await refuses(m, () => m.settleMilestone(0), "BadState");
   });
 
-  it("a bounty without a payee has nobody to divide with", async () => {
+  it("a bounty nobody was chosen for cannot reach a division", async () => {
     const w = await h.open("bounty");
     await refuses(w, () => w.split(BUYER, SELLER), "DestinationNotOwnedBySeller");
   });
@@ -270,7 +270,7 @@ describe("LB-05 the limit on redeliveries", () => {
   });
 
   it("[D15] each rejection starts its own window", async () => {
-    const { w, end } = await rejected();
+    const { w, end } = await rejected({ review: 30 * DAY });
     at(end - 100);
     await w.submitMilestone(0);
     // The buyer takes its time; the seller still gets all of its own.
@@ -318,6 +318,37 @@ describe("LB-05 the limit on redeliveries", () => {
     assert.equal(await trancheState(w, 0), "expired");
   });
 
+  for (const release of [false, true]) {
+    it(`[D25] a rejection after the review never returns the tranche (${release ? "evidence refused in time" : "manual"})`, async () => {
+      const review = 5 * DAY;
+      const late = async (after: number) => {
+        const m = await funded("milestone", { release, review });
+        await m.submitMilestone(0);
+        if (release) await m.rejectProof(0);
+        at((await h.now()) + review + after);
+        await (release ? m.rejectMilestone(0, undefined, 0) : m.rejectMilestone(0));
+        return m;
+      };
+      const intime = await late(0);
+      const [again, contested] = [await late(1), await late(5 * 365 * DAY)];
+      at((await h.now()) + 5 * 365 * DAY);
+      await intime.expireMilestone(0);
+      for (const m of [again, contested]) await refuses(m, () => m.expireMilestone(0), "NotExpirable");
+      // The seller keeps every way to answer, however long it takes.
+      await contested.dispute("seller", release ? 0 : null);
+      await contested.split(TRANCHE, TRANCHE);
+      const markedLate = async () => (await h.escrow.account.milestone.fetch(again.milestone(0), "confirmed")).rejectedLate;
+      assert.equal(await markedLate(), true);
+      await again.submitMilestone(0);
+      assert.equal(await markedLate(), false, "the mark belongs to the rejection that was answered");
+      // An answer in time starts the ordinary window again.
+      await again.rejectMilestone(0);
+      at((await h.now()) + again.redelivery.seconds + 1);
+      await refuses(again, () => again.submitMilestone(0), "RedeliveryWindowClosed");
+      await again.expireMilestone(0);
+    });
+  }
+
   it("the seller can still give the tranche back at once", async () => {
     const { w } = await rejected();
     await w.refund();
@@ -337,13 +368,13 @@ describe("LB-05 who may name the pause key", () => {
   it("[D19] only the upgrade authority names the pause key, and never itself", async () => {
     // Before anyone does, the program works and nothing can be paused.
     await funded();
-    await assert.rejects(pause.start(60));
+    await refusal(() => pause.start(60), "AccountNotInitialized");
     await refusal(() => pause.create(pauser.publicKey, h.wallets.attacker), "NotTheUpgradeAuthority");
     await refusal(() => pause.create(upgrade.publicKey), "InvalidPauseAuthority");
     await refusal(() => pause.create(PublicKey.default), "InvalidPauseAuthority");
     const events = await eventsOf(await pause.create());
     assert.equal(events[0]!.data.authority.toBase58(), pauser.publicKey.toBase58());
-    await assert.rejects(pause.create(), "it is created once");
+    await assert.rejects(pause.create(), /already in use/, "it is created once");
     await refusal(() => pause.setAuthority(h.wallets.attacker.publicKey, h.wallets.attacker), "NotTheUpgradeAuthority");
     await refusal(() => pause.setAuthority(pauser.publicKey, pauser), "NotTheUpgradeAuthority");
     await refusal(() => pause.setAuthority(upgrade.publicKey), "InvalidPauseAuthority");
