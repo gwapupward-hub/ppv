@@ -27,11 +27,11 @@ as designed and the outcome can still hurt someone.
 | A split signed, then a tranche paid before it lands | exact sum | The split fails; sign again |
 | A split that swallows approved, unpaid money | none in the program | **Residual:** the seller signs it away. Clients must pay approved tranches first |
 | One tranche disputed | others already due or approved are paid | **Residual:** tranches under review or undelivered are held |
-| Tranche rejected, seller leaves | returns to the buyer after the agreed window | Closed |
+| Tranche rejected within the review, seller leaves | returns to the buyer after the agreed window | Closed |
 | Buyer rejects good work and waits | the seller has at least 72 hours to deliver again or dispute | **Residual: a seller that misses the window is not paid.** The founder accepted this |
 | Buyer stays silent for years, then rejects | a rejection after the agreed review never returns the money | Closed. Found by the reviewer, fixed. **Residual:** if the seller is gone or unwilling, it stays locked (FD-LB-24) |
-| Seller withdraws its evidence once the review ended | it cannot be paid; the buyer may reject, but late | **Residual:** the buyer gets no refund unless the seller agrees. Costs the seller its own payment (FD-LB-25) |
-| Dispute over an old, late-rejected tranche | allowed at any time | **Residual:** either party can hold tranches still undelivered (FD-LB-24) |
+| Seller withdraws its evidence after the review, or in its last seconds | it cannot be paid; the buyer may reject, but late | **Residual:** the buyer gets no refund unless the seller agrees. Costs the seller its own payment (FD-LB-25) |
+| Dispute over an old, late-rejected tranche | allowed at any time | **Residual:** either party can hold every tranche that has not lapsed or fallen due (FD-LB-24) |
 | Buyer rejects again and again | each rejection starts a full window; the count is agreed | The last answer is a dispute, which holds the money |
 | Evidence withdrawn or rejected in time | release refused; the buyer may still reject or dispute, even after the review | **Residual:** locks if neither party acts further |
 | Dispute over dead evidence, timed to hold other tranches | tranches already due or approved are still paid | **Residual:** undelivered tranches are held, as in any dispute |

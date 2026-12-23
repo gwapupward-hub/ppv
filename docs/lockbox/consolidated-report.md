@@ -10,7 +10,9 @@ request. Public clusters were read only. The protocol is under a
 * **The five approved decisions are built**: a dispute division both parties sign, a
   72-hour emergency stop for new deposits, a limit on redeliveries, a 72-hour minimum
   review, and USDC as the only listed token.
-* **The candidate can go to an external auditor.** None is engaged. RESULT PENDING (VERDICTLINE)
+* **The candidate can go to an external auditor.** None is engaged. The independent AI
+  reviewer said **go, with conditions**, for that step only: not for deployment or real
+  money. Its condition on you is to decide FD-LB-24 and FD-LB-25.
 * **A dispute can still lock money for good** if one side refuses every way out. Ending
   that needs a resolver, which stays deferred until legal review.
 * **Nothing is fixed on chain.** Devnet's Escrow still has OF-ESC-01 and RR13-001.
@@ -18,7 +20,9 @@ request. Public clusters were read only. The protocol is under a
 
 ## Candidate
 
-Program source at `dc908edd9a7f82c330d870c94beca707f53328a0` on `claude/lockbox-lb05-preaudit`. Later commits change
+Commit for the auditor: `30e7707303b532d597e9ac3a77a751a425d746aa` on
+`claude/lockbox-lb05-preaudit`. Program source is unchanged since `dc908edd9a7f82c330d870c94beca707f53328a0`;
+later commits up to that one changed the SDK, a script and tests. Everything after it is
 documents and evidence only.
 
 | Program | Bytes | Binary SHA-256 | IDL SHA-256 |
@@ -37,7 +41,7 @@ Every PASS is local or GitHub-hosted evidence, never evidence from a public clus
 | Gate | Status | Note |
 | --- | --- | --- |
 | **LB-05** division both parties sign (FD-LB-02) | PASS | both signatures, exact sum, both sides get something |
-| **LB-05** redelivery window and limit (FD-LB-18) | PASS | qualified, not activated; a rejection after the review never returns the money |
+| **LB-05** redelivery window and limit (FD-LB-18) | PARTIAL | works as approved and qualified, not activated; late rejections await FD-LB-24 to 26 |
 | **LB-05** ingress-only pause (FD-LB-03) | PASS | in source; no key named, no account on any cluster |
 | **LB-05** 72-hour minimum review (FD-LB-15) | PASS | enforced by the program |
 | **LB-05** listed tokens (FD-LB-19) | PARTIAL | an SDK rule and list; no web screen uses it yet, and other software can bypass it |
@@ -63,14 +67,14 @@ Every PASS is local or GitHub-hosted evidence, never evidence from a public clus
 | Commerce to Escrow binding (FT-FD04) | FAIL | approved in FORTRESS, not built; the two must stay unlinked |
 | Amendments A1 to A6 | PASS | prepared; none accepted; original target untouched |
 | LOCK-FD06 to 14 texts | BLOCKED | not available here |
-| Independent evaluation (VERDICT) | PARTIAL | RESULT PENDING (VERDICTROW) |
+| Independent evaluation (VERDICT) | PARTIAL | one AI reviewer that implemented nothing: GO WITH CONTROLS at `30e7707`, for audit only. Not an external audit |
 | External audit, legal review | BLOCKED | not engaged |
 | Mainnet feature gates | BLOCKED | RPC not reachable from here |
 | Ownership of `9D2J…` | BLOCKED | your confirmation |
 
 ## What was found on the way
 
-1. **Late rejection (reviewer, Medium).** At `bc537c7` a buyer could ignore a delivery for
+1. **Late rejection (reviewer).** At `bc537c7` a buyer could ignore a delivery for
    years, reject it, and get the money back if the seller missed the new window. You never
    approved that. Narrowed at `dc908ed`, with fixed tests and five new guards.
 2. **Four hosted jobs failed at `96e140c`.** The conditional suite did not reach every
@@ -84,7 +88,12 @@ Every PASS is local or GitHub-hosted evidence, never evidence from a public clus
    accounts. None exist on devnet.
 6. **An approved requirement is unbuilt.** FT-FD04 asks for an on-chain link between a
    Commerce agreement and its Escrow before real-value use (FD-LB-22).
-RESULT PENDING (MOREFOUND)
+7. **The late-rejection fix has a price (reviewer).** A late rejection leaves the tranche
+   locked if the seller is gone or refuses, and a seller can cause that on purpose by
+   withdrawing its evidence. No theft. Open as FD-LB-24 to 26; not changed, because it
+   decides who gets the money.
+8. **The audit package named the wrong commit (reviewer).** Corrected before anyone used it.
+
 Earlier findings: [qualification-history.md](qualification-history.md).
 
 ## Where everything is

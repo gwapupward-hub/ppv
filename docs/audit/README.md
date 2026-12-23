@@ -7,7 +7,8 @@ this candidate.** Nothing here is deployed.
 
 | | |
 | --- | --- |
-| Commit to audit | `dc908edd9a7f82c330d870c94beca707f53328a0` on `claude/lockbox-lb05-preaudit` |
+| Commit to audit | `30e7707303b532d597e9ac3a77a751a425d746aa` on `claude/lockbox-lb05-preaudit`. Later commits change documents only |
+| Program source | unchanged since `dc908edd9a7f82c330d870c94beca707f53328a0`, which the hashes below and amendment A6 name |
 | In scope, custody | `programs/ppv_escrow`: 8,089 lines of Rust, comments and unit tests included |
 | In scope, boundary | `programs/ppv_core` (303 lines), called by Escrow for evidence |
 | In scope, off chain | `sdk/src/escrow`, `sdk/src/instructions.ts`, `indexer/src`: what a user signs and is shown |
@@ -69,7 +70,7 @@ removed guard that the fixed test catches. Claim 9 has fixed tests only. Guard i
 | # | Claim | Fixed tests | Randomized | Guards |
 | --- | --- | --- | --- | --- |
 | 1 | The seller is never paid without a buyer signature on that money, except by a release both agreed before funding | `authorization.ts`, `svm/conditional.ts` | A4, S4 | G, C |
-| 2 | The buyer gets back only what was given back, signed over, never delivered, or rejected and not answered in time | `maep.ts`, `svm/closure.ts` | E4, S5 | M, D9 to D18, D25 |
+| 2 | The buyer gets back only what was given back, signed over, never delivered, or rejected within the review and not answered in time | `maep.ts`, `svm/closure.ts` | E4, S5 | M, D9 to D18, D25 |
 | 3 | A vault pays out exactly what it took in, once | all | A3, E3, S3, PR-3 | all families |
 | 4 | Accepted terms never change unless both sign | `maep.ts` | E1, S1 | M |
 | 5 | A payment never cites evidence that is unapproved, foreign or revoked (RR13-001) | `escrow.ts` | PR-4 to PR-6 | property mutants |
@@ -89,19 +90,22 @@ bytes; `split_dispute` over approved tranches; the unchecked `pause` account in
 [threat model](../threat-model.md),
 [attack matrix](../security/ppv-escrow-attack-matrix.md) (earlier target).
 
-Known and accepted for this audit; please say if you disagree:
+Known. Items marked **open** wait for a founder decision and are not accepted; please say
+if you disagree with any:
 
 1. **A dispute can lock money for good** if one side refuses both a concession and a split.
 2. Without a release agreed before funding, a silent buyer locks the money. So does a
    seller who is gone, or refuses, after a rejection that came later than the review
-   (FD-LB-24). Three ways to get there, all proved by our reviewer:
-   * the seller withdraws its evidence just after the review; it loses the payment, the
-     buyer the refund (FD-LB-25, a fix is proposed);
+   (**open**, FD-LB-24). Three ways to get there, all proved by our reviewer:
+   * the seller withdraws its evidence after the review, or so late in it that the buyer
+     answers too late; it loses the payment, the buyer the refund (**open**, FD-LB-25, a
+     fix is proposed);
    * the buyer rejects the evidence in time but the tranche late;
-   * the terms carry a review of zero. The SDK refuses to build those, the program does not.
+   * the terms carry a review of zero, or one too short to use. The SDK's proposal builder
+     refuses only zero. Its acceptance builder and the program refuse neither.
 
-   Such a tranche also remains a reason to dispute for good, which holds tranches still
-   undelivered.
+   Such a tranche also remains a reason to dispute for good, which holds every other
+   tranche that has not yet lapsed or fallen due, delivered ones included.
 3. A seller who misses the redelivery window loses that tranche even if the work was good.
    Founder decision, 2026-12-23.
 4. With a release agreed, a silent buyer pays for a false delivery. The program checks that

@@ -77,10 +77,10 @@ seven days and two redeliveries, **approved for qualification only**.
 * **Only a rejection within the agreed review starts this clock.** A buyer that rejects
   later, which is possible without a release or when the evidence is dead, gives the
   seller unlimited time to deliver again or dispute, and nobody can take the tranche
-  back. So a review of zero means no rejection ever returns the money; the SDK refuses to
-  build such terms, the program does not.
+  back. So a review of zero, or a few seconds, in practice cancels the refund. The SDK
+  refuses to propose zero; nothing refuses a very short one (FD-LB-26).
 * **A late rejection has two side effects.** The buyer loses its refund even if the seller
-  caused the delay, by withdrawing its evidence after the review. And the tranche stays a
+  caused the delay, by withdrawing its evidence after the review or in its last seconds. And the tranche stays a
   valid reason to dispute, for either party and for good, which holds every other tranche
   that has not yet lapsed or fallen due.
 * A dispute opened within the window holds the tranche, whichever tranche it names.
