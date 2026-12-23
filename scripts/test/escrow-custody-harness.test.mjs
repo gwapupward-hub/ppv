@@ -818,7 +818,7 @@ const TOKEN_ACCOUNT_SIZE = 165;
 const MILESTONE_ACCOUNT_SIZE = 183;
 
 /** Every agreement the run opens; the buyer is the creator of all of them. */
-const AGREEMENTS = 12;
+const AGREEMENTS = 13;
 const VAULTS = AGREEMENTS; // one token vault per agreement, paid by the creator
 const MILESTONES = 3; // two in the milestone scenario, one for the foreign PDA
 
