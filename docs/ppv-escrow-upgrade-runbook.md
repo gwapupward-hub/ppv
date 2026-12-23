@@ -18,7 +18,7 @@ The released binary predates the RR13-001 fix (settlement citing a revoked
 `ppv_core` commitment).
 
 **Hold: OF-ESC-01 (P0, open).** A source fix with MAEP exists on
-`claude/lockbox-lb04-closure`; it is not reviewed or approved for upgrade.
+`claude/lockbox-lb05-preaudit`; it is not audited or approved for upgrade.
 No upgrade is proposed or approved while the
 candidate still lets a seller settle without the buyer. See
 [finality/of-esc-01-remediation-design.md](finality/of-esc-01-remediation-design.md).
@@ -41,17 +41,18 @@ This candidate does not change OF-ESC-01 (the seller can settle without the
 buyer; `docs/finality/pf-02-escrow-design-notes.md`). Decide that first, or one
 upgrade becomes two.
 
-## Current source candidate (amendments A2 to A5; not approved)
+## Current source candidate (amendments A2 to A6; not approved)
 
-Program source at commit `efa7c72605b8da3ac4a18c74edf5d453b804aa44`, SBPF v3. A
-GitHub-hosted runner reproduced it byte for byte.
+Program source at commit `dc908edd9a7f82c330d870c94beca707f53328a0`, SBPF v3. A
+GitHub-hosted runner reproduced it byte for byte. It replaces the LB-04 candidate
+`efa7c72`, which **must never be deployed**: this one would misread its terms accounts.
 
 | | |
 | --- | --- |
-| Binary | 672,696 bytes, SHA-256 `6b33950612db0a36e01bbfd65cffa8b85c0c72009522afd0d917f8fa9b7bf576` |
-| IDL | SHA-256 `37e99133cf6854672fa365697428d64ee5cb4a2733d997b3c7ba72200fa512b7` |
-| Growth over the released binary | 84,960 bytes: **extend first**, step 2 |
-| Recovery build | 648,704 bytes, SHA-256 `270eb3dde1dc8541a5ea68e5c1e4620f97652eca9b021995dc80d510dc9387f7` ([package](lockbox/recovery-package.md)) |
+| Binary | 791,648 bytes, SHA-256 `4ebb77a695dcbdd7f05334446d40e5521d577c8db2f5cdaca42383beb76879f7` |
+| IDL | SHA-256 `4682ad4215935dccffc608b2d1b1810250dc9cb10d71a1346afa8d63e158d06c` |
+| Growth over the released binary | 203,912 bytes: **extend first**, step 2. ProgramData already holds more than the larger size needs (2.9866 of 2.04 SOL on 2026-12-23), so expect to pay the fee only; check again |
+| Recovery build | 768,352 bytes, SHA-256 `9e61b0207cf09d010a9f6bb83526d41b345eed14bc8862b2960ba0c47f24c812` ([package](lockbox/recovery-package.md)) |
 
 Core and Commerce source is unchanged since their releases and they keep running
 as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
@@ -69,9 +70,9 @@ as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
 * Once any `Approved` or `Expired` state exists, older source cannot read it
   either, whatever it is built as.
 * `scripts/devnet-escrow-custody.mjs` speaks the new interface and refuses to run
-  until `INTERFACE_RELEASE` in it names this release (step 10).
+  until `INTERFACE_RELEASE` in it names this release (step 11).
 * Approved target governance (3 of 5, 48 to 72 hour time lock, independent
-  security approval) is not in place; see
+  security approval) is not in place, and nobody holds a pause key; see
   [lockbox/governance-qualification.md](lockbox/governance-qualification.md).
   The verifier enforces only today's 2 of 3.
 
@@ -145,7 +146,9 @@ as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.
 8. **Reach 2 of 3 and execute** from Squads.
 9. **Run the workflow with `mode=post-upgrade`.** It requires the approved bytes,
    the same authority and a newer deployment slot.
-10. **Re-record.** Collect a new release record into `deployments/evidence/`,
+10. **Pause key.** Until one is named, nothing can be paused. Naming it is a separate
+    founder decision (FD-LB-23) and its own multisig transaction (`create_pause`).
+11. **Re-record.** Collect a new release record into `deployments/evidence/`,
     keep the old one, and run `verify-devnet-deployment.yml`. Publish the new
     hashes. Set `INTERFACE_RELEASE` in `scripts/devnet-escrow-custody.mjs` to the
     new release, in its own reviewed change. The custody gate and the client
@@ -172,8 +175,9 @@ devnet; or an approver cannot independently verify what they are signing.
   candidate. Accounts created by the new program must remain readable by the
   rollback binary, or rollback is not available and the proposal must say so.
 * **Incident after execution:** keep clients read-only, preserve logs, signatures
-  and both binaries, and open a finding. There is no administrative pause,
-  recovery or seizure instruction, and this runbook adds none.
+  and both binaries, and open a finding. If a pause key exists, it can stop new agreements and deposits
+  for up to 72 hours; it touches no existing agreement. There is no recovery or seizure
+  instruction, and this runbook adds none.
 
 ## Limits
 

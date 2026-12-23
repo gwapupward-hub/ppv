@@ -1,0 +1,41 @@
+# Guards D11 to D25 on the final program, run locally. The hosted run covers all.
+D11 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected reject
+D15 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected reject
+D25a CAUGHT 0 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejec
+D25d SURVIVED 0 passing | randomized: caught | 
+D12a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejec
+D14 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected reject
+D25b CAUGHT 0 passing, 2 failing | randomized: missed | Error: AnchorError thrown in programs/ppv_escrow/src/s
+D25e SURVIVED 0 passing | randomized: missed | 
+D12b CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/s
+D17 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected reject
+D25c CAUGHT 0 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejec
+D25d CAUGHT 0 passing, 2 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/s
+D25e SURVIVED 2 passing | randomized: missed | 
+D25e CAUGHT 0 passing, 2 failing | randomized: missed | AssertionError [ERR_ASSERTION]: the mark belongs to th
+
+# D25d and D25e first SURVIVED: the script looked for a test tagged [D25d], which does not
+# exist (tag letters stopped at c), and no test read the field D25e leaves set. Both fixed.
+
+# Conditional suite, 20 seeds, 300 sequences each: every invariant and coverage floor held
+✔ holds S1 … S5 (seed 1) (58918ms)
+✔ holds S1 … S5 (seed 10) (58848ms)
+✔ holds S1 … S5 (seed 11) (58515ms)
+✔ holds S1 … S5 (seed 12) (59802ms)
+✔ holds S1 … S5 (seed 13) (53618ms)
+✔ holds S1 … S5 (seed 14) (56330ms)
+✔ holds S1 … S5 (seed 15) (54398ms)
+✔ holds S1 … S5 (seed 2) (51192ms)
+✔ holds S1 … S5 (seed 20260912) (59459ms)
+✔ holds S1 … S5 (seed 20260913) (60205ms)
+✔ holds S1 … S5 (seed 20260914) (61309ms)
+✔ holds S1 … S5 (seed 20260915) (58337ms)
+✔ holds S1 … S5 (seed 20260916) (53573ms)
+✔ holds S1 … S5 (seed 3) (51693ms)
+✔ holds S1 … S5 (seed 4) (54626ms)
+✔ holds S1 … S5 (seed 5) (54509ms)
+✔ holds S1 … S5 (seed 6) (53938ms)
+✔ holds S1 … S5 (seed 7) (56327ms)
+✔ holds S1 … S5 (seed 8) (56184ms)
+✔ holds S1 … S5 (seed 9) (61505ms)
+attempted actions: 50,043

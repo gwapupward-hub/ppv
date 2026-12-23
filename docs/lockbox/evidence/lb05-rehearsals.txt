@@ -1,0 +1,60 @@
+# Local rehearsals at dc908ed on Agave 4.5.2, throwaway keys
+
+## Squads: tests/rehearsal/governance.ts, then a full validator with devnet's gates
+  upgrade governance
+    ✔ Core, 2 of 3, 48 hours: upgrades only with the threshold and only after the wait (304ms)
+    ✔ Commerce, 2 of 3, 48 hours: upgrades only with the threshold and only after the wait (245ms)
+    ✔ Escrow, 3 of 5, 72 hours: upgrades only with the threshold and only after the wait (263ms)
+    ✔ a pause stops new deposits while the fix waits, and reaches nothing else (695ms)
+    ✔ the recovery build goes through the same path, and live agreements still finish (582ms)
+    Escrow custody committee, 3 of 5, 72 hours
+      ✔ the approved bytes cannot be changed during the wait (47ms)
+      ✔ a buffer the operator still controls cannot be deployed (61ms)
+      ✔ an approved upgrade can be called off while it waits (99ms)
+      ✔ the time lock cannot be shortened faster than it runs (96ms)
+      ✔ two lost signers can be replaced, and doing so voids what was pending (118ms)
+      ✔ two stolen signers cannot upgrade, and three lost ones freeze it (70ms)
+  11 passing (3s)
+  devnet's bytes 0acc61defeb2ee810cf3a4bc87f93f8ef457399fe6b52d170055ed7e0c96f9bf, 587736 long; candidate 791648
+  refused: growing 203912 bytes inside the multisig's call
+  extended by an account with no authority; the running bytes are unchanged
+  the same approved proposal executes once the program is extended
+GOVERNANCE_LOCALNET_PASSED (candidate, then recovery build)
+
+## Recovery build
+    ✔ refuses new agreements and new deposits (39ms)
+    ✔ still delivers, approves and pays
+    ✔ still opens disputes and lets either side concede
+    ✔ still lets both parties divide a dispute
+    ✔ still refunds, and expires what was never delivered
+    ✔ still releases after an unanswered review
+    ✔ still pays one tranche and expires the other
+    ✔ still takes a tranche again, and returns one that never came
+  8 passing (970ms)
+
+## Escrow custody, on a validator
+CUSTODY_LOCALNET_PASSED (11 scenarios, 62 refusals), final vault total 0
+
+## Upgrade from devnet's bytes and 93 accounts
+candidate:
+  ok  93 real devnet accounts byte-identical before the upgrade
+CONTROL_PASSED
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+recovery:
+  ok  93 real devnet accounts byte-identical before the upgrade
+CONTROL_PASSED
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)

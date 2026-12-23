@@ -19,8 +19,8 @@ same source.
 | --- | --- |
 | Source | same commit as the candidate |
 | Build | `scripts/build-recovery.sh <output dir>`, which also runs the checks below |
-| Binary | 767,416 bytes, SHA-256 `e68f2f404072baaf71fb61819ede8dd637e04942f9a3fc8597875e2f7b54b0b2` |
-| Reproduced | hosted reproduction pending |
+| Binary | 768,352 bytes, SHA-256 `9e61b0207cf09d010a9f6bb83526d41b345eed14bc8862b2960ba0c47f24c812` |
+| Reproduced | by a GitHub-hosted runner, same bytes |
 | New powers | none: no authority, no switch, no way to move funds |
 
 | Checked | Result |
