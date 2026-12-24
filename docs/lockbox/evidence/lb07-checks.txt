@@ -1,0 +1,152 @@
+LB-07 checks, 2026-12-24 (UTC). Local and read-only. Candidate 53d6e7a, published A7 binaries.
+
+== binaries
+84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092  ppv_commerce.so
+8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5  ppv_core.so
+d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7  ppv_escrow.so
+97fb2a5c08e5df5e862d8354ac5b97d3587117f98c4457754ca12e30bef0664d  squads.so
+
+== regression on the published binary, in process
+closure: 45 passing 
+conditional: 41 passing 
+standoffs: 11 passing 
+authorization: 21 passing 
+
+== tests/late-rejection.ts
+  FD-LB-24 after a late rejection (manual)
+    ✔ control 1: one second earlier the rejection is in time and the refund clock runs (156ms)
+    ✔ control 2: the seller's own withdrawal keeps the refund clock (115ms)
+    ✔ control 3: the mark is on the account until the next delivery, and is not in the event (105ms)
+    ✔ control 4: five years later the seller can deliver again and be paid (116ms)
+    ✔ control 4: once the count is used up the seller can only dispute or refund (132ms)
+    ✔ control 4: the seller's refund returns everything unpaid, an approved tranche included (113ms)
+    ✔ control 5: either party may dispute, either may concede (430ms)
+    ✔ control 5: an approved tranche is paid before or during that dispute (240ms)
+    ✔ control 5: another tranche still expires, or is released, on its own date (117ms)
+    ✔ RESIDUAL: alone, the buyer has no way out, and can no longer approve the tranche directly (184ms)
+    ✔ the seller's withdrawal after a late rejection does not turn it into a refund (113ms)
+  FD-LB-24 after a late rejection (release agreed)
+    ✔ control 1: one second earlier the rejection is in time and the refund clock runs (108ms)
+    ✔ control 2: the seller's own withdrawal keeps the refund clock (102ms)
+    ✔ control 3: the mark is on the account until the next delivery, and is not in the event (106ms)
+    ✔ control 4: five years later the seller can deliver again and be paid (131ms)
+    ✔ control 4: once the count is used up the seller can only dispute or refund (169ms)
+    ✔ control 4: the seller's refund returns everything unpaid, an approved tranche included (132ms)
+    ✔ control 5: either party may dispute, either may concede (470ms)
+    ✔ control 5: an approved tranche is paid before or during that dispute (257ms)
+    ✔ control 5: another tranche still expires, or is released, on its own date (225ms)
+    ✔ RESIDUAL: alone, the buyer has no way out, and can no longer approve the tranche directly (160ms)
+    ✔ the seller's withdrawal after a late rejection does not turn it into a refund (110ms)
+  22 passing (4s)
+
+== tests/review-findings.ts
+  REVIEW PoC
+      atomic delivery attempts: [
+  'ConstraintSeeds',
+  'ConstraintSeeds',
+  'ConstraintSeeds',
+  'ConstraintSeeds',
+  'ConstraintSeeds'
+] buyer lamports spent for 5: 8381625
+      evidence sent first, then rejected: EvidenceRejected
+    ✔ P1 buyer obstructs delivery through the shared proof index, then takes the whole escrow by expiry (306ms)
+      bumps per transaction: 5
+    ✔ P1b how many index bumps fit in one buyer transaction (143ms)
+      release=true buyer reject: BadState; expire after 5 years: NotExpirable
+      release=false buyer reject: BadState; expire after 5 years: NotExpirable
+    ✔ P2 a hostile seller removes the refund of a SINGLE-tranche contract: junk delivery + dispute in one transaction (209ms)
+    ✔ P2b manual milestone contract: the seller disputes with nothing delivered and removes every expiry (102ms)
+       {"release":false,"late":true,"sellerRedelivers":"RedeliveriesUsedUp","buyerApprovesAfterAll":"MilestoneBadState","releases":"MilestoneBadState","expire":"NotExpirable","eventFields":["agreement","milestone","creator","counterparty","milestoneIndex","previousState","newState","agreementState","timestamp"],"state":"funded","vault":"500000"}
+       {"release":true,"late":true,"sellerRedelivers":"RedeliveriesUsedUp","buyerApprovesAfterAll":"MilestoneBadState","releases":"MilestoneBadState","expire":"NotExpirable","eventFields":["agreement","milestone","creator","counterparty","milestoneIndex","previousState","newState","agreementState","timestamp"],"state":"funded","vault":"500000"}
+    ✔ P3 late rejection of the last allowed delivery: no redelivery, no approval, no expiry (343ms)
+       tranche 1 during the dispute: BadState seller received: 1000000
+    ✔ P3b the same with an unfinished second tranche: paying for one means paying for all, and ends the contract (116ms)
+       showing it afterwards: MilestoneBadState expire: NotExpirable proof recorded on tranche: 11111111111111111111111111111111
+    ✔ P4 a buyer that omits the withdrawn evidence burns its refund for good, silently (117ms)
+    ✔ P5 terms proposed under an older build are accepted and funded without a second check of the 72-hour rule (92ms)
+        {
+  state: 'refunded',
+  settledTotal: '1000000',
+  expiredTotal: '0',
+  seller: '500000',
+  buyer: '500000'
+}
+    ✔ P6 settled_total counts money the buyer got back (105ms)
+    ✔ P7 refund also returns an approved, unpaid tranche (107ms)
+        escrow {"expire":"BadState","release0":"BadState","expireM0":"AccountNotInitialized","relM0,0":"AccountNotInitialized","settleM0":"AccountNotInitialized","expireM1":"AccountNotInitialized","relM1,1":"AccountNotInitialized","relM1,0":"AccountNotInitialized","settleM1":"AccountNotInitialized"}
+        milestone {"expire":"WrongAgreementType","release0":"WrongAgreementType","expireM0":"NotExpirable","relM0,0":"BadState","settleM0":"MilestoneBadState","expireM1":"BadState","relM1,1":"AccountNotInitialized","relM1,0":"MilestoneBadState","settleM1":"MilestoneBadState"}
+    ✔ P8 what the standoffs suite's swallowed failures really are (325ms)
+  11 passing (2s)
+
+== tests/governance-migration.ts
+  LB-07 governance migration
+    ✔ today: two signers replace the program at once, with no warning (91ms)
+    ✔ option A: one proposal changes members, threshold and wait together; the upgrade authority stays the same (116ms)
+    ✔ option A, trap: an upgrade the old signers had approved survives the change, unless it is cancelled (188ms)
+    ✔ option B: the authority can be handed to a new multisig, but only without its consent (73ms)
+    ✔ three stolen signers of five: the two honest ones see it for 72 hours and cannot stop it (117ms)
+  5 passing (604ms)
+
+== Commerce acceptance, web repository 518d425bd4db8e4c9454d549414b0f402b465169
+-- candidate
+F24THBycmxytiDRJZhBcwUBwXTuPBhPdUCHfze7fxuZi
+C01 exact-version two-party execution passed
+Core/Commerce exact terms + agreement-address binding passed
+C04 amount/mint/schedule drift rejection passed
+C02 revision clears signatures and requires fresh v2 signatures
+C03 stale version signature passed
+C03 stale revision passed
+{"C01":"PASS","C02":"PASS","C03":"PASS","C04":"PASS","C05":"NOT_APPLICABLE_LOCALNET_PROGRAM_PRESENT"}
+-- devnet-bytes
+H49zuXSfmtX685wftrg7eocaobXMaR9AqYFWQt5oMMQJ
+C01 exact-version two-party execution passed
+Core/Commerce exact terms + agreement-address binding passed
+C04 amount/mint/schedule drift rejection passed
+C02 revision clears signatures and requires fresh v2 signatures
+C03 stale version signature passed
+C03 stale revision passed
+{"C01":"PASS","C02":"PASS","C03":"PASS","C04":"PASS","C05":"NOT_APPLICABLE_LOCALNET_PROGRAM_PRESENT"}
+-- strict
+9gNkmf3rgLK9WXvybJ3na6DyevVgJagfsLgGfLi5wdL4
+C01 exact-version two-party execution passed
+Core/Commerce exact terms + agreement-address binding passed
+C04 amount/mint/schedule drift rejection passed
+C02 revision clears signatures and requires fresh v2 signatures
+C03 stale version signature (StaleVersion) passed
+C03 stale revision (StaleVersion) passed
+{"C01":"PASS","C02":"PASS","C03":"PASS","C04":"PASS","C05":"NOT_APPLICABLE_LOCALNET_PROGRAM_PRESENT"}
+strict = the same harness, but a refusal counts only if it is StaleVersion
+first run of candidate and devnet-bytes: failed, 'Block status not yet available for slot 12'; repeated after waiting for finality
+web unit tests app/lib/ppv: # tests 100 # pass 100 # fail 0 # skipped 0 
+CA-1: signed 2500000, accepted 9999999 ok true
+
+== devnet, read-only, finalized (permissions 7 = propose, vote, execute; ti = proposals ever created)
+slot 536741421 2026-12-24T22:53:24.009Z
+core+commerce {
+  ca: '11111111111111111111111111111111',
+  th: 2,
+  tl: 0,
+  ti: '0',
+  st: '0',
+  ms: [
+    '2FFVcm9xJmUHG6zfo15ktzuGQTXACPG42iquGHe6faTN:7',
+    '58kuGbxpvaamvYE44WYkyipBB6FVKt2qT9u3vAKtyKYV:7',
+    'BJmFM4k7Q32CiCYSdoYkAhXdD5Sk3BegMh2cbEAsgSwJ:7'
+  ]
+}
+escrow {
+  ca: '11111111111111111111111111111111',
+  th: 2,
+  tl: 0,
+  ti: '0',
+  st: '0',
+  ms: [
+    '5y12g4GKbba3k6WDUyZT8eUfeBdboxxGrjkdjM4kX2Wo:7',
+    'BJmFM4k7Q32CiCYSdoYkAhXdD5Sk3BegMh2cbEAsgSwJ:7',
+    'HDkMBufpYfm1LN6apVkeV3aA2dhMk57PmBujwJ4j4Ecx:7'
+  ]
+}
+core slot 497437304 auth B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX len 246640 sha 91f95db407c3573e
+commerce slot 505322161 auth B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX len 300416 sha c59e208cb6d8a499
+escrow slot 498656161 auth FD2spnsMVgsuddPSRWAe3ee4DMbgDx5ivpvVfvKcNrLE len 587736 sha 0acc61defeb2ee81
+squads slot 446638068 auth HM5y4mz3Bt9JY9mr1hkyhnvqxSH4H2u2451j7Hc2dtvK len 1774800 sha 97fb2a5c08e5df5e
