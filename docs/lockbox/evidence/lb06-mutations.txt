@@ -1,0 +1,153 @@
+# Guard mutants at 53d6e7a, three shards. BASELINE is the unmodified program.
+BASELINE CLEAN 161 passing |
+G1 CAUGHT 0 passing, 2 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G4 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:255. Error Code: BadState. Error Number: 60
+G7 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G10 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G13a CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G14 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M2 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M5 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M8 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M10 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M13 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M16 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M19a CAUGHT 0 passing, 2 failing | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+M21 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M24 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M26 CAUGHT 0 passing, 1 failing | Error: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:323. Error Code: BadState. Error Number: 6007. Error Message: Escrow
+C3 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C6 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C9 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C11b CAUGHT 0 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C13 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C15 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C18 CAUGHT 0 passing, 2 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C20a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C22 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C25 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C28a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C30 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D2a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D4 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D6b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D9 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D12a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D13b CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D16 CAUGHT 0 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D25a CAUGHT 0 passing, 3 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D25d CAUGHT 0 passing, 3 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/terms.rs:65. Error Code: RedeliveryWindowClosed. Error Number: 6069. Error Messag
+D26b CAUGHT 9 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D26e CAUGHT 10 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D27b CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/terms.rs:181. Error Code: ReviewTooShort. Error Number: 6053. Error Message: A re
+D20a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D21b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D22b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: naming a key changes no pause
+GUARD_MUTATION_PASSED (44 runs)
+BASELINE CLEAN 161 passing |
+G2 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G5 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G8 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G11 CAUGHT 0 passing, 1 failing | Error: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:409. Error Code: BadState. Error Number: 6007. Error Message: Escrow
+G13b CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G15 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M3 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M6 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M28 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M11 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/instructions/custody.rs:23. Error Code: DestinationNotCanonica
+M14 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M17 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M19b CAUGHT 1 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M22 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M27 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+C1 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C4 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C7 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C10 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C12a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C14a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C16 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C19a CAUGHT 1 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C20b CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/terms.rs:65. Error Code: RedeliveryWindowClosed. Error N
+C23 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C26 CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/proof.rs:221. Error Code: ReviewEnded. Error Number: 6056. Error Message: The rev
+C28b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D1a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D2b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D5 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D7 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:530. Error Code: SplitMismatch. Error Numbe
+D10 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D12b CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/terms.rs:65. Error Code: RedeliveryWindowClosed. Error Number: 6069. Error Messag
+D14 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D17 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D25b CAUGHT 1 passing, 2 failing | randomized: missed | Error: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:177. Error Code: NotExpirable. Error Number: 6045. Error Message: Th
+D25e CAUGHT 1 passing, 2 failing | randomized: missed | AssertionError [ERR_ASSERTION]: the mark belongs to the rejection that was answered
+D26c CAUGHT 9 passing, 2 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D25f CAUGHT 1 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D19a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D20b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D21c CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D23 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+GUARD_MUTATION_PASSED (44 runs)
+BASELINE CLEAN 161 passing |
+G3 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G6 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G9 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G12 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G13c CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M1 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M4 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M7 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M9 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M12 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M15 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M18 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M20 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M23 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M25 CAUGHT 0 passing, 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C2 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C5 CAUGHT 0 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C8 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C11a CAUGHT 0 passing, 2 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C12b CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/terms.rs:149. Error Code: ReviewEnded. Error Number: 6056. Error Message: The rev
+C14b CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/proof.rs:178. Error Code: EvidenceRejected. Error Number: 6050. Error Message: Th
+C17 CAUGHT 0 passing, 2 failing | randomized: missed | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/instructions/custody.rs:23. Error Code: DestinationNotCanonica
+C19b CAUGHT 1 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C21 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:52. Error Code: MilestoneAgreementMismatch.
+C24 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+C27 CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/proof.rs:221. Error Code: ReviewEnded. Error Number: 6056. Error Message: The rev
+C29 CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D1b CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D3 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D6a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D8 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Error: Transaction 4cHckBXD83kPzKWZEJm7v2XpdgGmeEuvBCWFqTdVWDq8obcevNhsRM4Yos4j7Q16FfaMwfsk7mXTJhJwh3MyZG7E
+D11 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D13a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D15 CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D18 CAUGHT 0 passing, 1 failing | randomized: caught | Error: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:323. Error Code: BadState. Error Number: 6007. Error Message: Escrow
+D25c CAUGHT 0 passing, 3 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D26a CAUGHT 3 passing, 8 failing | randomized: caught | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:177. Error Code: NotExpirable. Error Number
+D26d CAUGHT 9 passing, 2 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D27a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D19b CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D21a CAUGHT 0 passing, 1 failing | randomized: caught | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+D22a CAUGHT 0 passing, 1 failing | randomized: missed | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+GUARD_MUTATION_PASSED (43 runs)
+
+# Host mutants
+# Subtest: a release candidate is detected from the checkout, with nothing that can fail
+ok 637 - a release candidate is detected from the checkout, with nothing that can fail
+# Subtest: mutations must all be detected before the clean rerun can run at all
+ok 659 - mutations must all be detected before the clean rerun can run at all
+MUTATION_QUALIFICATION_PASSED (10 mutations, all detected)
+
+# Property mutants
+                             DETECTED [milestone lifecycle finality (PPV-M3)]
+                             DETECTED [destination binding (PPV-M4 / PPV-P4)]
+                             DETECTED [custody conservation (PPV-P1 / PPV-M2)]
+                             DETECTED [bounty lifecycle finality (PPV-B1)]
+- detected by the randomized property suite: yes
+- detected by the randomized property suite: yes
+- detected by the randomized property suite: yes
+- detected by the randomized property suite: yes
+PROPERTY_MUTATION_QUALIFICATION_PASSED (4 mutations, all detected by the randomized suite)

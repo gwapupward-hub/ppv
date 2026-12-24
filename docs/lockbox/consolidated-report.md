@@ -1,5 +1,9 @@
 # Operation FINALITY: consolidated report, LB-01 to LB-05
 
+> **Record of 2026-12-23, amendment A6.** The current candidate is that of LB-06:
+> [final seal](lb06-final-seal.md), [remediation](lb06-remediation-report.md),
+> [blockers](blocker-register.md). Hashes, counts and open decisions below are A6's.
+
 2026-12-23. One report for FINALITY, FORTRESS and LOCKBOX. Nothing was merged,
 deployed, upgraded, signed on a public cluster, transferred or activated. No pull
 request. Public clusters were read only. The protocol is under a

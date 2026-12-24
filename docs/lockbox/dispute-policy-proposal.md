@@ -21,7 +21,8 @@ years, and `tests/svm/closure.ts`.
 | Buyer silent, no release agreed | **no** | buyer approves, or seller refunds |
 | **Any dispute opened in time, one side gone or refusing** | **no** | either side by conceding everything, or both by signing a split |
 | Evidence rejected in time, or withdrawn, and nothing more done | **no** | buyer rejects the tranche, disputes or approves; seller refunds |
-| Tranche rejected after the review, seller gone or unwilling | **no** | the seller; or both, by a division |
+| Tranche rejected after the review, evidence withdrawn by the seller | yes, buyer refunded after the window (LB-06) | any wallet |
+| Tranche rejected after the review, evidence standing, seller gone or unwilling | **no** | the seller; or both, by a division |
 | Vault frozen by the token's issuer | **no** | nobody but the issuer |
 
 Nobody can take the other side's money in any of these. The harm is a lock, and a lock

@@ -1,4 +1,4 @@
-# Escrow economic security analysis (LB-02C, LB-04, LB-05)
+# Escrow economic security analysis (LB-02C, LB-04 to LB-06)
 
 Tests: `tests/svm/conditional.ts` (release), `tests/svm/standoffs.ts` (what stays
 locked after five years), `tests/maep.ts` (expiry), `tests/svm/closure.ts` (split,
@@ -29,9 +29,12 @@ as designed and the outcome can still hurt someone.
 | One tranche disputed | others already due or approved are paid | **Residual:** tranches under review or undelivered are held |
 | Tranche rejected within the review, seller leaves | returns to the buyer after the agreed window | Closed |
 | Buyer rejects good work and waits | the seller has at least 72 hours to deliver again or dispute | **Residual: a seller that misses the window is not paid.** The founder accepted this |
-| Buyer stays silent for years, then rejects | a rejection after the agreed review never returns the money | Closed. Found by the reviewer, fixed. **Residual:** if the seller is gone or unwilling, it stays locked (FD-LB-24) |
-| Seller withdraws its evidence after the review, or in its last seconds | it cannot be paid; the buyer may reject, but late | **Residual:** the buyer gets no refund unless the seller agrees. Costs the seller its own payment (FD-LB-25) |
-| Dispute over an old, late-rejected tranche | allowed at any time | **Residual:** either party can hold every tranche that has not lapsed or fallen due (FD-LB-24) |
+| Buyer stays silent for years, then rejects | a rejection after the agreed review never returns the money | Closed. Found by the reviewer, fixed. **Residual, accepted (FD-LB-24):** if the seller is gone or unwilling, it stays locked |
+| Seller withdraws its evidence, in the review, in its last seconds or years after | a rejection that shows the withdrawal starts the refund clock | Closed in LB-06 (FD-LB-25). **Residual:** the seller can still answer by a dispute, as after any rejection; a buyer whose client leaves the evidence out rejects late |
+| Seller delivers and withdraws again and again | one window per rejection, a fixed number of redeliveries | Bounded: at most `count` more rounds, then the refund. The buyer can answer each at once |
+| Tranche terms with a review too short to use | 72-hour minimum for every milestone contract | Closed in LB-06 (FD-LB-26) |
+| Single payment (no tranches): seller delivers, then withdraws its evidence | it cannot be released; the buyer may dispute at any time | **Residual:** no refund clock exists after delivery of a single payment, so it ends only by agreement |
+| Dispute over an old, late-rejected tranche | allowed at any time | **Residual, accepted (FD-LB-24):** either party can hold every tranche that has not lapsed or fallen due |
 | Buyer rejects again and again | each rejection starts a full window; the count is agreed | The last answer is a dispute, which holds the money |
 | Evidence withdrawn or rejected in time | release refused; the buyer may still reject or dispute, even after the review | **Residual:** locks if neither party acts further |
 | Dispute over dead evidence, timed to hold other tranches | tranches already due or approved are still paid | **Residual:** undelivered tranches are held, as in any dispute |

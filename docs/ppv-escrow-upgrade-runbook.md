@@ -41,18 +41,18 @@ This candidate does not change OF-ESC-01 (the seller can settle without the
 buyer; `docs/finality/pf-02-escrow-design-notes.md`). Decide that first, or one
 upgrade becomes two.
 
-## Current source candidate (amendments A2 to A6; not approved)
+## Current source candidate (amendments A2 to A7; not approved)
 
-Program source at commit `dc908edd9a7f82c330d870c94beca707f53328a0`, SBPF v3. A
+Program source at commit `8ced9dc5740056ca32773497b8d65a46f478936b`, SBPF v3. A
 GitHub-hosted runner reproduced it byte for byte. It replaces the LB-04 candidate
 `efa7c72`, which **must never be deployed**: this one would misread its terms accounts.
 
 | | |
 | --- | --- |
-| Binary | 791,648 bytes, SHA-256 `4ebb77a695dcbdd7f05334446d40e5521d577c8db2f5cdaca42383beb76879f7` |
-| IDL | SHA-256 `4682ad4215935dccffc608b2d1b1810250dc9cb10d71a1346afa8d63e158d06c` |
-| Growth over the released binary | 203,912 bytes: **extend first**, step 2. ProgramData already holds more than the larger size needs (2.9866 of 2.04 SOL on 2026-12-23), so expect to pay the fee only; check again |
-| Recovery build | 768,352 bytes, SHA-256 `9e61b0207cf09d010a9f6bb83526d41b345eed14bc8862b2960ba0c47f24c812` ([package](lockbox/recovery-package.md)) |
+| Binary | 793,072 bytes, SHA-256 `d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7` |
+| IDL | SHA-256 `45b3af862416cd6131f5b6f05ceaa7168876ae3d6cc1f81ec46c28a19d7844e2` |
+| Growth over the released binary | 205,336 bytes: **extend first**, step 2. ProgramData already holds more than the larger size needs (2.9866 of 2.04 SOL on 2026-12-23), so expect to pay the fee only; check again |
+| Recovery build | 769,776 bytes, SHA-256 `fdd75e5368c9a52eb2620db31978eac4d4710f730daaabdca710f1ac2f1a2332` ([package](lockbox/recovery-package.md)) |
 
 Core and Commerce source is unchanged since their releases and they keep running
 as SBPF v0, so they need no upgrade. An Escrow-only upgrade was rehearsed.

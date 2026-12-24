@@ -1,0 +1,108 @@
+# tests/svm/closure.ts at 53d6e7a, in process, same tests against two binaries
+
+## A6 binary, sha256 4ebb77a695dcbdd7f05334446d40e5521d577c8db2f5cdaca42383beb76879f7
+    ✔ pays each side what both signed, empties the vault and ends the agreement
+    ✔ [D1] needs the buyer and the seller of this agreement, each in its own place
+    ✔ [D2] both signatures are required by the runtime, not only by the client
+    ✔ [D3] works only while the agreement is disputed
+    ✔ [D4] divides exactly what is left, no more and no less
+    ✔ [D5] a side that gets nothing is a concession, which has its own instruction
+    ✔ [D6] each share goes to an account its owner holds
+    ✔ [D7] happens once, and nothing follows it
+    ✔ [D8] a division signed before a tranche was paid does not divide what is left after
+    ✔ a division includes approved money nobody paid out yet, so clients must pay it first
+    ✔ a bounty nobody was chosen for cannot reach a division
+    ✔ [D9] is part of what the seller accepts
+    ✔ [D10] is required for tranches, within bounds, and refused anywhere else
+    ✔ [D11] a tranche is delivered again at most as often as agreed
+    ✔ [D12] the seller has until the last second to deliver again, and not one more
+    ✔ [D13] the tranche returns to the buyer after that, never before, and once
+    ✔ [D14] a delivery the buyer has not answered never returns this way
+    ✔ [D15] each rejection starts its own window
+    ✔ [D16] a dispute opened within the window keeps the money in the vault (release)
+    ✔ [D16] a dispute opened within the window keeps the money in the vault (manual)
+    ✔ [D17] a lapsed tranche is no longer a reason to hold the others
+    ✔ [D18] a dispute opened too late does not take the lapsed tranche back from the buyer
+    ✔ [D25] a rejection after the review never returns the tranche (manual)
+    ✔ [D25] a rejection after the review never returns the tranche (evidence refused in time)
+    1) [D26] evidence the seller withdrew keeps the refund clock, whenever it did so (release)
+    2) [D26] the seller may answer such a rejection by delivering again or by a dispute (release)
+    3) [D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (release)
+    ✔ [D26] only this delivery's own withdrawn evidence counts (release)
+    ✔ [D26] another record's withdrawal cannot stand in for the evidence's own (release)
+    4) [D26] evidence the seller withdrew keeps the refund clock, whenever it did so (manual)
+    5) [D26] the seller may answer such a rejection by delivering again or by a dispute (manual)
+    6) [D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (manual)
+    7) [D26] only this delivery's own withdrawn evidence counts (manual)
+    8) [D26] another record's withdrawal cannot stand in for the evidence's own (manual)
+    9) [D26] half of the evidence is refused, not taken for a late rejection
+    ✔ [D25] refusing the evidence in time does not make up for rejecting the tranche late
+    10) [D27] tranches need a review of at least 72 hours, whatever the policy
+    ✔ the review is a limit on silence, not a waiting time: a buyer may approve at once
+    ✔ the seller can still give the tranche back at once
+    ✔ [D19] only the upgrade authority names the pause key, and never itself
+    ✔ [D20] only the pause key pauses, for at most 72 hours
+    ✔ [D21] refuses new agreements and deposits, to the last second, and then ends by itself
+    ✔ [D22] cannot be extended or chained, not even by a new key
+    ✔ [D23] the pause cannot be avoided by passing another account in its place
+    ✔ [D24] every way out of an existing agreement stays open
+  35 passing
+  10 failing
+      AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:176. Error Code: NotExpirable. Error Number: 6045. Error Message: This obligation cannot expire.
+      AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:176. Error Code: NotExpirable. Error Number: 6045. Error Message: This obligation cannot expire.
+     Error: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:176. Error Code: NotExpirable. Error Number: 6045. Error Message: This obligation cannot expire.
+      AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:176. Error Code: NotExpirable. Error Number: 6045. Error Message: This obligation cannot expire.
+      AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:176. Error Code: NotExpirable. Error Number: 6045. Error Message: This obligation cannot expire.
+     Error: AnchorError thrown in programs/ppv_escrow/src/state/milestone.rs:176. Error Code: NotExpirable. Error Number: 6045. Error Message: This obligation cannot expire.
+     AssertionError [ERR_ASSERTION]: Missing expected rejection.
+     AssertionError [ERR_ASSERTION]: Missing expected rejection.
+     AssertionError [ERR_ASSERTION]: Missing expected rejection.
+     AssertionError [ERR_ASSERTION]: Missing expected rejection.
+
+## A7 binary, sha256 d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7
+    ✔ pays each side what both signed, empties the vault and ends the agreement
+    ✔ [D1] needs the buyer and the seller of this agreement, each in its own place
+    ✔ [D2] both signatures are required by the runtime, not only by the client
+    ✔ [D3] works only while the agreement is disputed
+    ✔ [D4] divides exactly what is left, no more and no less
+    ✔ [D5] a side that gets nothing is a concession, which has its own instruction
+    ✔ [D6] each share goes to an account its owner holds
+    ✔ [D7] happens once, and nothing follows it
+    ✔ [D8] a division signed before a tranche was paid does not divide what is left after
+    ✔ a division includes approved money nobody paid out yet, so clients must pay it first
+    ✔ a bounty nobody was chosen for cannot reach a division
+    ✔ [D9] is part of what the seller accepts
+    ✔ [D10] is required for tranches, within bounds, and refused anywhere else
+    ✔ [D11] a tranche is delivered again at most as often as agreed
+    ✔ [D12] the seller has until the last second to deliver again, and not one more
+    ✔ [D13] the tranche returns to the buyer after that, never before, and once
+    ✔ [D14] a delivery the buyer has not answered never returns this way
+    ✔ [D15] each rejection starts its own window
+    ✔ [D16] a dispute opened within the window keeps the money in the vault (release)
+    ✔ [D16] a dispute opened within the window keeps the money in the vault (manual)
+    ✔ [D17] a lapsed tranche is no longer a reason to hold the others
+    ✔ [D18] a dispute opened too late does not take the lapsed tranche back from the buyer
+    ✔ [D25] a rejection after the review never returns the tranche (manual)
+    ✔ [D25] a rejection after the review never returns the tranche (evidence refused in time)
+    ✔ [D26] evidence the seller withdrew keeps the refund clock, whenever it did so (release)
+    ✔ [D26] the seller may answer such a rejection by delivering again or by a dispute (release)
+    ✔ [D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (release)
+    ✔ [D26] only this delivery's own withdrawn evidence counts (release)
+    ✔ [D26] another record's withdrawal cannot stand in for the evidence's own (release)
+    ✔ [D26] evidence the seller withdrew keeps the refund clock, whenever it did so (manual)
+    ✔ [D26] the seller may answer such a rejection by delivering again or by a dispute (manual)
+    ✔ [D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (manual)
+    ✔ [D26] only this delivery's own withdrawn evidence counts (manual)
+    ✔ [D26] another record's withdrawal cannot stand in for the evidence's own (manual)
+    ✔ [D26] half of the evidence is refused, not taken for a late rejection
+    ✔ [D25] refusing the evidence in time does not make up for rejecting the tranche late
+    ✔ [D27] tranches need a review of at least 72 hours, whatever the policy
+    ✔ the review is a limit on silence, not a waiting time: a buyer may approve at once
+    ✔ the seller can still give the tranche back at once
+    ✔ [D19] only the upgrade authority names the pause key, and never itself
+    ✔ [D20] only the pause key pauses, for at most 72 hours
+    ✔ [D21] refuses new agreements and deposits, to the last second, and then ends by itself
+    ✔ [D22] cannot be extended or chained, not even by a new key
+    ✔ [D23] the pause cannot be avoided by passing another account in its place
+    ✔ [D24] every way out of an existing agreement stays open
+  45 passing

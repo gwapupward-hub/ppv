@@ -235,3 +235,9 @@ No earlier review covers the changes it lists.
 [A3](21-amendment-A3.md) (MAEP), inventoried together in `MANIFEST-A3.sha256`.
 Neither is a re-freeze; the frozen target is still `e574c695…`. Both change
 custody code, so both need independent review before any new target.
+
+## Amendments A4 to A7 — PROPOSED
+
+[A4](22-amendment-A4.md), [A5](24-amendment-A5.md), [A6](25-amendment-A6.md) and, on
+2026-12-24, [A7](26-amendment-A7.md) (LB-06). None is a re-freeze; the frozen target is
+still `e574c695…`. All change custody code and need independent review.

@@ -1,4 +1,4 @@
-# Escrow recovery package (LB-04F, updated in LB-05)
+# Escrow recovery package (LB-04F, updated in LB-06)
 
 For use after an Escrow upgrade, when the new program turns out to be wrong. Nothing
 here has been deployed or authorized.
@@ -19,7 +19,7 @@ same source.
 | --- | --- |
 | Source | same commit as the candidate |
 | Build | `scripts/build-recovery.sh <output dir>`, which also runs the checks below |
-| Binary | 768,352 bytes, SHA-256 `9e61b0207cf09d010a9f6bb83526d41b345eed14bc8862b2960ba0c47f24c812` |
+| Binary | 769,776 bytes, SHA-256 `fdd75e5368c9a52eb2620db31978eac4d4710f730daaabdca710f1ac2f1a2332` |
 | Reproduced | by a GitHub-hosted runner, same bytes |
 | New powers | none: no authority, no switch, no way to move funds |
 

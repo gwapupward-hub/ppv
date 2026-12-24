@@ -49,7 +49,7 @@ multisigs.
 ### Finding: the upgrade would have failed after the full wait
 
 An upgrade run by a multisig is a call from another program, and Solana lets an
-account grow by only 10,240 bytes inside one. The candidate needs 203,912 more than
+account grow by only 10,240 bytes inside one. The candidate needs 205,336 more than
 devnet's Escrow. The earlier rehearsals missed this because their authority was a
 plain key.
 

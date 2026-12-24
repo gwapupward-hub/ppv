@@ -1,6 +1,6 @@
 # Legal-review brief: PPV Escrow
 
-Prepared 2026-12-23 for counsel. **Written by engineers. It is not legal advice, and no
+Prepared 2026-12-23 for counsel, updated 2026-12-24 for LB-06. **Written by engineers. It is not legal advice, and no
 lawyer has reviewed it.** It says what the software does and asks questions. No
 jurisdiction, operating entity or user base is assumed; we need those from the founder
 first. Nothing described here is live or holds real value.
@@ -25,7 +25,8 @@ first. Nothing described here is live or holds real value.
 | A seller who does not answer a rejection, made within the buyer's review, inside the agreed window (seven days by default) loses payment for that part, even for good work | seller |
 | A seller who misses the delivery deadline can be refunded away by anyone | seller |
 | Without the option above, a buyer who never answers leaves the money locked | seller |
-| A rejection sent after the review ended returns nothing; the money waits for the seller to act or agree | buyer |
+| A rejection sent after the review ended returns nothing; the money waits for the seller to act or agree. The exception: the seller took back its evidence and the buyer shows it | buyer |
+| A seller who takes back its evidence can no longer be paid for that delivery, and loses the part if it then does not answer a rejection | seller |
 | A dispute ends only if one side gives up everything or both sign a division. Otherwise the money stays locked, possibly for good | both |
 | The token's issuer can freeze the money | both |
 | Transactions cannot be reversed by PPV | both |

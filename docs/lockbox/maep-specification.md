@@ -42,7 +42,8 @@ and both happen before the money arrives (a bounty winner accepts before it can
 deliver).
 
 * **Review of at least 72 hours**, so nobody agrees by oversight to a review there
-  is no time to perform (approved, FD-LB-15).
+  is no time to perform (approved, FD-LB-15). Since LB-06 this also holds for every
+  milestone contract without a release.
 * **Delivery needs evidence**, under either policy: a proof the seller itself
   submitted to this agreement, not rejected, not withdrawn, not used before. It is
   bound to the tranche (or the whole agreement) and the submission number.
@@ -77,12 +78,21 @@ seven days and two redeliveries, **approved for qualification only**.
 * **Only a rejection within the agreed review starts this clock.** A buyer that rejects
   later, which is possible without a release or when the evidence is dead, gives the
   seller unlimited time to deliver again or dispute, and nobody can take the tranche
-  back. So a review of zero, or a few seconds, in practice cancels the refund. The SDK
-  refuses to propose zero; nothing refuses a very short one (FD-LB-26).
-* **A late rejection has two side effects.** The buyer loses its refund even if the seller
-  caused the delay, by withdrawing its evidence after the review or in its last seconds. And the tranche stays a
-  valid reason to dispute, for either party and for good, which holds every other tranche
-  that has not yet lapsed or fallen due.
+  back. Accepted by the founder on 2026-12-24 (FD-LB-24).
+* **Unless the seller withdrew the evidence** (LB-06, FD-LB-25). A rejection after the
+  review that presents this delivery's evidence, with its Core record revoked, counts as
+  made in time. It does not matter when the seller revoked it, or which policy applies.
+  The seller still has its whole window to answer. Evidence of another delivery, or
+  another record, is refused. The program does not look for the withdrawal itself: a
+  buyer that shows no evidence rejects late.
+* **Withdrawing cannot be repeated without end.** A delivery is rejected once, each
+  rejection starts one window, and the seller may deliver again at most `count` times.
+* **Every milestone contract needs a review of at least 72 hours** (LB-06, FD-LB-26),
+  under either policy. It limits silence, not approval: the buyer may approve at
+  once, and the seller be paid at once.
+* **A late rejection has a side effect.** The tranche stays a valid reason to dispute, for
+  either party and for good, which holds every other tranche that has not yet lapsed or
+  fallen due.
 * A dispute opened within the window holds the tranche, whichever tranche it names.
 * Bounds: 72 hours to 365 days, at most 10 redeliveries (FD-LB-20).
 * **This is the one refund that can follow a timely delivery.** The founder approved
@@ -175,7 +185,9 @@ The program cannot enforce these. A client that skips one exposes its user.
 5. **Build an acceptance only from a complete schedule**, with the count just read at
    `finalized`. Before finality a fork could replace tranches without changing the count.
 6. **"Reject" on a tranche means `reject_milestone`, within the review.** Send it with the
-   evidence rejection, in one transaction; one second late forfeits the refund. Rejecting only the evidence stops
+   evidence rejection, in one transaction; one second late forfeits the refund. If the review
+   has ended anyway, always present the delivery's evidence and its Core record: if the seller
+   withdrew it, that saves the refund, and nothing afterwards can. Rejecting only the evidence stops
    the payment but leaves the seller unable to deliver again.
 7. **Before anyone signs a split, show every approved tranche still unpaid**, and pay
    those and any tranche already due for release first, in the same transaction if
