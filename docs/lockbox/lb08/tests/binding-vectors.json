@@ -1,0 +1,948 @@
+[
+ {
+  "name": "base",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "78fe462a664462acf2b14633b58a5dd4c41a7734edad97b0d5ff881a80ce36be"
+ },
+ {
+  "name": "escrowProgram changed",
+  "terms": {
+   "escrowProgram": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "b62449e38cb3103530c8aacafb44b695b79e7a844e61b7e636a6a1d8d72e02ed"
+ },
+ {
+  "name": "commerceAgreement changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c20300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a09000000000002020000004af6c5b02f09601f0a2146d767bd86a98058a55cc7732fe32d538610d9ede536",
+  "commitment": "69b540ea2aeb0483822f12372678278a4de8607baaad85e02c7a08d502c1168b"
+ },
+ {
+  "name": "commerceVersion changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 4,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10400000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "f8565e74f537b347b7992c59e4b00f00a36d1fc66d348fcd09cd4026cae41c1e"
+ },
+ {
+  "name": "rulesVersion changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 2,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000002b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "a144fd53d0fc8c9f589db7d7ea748cde22c94a04027e8c00ce28b7577606d846"
+ },
+ {
+  "name": "buyer changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "721b2094148c292daaba4288ad3e1f2ce2e82820d583fa5e991fbce8cda53617"
+ },
+ {
+  "name": "seller changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a20606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "c6dff639e4e582a3ffc11077b6ae44bf95ccc56e5208b18b743606f4c80d4b2a"
+ },
+ {
+  "name": "tokenProgram changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0707070707070707070707070707070707070707070707070707070707070707",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10707070707070707070707070707070707070707070707070707070707070707d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "725734452aee20839add43a316f77790f79736f4c917e3cdcb36436a36782d68"
+ },
+ {
+  "name": "mint changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "e8a7600811dcf4191abe0502999c4b97bf10f8a785e3cd65b948669b321d1135"
+ },
+ {
+  "name": "amount changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "9999999",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d17f969800000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "c247e402f3fb989a0d60de1fbac029c478e67ac3b69f6fac930d4d7ad8ae514c"
+ },
+ {
+  "name": "agreementType changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 0,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000001010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "beceb7e0a51f272a1734f91e8882d355bd69cb1a0e401520d939e2dc940c07aa"
+ },
+ {
+  "name": "settlementPolicy changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 0,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000200010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "dc0d5732c719cee33dc6f6b197c607e11bc09631b2a64e845f3bcc7f65815693"
+ },
+ {
+  "name": "evidencePolicy changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 0,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201000080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "6cfd5f02ec3ee716b8a7960a14312ee6b7f090609327b24d7785dbea1f91d1dc"
+ },
+ {
+  "name": "disputePolicy changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 1,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010180234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "8dbfed4fd6a8a660351495833226f9ff3751c7732fa1802b1df255208360c382"
+ },
+ {
+  "name": "deliveryDeadline changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086401",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010081234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "a0f164794edb7e5ab160fb68e8d2ba86d34fb1c18f49b695024a95d2c28b5e3d"
+ },
+ {
+  "name": "graceSeconds changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3601",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000110e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "3abeec88e7b74c7fd8472b7d869f7f0eb1f7bf08e5755af456af2acb4ca74e97"
+ },
+ {
+  "name": "reviewSeconds changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259201",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000081f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "070639c60f7b8680e66ede6a565c083262c92dab94df292c54b82a7e22fbdd11"
+ },
+ {
+  "name": "redeliverySeconds changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604801",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000813a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "409144883e925c30d5f2a4caf7795ff0605e809deffe5e330b828a26af91772e"
+ },
+ {
+  "name": "redeliveryCount changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 3,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000302000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "789d38e55f98f48db8c3949a3de925d38c2f78e34f296b9b6350db229b97325c"
+ },
+ {
+  "name": "buyer and seller swapped",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "seller": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b9cab45a731b121e7d564fddd7ed51ee518022283b4710561fe5de089a186663",
+  "commitment": "ea4ee31bec06486893115ff11098dbb6bd714c8893853980e68329d84d057505"
+ },
+ {
+  "name": "milestones reordered",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000202000000b49dbeb3503671ed5416b2b56c11d70cc0df0d6901944438848aa6b6f12729d0",
+  "commitment": "1895414ea92b49df030005c0d6c3a34f1ca642f70138e43b5a5d0e6a593f957d"
+ },
+ {
+  "name": "milestone amount moved to the other, same total",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000001",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1499999",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a090000000000020200000097ab475a424d954e2274a108299f2c5be914f149bdcfb763559932814f4798d2",
+  "commitment": "6e8cc268d22f121a8a3ef592c3ccfb44f4b826cc927c21845c92ce13b00ccfa6"
+ },
+ {
+  "name": "milestone deadline changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172801",
+     "workHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a090000000000020200000030c8fa5690145515185fbe51bdfed17bfe5fc79d947d435ce0a8c5fe576ad721",
+  "commitment": "6272546f9145444041582f8a2ee9ea3cfcc1cfef0ce49eb70bffc06642c079e2"
+ },
+ {
+  "name": "milestone work changed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "amount": "1500000",
+     "deliveryDeadline": "1800172800",
+     "workHash": "2323232323232323232323232323232323232323232323232323232323232323"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a09000000000002020000003e56e77179746515c7b1fa465cd238e8a7df6b1f6a95cdc2fdbecf56903e7858",
+  "commitment": "62edc6119b5a6a4b0082d61d975493b116da78eb98268ba5233c2677a1dde352"
+ },
+ {
+  "name": "milestone removed",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": [
+    {
+     "amount": "1000000",
+     "deliveryDeadline": "1800086400",
+     "workHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   ]
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a0900000000000201000000989ae46b6e8b8fc5f5ec02cb42e6160888e7387afe035bed561e6afa98557287",
+  "commitment": "3c1640ba9367d28276b33047883247b040432969c9edf361a140a72a0c5c298b"
+ },
+ {
+  "name": "no milestones",
+  "terms": {
+   "escrowProgram": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+   "commerceAgreement": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "commerceVersion": 3,
+   "rulesVersion": 1,
+   "buyer": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+   "seller": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "tokenProgram": "0606060606060606060606060606060606060606060606060606060606060606",
+   "mint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+   "amount": "2500000",
+   "agreementType": 2,
+   "settlementPolicy": 1,
+   "evidencePolicy": 1,
+   "disputePolicy": 0,
+   "deliveryDeadline": "1800086400",
+   "graceSeconds": "3600",
+   "reviewSeconds": "259200",
+   "redeliverySeconds": "604800",
+   "redeliveryCount": 2,
+   "milestones": []
+  },
+  "preimage": "6772c2192cb65a9c7a01291c267a4d5ce89d4a31e0a1110f49d1beac308da9f3e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c10300000001b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10606060606060606060606060606060606060606060606060606060606060606d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1a0252600000000000201010080234b6b00000000100e00000000000080f4030000000000803a09000000000002000000001385101788515fc8a3129b6670d5b6db2086e8909fa3c781f3a2ab9cc3cd2f24",
+  "commitment": "caea7557b0467c30d68aeae0f0a8aefbfbdb9ad709e50702046725e7293946a4"
+ }
+]
