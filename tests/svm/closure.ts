@@ -10,7 +10,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import assert from "node:assert/strict";
 import { svmChain } from "../harness/litesvm";
-import { AMOUNT, DAY, errorCode, harness, REDELIVERY, TRANCHE, type Kind, type Options, type World } from "../harness/world";
+import { AMOUNT, DAY, errorCode, harness, MIN_REVIEW, REDELIVERY, TRANCHE, type Kind, type Options, type World } from "../harness/world";
 
 const MIN_WINDOW = 3 * DAY;
 const MAX_PAUSE = 3 * DAY;
@@ -205,7 +205,7 @@ describe("LB-05 the limit on redeliveries", () => {
   });
 
   it("[D10] is required for tranches, within bounds, and refused anywhere else", async () => {
-    const propose = (w: World, limit: typeof REDELIVERY) => () => w.propose("buyer", w.deadline, 0, 0, "manual", limit);
+    const propose = (w: World, limit: typeof REDELIVERY) => () => w.propose("buyer", w.deadline, 0, MIN_REVIEW, "manual", limit);
     const m = await h.open("milestone", { propose: false });
     for (const limit of [
       { seconds: 0, count: 0 },
@@ -349,11 +349,108 @@ describe("LB-05 the limit on redeliveries", () => {
     });
   }
 
-  it("[D25] nor does one of a tranche whose evidence the seller withdrew after the review", async () => {
-    const w = await funded("milestone", { release: true, review: 5 * DAY });
+  for (const release of [true, false]) {
+    const policy = release ? "release" : "manual";
+    const review = 5 * DAY;
+    /** Evidence withdrawn `when` seconds from the review's last one, and the clock now past the review. */
+    const withdrawn = async (when: number, options: Options = {}) => {
+      const w = await funded("milestone", { release, review, deadline: 60 * DAY, ...options });
+      await w.submitMilestone(0);
+      const due = (await h.now()) + review;
+      if (when > -review) at(due + when);
+      await w.revoke(0);
+      at(Math.max(due + 1, await h.now()));
+      return w;
+    };
+
+    it(`[D26] evidence the seller withdrew keeps the refund clock, whenever it did so (${policy})`, async () => {
+      for (const when of [-review, 0, 1, 300 * DAY]) {
+        const w = await withdrawn(when);
+        await w.rejectMilestone(0, undefined, 0);
+        const end = (await h.now()) + w.redelivery.seconds;
+        // The seller still has all of its window, to the last second.
+        at(end);
+        await refuses(w, () => w.expireMilestone(0), "DeadlineNotReached");
+        at(end + 1);
+        await refuses(w, () => w.submitMilestone(0), "RedeliveryWindowClosed");
+        await w.expireMilestone(0);
+        await holds(w, 0n, TRANCHE);
+      }
+    });
+
+    it(`[D26] the seller may answer such a rejection by delivering again or by a dispute (${policy})`, async () => {
+      const again = await withdrawn(1);
+      await again.rejectMilestone(0, undefined, 0);
+      const contested = await withdrawn(1);
+      await contested.rejectMilestone(0, undefined, 0);
+      await again.submitMilestone(0);
+      await again.approveMilestone(0);
+      await again.settleMilestone(0);
+      await holds(again, TRANCHE, 0n);
+      at((await h.now()) + contested.redelivery.seconds);
+      await contested.dispute("seller", release ? 0 : null);
+      at((await h.now()) + 365 * DAY);
+      await refuses(contested, () => contested.expireMilestone(0), "BadState");
+      await contested.split(TRANCHE, TRANCHE);
+    });
+
+    it(`[D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (${policy})`, async () => {
+      const w = await withdrawn(1);
+      await w.rejectMilestone(0, undefined, 0);
+      for (let delivery = 1; delivery <= REDELIVERY.count; delivery++) {
+        const evidence = Number((await w.account()).proofCount);
+        await w.submitMilestone(0);
+        await w.revoke(evidence);
+        at((await h.now()) + review + 1);
+        await w.rejectMilestone(0, undefined, evidence);
+        // A rejection is answered once: rejecting again cannot move the clock either.
+        await refuses(w, () => w.rejectMilestone(0, undefined, evidence), "MilestoneBadState");
+      }
+      const end = (await h.now()) + w.redelivery.seconds;
+      await refuses(w, () => w.submitMilestone(0), "RedeliveriesUsedUp");
+      at(end + 1);
+      await w.expireMilestone(0);
+      await holds(w, 0n, TRANCHE);
+    });
+
+    it(`[D26] only this delivery's own withdrawn evidence counts (${policy})`, async () => {
+      // Evidence 0 belongs to a delivery already answered, 1 to this one, 2 to the other tranche.
+      const w = await funded("milestone", { release, review, deadline: 60 * DAY });
+      await w.submitMilestone(0);
+      await w.revoke(0);
+      await w.rejectMilestone(0);
+      await w.submitMilestone(0);
+      await w.submitMilestone(1);
+      await w.revoke(2);
+      at((await h.now()) + review + 1);
+      for (const other of [0, 2]) await refuses(w, () => w.rejectMilestone(0, undefined, other), "EvidenceMismatch");
+      const standing = () => w.rejectMilestone(0, undefined, 1);
+      if (release) return refuses(w, standing, "ReviewEnded");
+      // Evidence that still stands: the buyer was simply late (FD-LB-24).
+      await standing();
+      at((await h.now()) + 365 * DAY);
+      await refuses(w, () => w.expireMilestone(0), "NotExpirable");
+    });
+
+    it(`[D26] another record's withdrawal cannot stand in for the evidence's own (${policy})`, async () => {
+      const w = await funded("milestone", { release, review, deadline: 60 * DAY });
+      await w.submitMilestone(0);
+      await w.submitMilestone(1);
+      await w.revoke(1);
+      at((await h.now()) + review + 1);
+      const builder = h.escrow.methods.rejectMilestone(1).accountsPartial({
+        signer: h.wallets.buyer.publicKey, agreement: w.agreement, milestone: w.milestone(0), evidence: w.proof(0), coreProof: w.coreProof(1),
+      });
+      await refuses(w, () => builder.signers([h.wallets.buyer]).rpc(), "CoreProofMismatch");
+    });
+  }
+
+  it("[D25] refusing the evidence in time does not make up for rejecting the tranche late", async () => {
+    // Refused by the buyer, not withdrawn by the seller: FD-LB-24, not FD-LB-25.
+    const w = await funded("milestone", { release: true, review: 5 * DAY, deadline: 60 * DAY });
     await w.submitMilestone(0);
+    await w.rejectProof(0);
     at((await h.now()) + 5 * DAY + 1);
-    await w.revoke(0);
     await w.rejectMilestone(0, undefined, 0);
     at((await h.now()) + 365 * DAY);
     await refuses(w, () => w.expireMilestone(0), "NotExpirable");
@@ -362,13 +459,33 @@ describe("LB-05 the limit on redeliveries", () => {
     await w.expireMilestone(1);
   });
 
-  it("[D25] with no review agreed, every rejection is late", async () => {
-    const w = await funded("milestone", { review: 0 });
-    await w.submitMilestone(0);
-    at((await h.now()) + 1);
-    await w.rejectMilestone(0);
-    at((await h.now()) + 365 * DAY);
-    await refuses(w, () => w.expireMilestone(0), "NotExpirable");
+  it("[D27] tranches need a review of at least 72 hours, whatever the policy", async () => {
+    for (const release of [false, true]) {
+      const w = await h.open("milestone", { propose: false, release });
+      for (const review of [0, 1, MIN_REVIEW - 1]) {
+        await refuses(w, () => w.propose("buyer", w.deadline, 0, review), "ReviewTooShort");
+      }
+      await w.propose("buyer", w.deadline, 0, MIN_REVIEW);
+    }
+    // An agreement without tranches and without a release has no refund clock to protect.
+    for (const kind of ["escrow", "bounty"] as const) {
+      const w = await h.open(kind, { propose: false });
+      await w.propose("buyer", w.deadline, 0, 0);
+    }
+  });
+
+  it("the review is a limit on silence, not a waiting time: a buyer may approve at once", async () => {
+    for (const release of [false, true]) {
+      const w = await funded("milestone", { release });
+      const start = await h.now();
+      for (const i of [0, 1]) {
+        await w.submitMilestone(i);
+        await w.approveMilestone(i);
+        await w.settleMilestone(i);
+      }
+      assert.equal(await h.now(), start, "no time passed");
+      await holds(w, AMOUNT, 0n);
+    }
   });
 
   it("the seller can still give the tranche back at once", async () => {

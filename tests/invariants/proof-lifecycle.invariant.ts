@@ -21,7 +21,7 @@
  */
 import * as anchor from "@coral-xyz/anchor";
 import { BN } from "@coral-xyz/anchor";
-import { redeliveryFor } from "./model";
+import { redeliveryFor, reviewFor } from "./model";
 import {
   createAssociatedTokenAccount,
   createMint,
@@ -332,7 +332,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       .signers([wallets.buyer])
       .rpc({ commitment: "confirmed" });
     await escrow.methods
-      .proposeTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, redeliveryFor(milestoneContract))
+      .proposeTerms(DEADLINE, new BN(0), reviewFor(milestoneContract), { manual: {} }, redeliveryFor(milestoneContract))
       .accounts({ buyer: creator, agreement })
       .signers([wallets.buyer])
       .rpc({ commitment: "confirmed" });
@@ -346,7 +346,7 @@ describe("PPV proof lifecycle invariants (F-06)", () => {
       }
     }
     await escrow.methods
-      .acceptTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, redeliveryFor(milestoneContract), new BN(AMOUNT.toString()), Array(32).fill(7), milestoneContract ? 2 : 0)
+      .acceptTerms(DEADLINE, new BN(0), reviewFor(milestoneContract), { manual: {} }, redeliveryFor(milestoneContract), new BN(AMOUNT.toString()), Array(32).fill(7), milestoneContract ? 2 : 0)
       .accounts({ signer: wallets.seller.publicKey, agreement })
       .signers([wallets.seller])
       .rpc({ commitment: "confirmed" });

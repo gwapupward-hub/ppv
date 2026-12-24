@@ -10,7 +10,8 @@ name: Qualify isolated candidate
 
 on:
   push:
-    branches: ["claude/lockbox-**"]
+    # The second is where LB-06 was built; both hold candidates, never a release.
+    branches: ["claude/lockbox-**", "gwap-emerald/zen-fermat-h6swn5"]
   workflow_dispatch:
 
 permissions:

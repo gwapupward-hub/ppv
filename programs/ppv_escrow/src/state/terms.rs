@@ -16,8 +16,10 @@ pub const TERMS_SCHEMA_VERSION: u8 = 1;
 /// is agreed. Without a bound, "never" could be written as a very large number.
 pub const MAX_HORIZON_SECONDS: i64 = 365 * 24 * 60 * 60;
 
-/// The shortest review that may end in a release. A buyer cannot agree, by
-/// oversight or by a client's default, to a review it has no time to perform.
+/// The shortest review that may end in a release, or that a tranche may have:
+/// there, only a rejection within the review leads back to a refund. A buyer
+/// cannot agree, by oversight or by a client's default, to a review it has no
+/// time to perform. It limits silence; an approval may come at any moment.
 pub const MIN_RELEASE_REVIEW_SECONDS: i64 = 72 * 60 * 60;
 
 /// The shortest time a seller has to answer a rejection. Without a floor, a
@@ -168,6 +170,7 @@ impl AgreementTerms {
         grace: i64,
         review: i64,
         policy: SettlementPolicy,
+        is_milestone_contract: bool,
         now: i64,
     ) -> Result<()> {
         require!(deadline > now && grace >= 0, EscrowError::InvalidDeadline);
@@ -176,7 +179,8 @@ impl AgreementTerms {
             EscrowError::InvalidDeadline
         );
         require!(
-            policy == SettlementPolicy::Manual || review >= MIN_RELEASE_REVIEW_SECONDS,
+            review >= MIN_RELEASE_REVIEW_SECONDS
+                || (policy == SettlementPolicy::Manual && !is_milestone_contract),
             EscrowError::ReviewTooShort
         );
         let end = deadline
@@ -296,8 +300,9 @@ mod tests {
 
     #[test]
     fn deadlines_are_bounded() {
-        let ok =
-            |d, g, r| AgreementTerms::require_valid(d, g, r, SettlementPolicy::Manual, NOW).is_ok();
+        let ok = |d, g, r| {
+            AgreementTerms::require_valid(d, g, r, SettlementPolicy::Manual, false, NOW).is_ok()
+        };
         assert!(ok(NOW + 1, 0, 0));
         assert!(ok(NOW + MAX_HORIZON_SECONDS, 0, MAX_HORIZON_SECONDS));
         assert!(!ok(NOW, 0, 0));
@@ -341,20 +346,21 @@ mod tests {
     }
 
     #[test]
-    fn a_release_needs_a_real_review_period() {
-        let ok = |review| {
-            AgreementTerms::require_valid(
-                NOW + 1,
-                0,
-                review,
-                SettlementPolicy::ReleaseAfterReview,
-                NOW,
-            )
-            .is_ok()
+    fn a_release_or_a_tranche_needs_a_real_review_period() {
+        let ok = |review, policy, tranches| {
+            AgreementTerms::require_valid(NOW + 1, 0, review, policy, tranches, NOW).is_ok()
         };
-        assert!(!ok(0));
-        assert!(!ok(MIN_RELEASE_REVIEW_SECONDS - 1));
-        assert!(ok(MIN_RELEASE_REVIEW_SECONDS));
+        use SettlementPolicy::{Manual, ReleaseAfterReview};
+        for (policy, tranches) in [
+            (ReleaseAfterReview, false),
+            (ReleaseAfterReview, true),
+            (Manual, true),
+        ] {
+            assert!(!ok(0, policy, tranches));
+            assert!(!ok(MIN_RELEASE_REVIEW_SECONDS - 1, policy, tranches));
+            assert!(ok(MIN_RELEASE_REVIEW_SECONDS, policy, tranches));
+        }
+        assert!(ok(0, Manual, false));
     }
 
     #[test]

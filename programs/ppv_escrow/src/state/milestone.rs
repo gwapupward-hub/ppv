@@ -41,7 +41,8 @@ pub struct Milestone {
     /// While `Pending` again: the buyer rejected after its review had ended. The
     /// seller's time to answer then never runs out, and nobody can take the
     /// tranche back. A buyer that stayed silent past the review it agreed to
-    /// must not be able to start a clock on the seller years later.
+    /// must not be able to start a clock on the seller years later. Never set when
+    /// the buyer shows that the seller withdrew the delivery's evidence.
     pub rejected_late: bool,
     pub reserved: [u8; 19],
 }

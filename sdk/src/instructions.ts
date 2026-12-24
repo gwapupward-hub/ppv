@@ -13,7 +13,7 @@ import {
   type Address,
 } from "./escrow/pdas.js";
 import { requireSupportedMint, type Cluster } from "./escrow/mints.js";
-import { SETTLEMENT_POLICIES, type RedeliveryLimit, type SettlementPolicy } from "./escrow/states.js";
+import { MIN_RELEASE_REVIEW_SECONDS, SETTLEMENT_POLICIES, type RedeliveryLimit, type SettlementPolicy } from "./escrow/states.js";
 import { anchorDiscriminator } from "./reputation/hashing.js";
 
 export const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
@@ -658,7 +658,14 @@ export function buildSubmitMilestoneEscrowInstruction(
   ]);
 }
 
-/** Names the submission it answers. Refused once that review has ended in a release. */
+/**
+ * Names the submission it answers. Refused once that review has ended in a release.
+ *
+ * After the review, always pass this delivery's `evidence` and `coreProof`. If the
+ * seller revoked that Core record, showing it is what starts the refund clock.
+ * Without them the rejection counts as late, for good, and the tranche never
+ * returns to the buyer by itself.
+ */
 export function buildRejectMilestoneEscrowInstruction(input: {
   programId: Address;
   signer: Address;
@@ -749,9 +756,9 @@ function redelivery(limit: RedeliveryLimit = { seconds: 0, count: 0 }): Uint8Arr
  * terms without one. It is never filled in for the caller, because the seller
  * signs it. `DEFAULT_REDELIVERY` is the value to offer first.
  *
- * With a redelivery window, `reviewSeconds` is required too: only a rejection
- * within the review ever returns a tranche, so a review of zero would cancel the
- * refund both parties are signing for.
+ * With a redelivery window, `reviewSeconds` must be at least
+ * `MIN_RELEASE_REVIEW_SECONDS`, or the program refuses the terms. The buyer may
+ * still approve at any moment.
  */
 export function buildProposeTermsEscrowInstruction(input: {
   programId: Address;
@@ -763,8 +770,8 @@ export function buildProposeTermsEscrowInstruction(input: {
   settlementPolicy?: SettlementPolicy;
   redelivery?: RedeliveryLimit;
 }): InstructionSpec {
-  if ((input.redelivery?.seconds ?? 0) > 0 && BigInt(input.reviewSeconds ?? 0n) <= 0n) {
-    throw new RangeError("a redelivery window needs reviewSeconds above zero");
+  if ((input.redelivery?.seconds ?? 0) > 0 && BigInt(input.reviewSeconds ?? 0n) < BigInt(MIN_RELEASE_REVIEW_SECONDS)) {
+    throw new RangeError("a redelivery window needs reviewSeconds of at least 72 hours");
   }
   return escrowInstruction(
     input.programId,

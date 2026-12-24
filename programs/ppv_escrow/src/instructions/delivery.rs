@@ -30,6 +30,7 @@ pub fn bind_delivery_evidence<'a, 'info>(
 }
 
 /// One delivery the buyer is answering.
+#[derive(Clone, Copy)]
 pub struct Delivery<'a> {
     pub agreement: &'a Pubkey,
     pub milestone: u32,
@@ -59,5 +60,32 @@ pub fn require_objection_open(
             &load_core_commitment(core)?,
         ),
         (Err(ended), _, _) => Err(ended),
+    }
+}
+
+/// A rejection after the review is late, and a late one starts no clock on the
+/// seller. It is not late when the buyer shows that the seller withdrew the
+/// evidence of this delivery, whenever that happened: the seller must not be able
+/// to end the buyer's way to a refund by taking back its own evidence.
+pub fn is_rejection_late(
+    terms: &AgreementTerms,
+    delivery: Delivery,
+    now: i64,
+    evidence: Option<&Proof>,
+    core_proof: &Option<UncheckedAccount>,
+) -> Result<bool> {
+    if now <= terms.review_deadline(delivery.delivered_at)? {
+        return Ok(false);
+    }
+    match (evidence, core_proof) {
+        (Some(proof), Some(core)) => Ok(!proof.is_withdrawn(
+            delivery.agreement,
+            delivery.milestone,
+            delivery.submission,
+            &load_core_commitment(core)?,
+        )?),
+        (Some(_), None) => err!(EscrowError::CoreProofRequired),
+        (None, Some(_)) => err!(EscrowError::EvidenceRequired),
+        (None, None) => Ok(true),
     }
 }

@@ -60,6 +60,7 @@ pub fn handle_propose_terms(
         grace_seconds,
         review_seconds,
         settlement_policy,
+        agreement.is_milestone_contract(),
         now,
     )?;
     redelivery.require_valid(agreement.is_milestone_contract())?;

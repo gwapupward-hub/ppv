@@ -217,13 +217,28 @@ impl Proof {
         review_deadline: i64,
         core: &CoreCommitment,
     ) -> Result<()> {
-        self.require_delivered(agreement_key, milestone, submission)?;
-        self.require_core_commitment(core)?;
+        let withdrawn = self.is_withdrawn(agreement_key, milestone, submission, core)?;
         require!(
-            self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked,
+            withdrawn || self.is_rejected_by(review_deadline),
             EscrowError::ReviewEnded
         );
         Ok(())
+    }
+
+    /// The seller took back the evidence this very delivery rests on. Only the
+    /// author of a `ppv_core` record can revoke it. Evidence of anything else is
+    /// refused rather than ignored, so a buyer that shows the wrong account
+    /// learns of it.
+    pub fn is_withdrawn(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+        core: &CoreCommitment,
+    ) -> Result<bool> {
+        self.require_delivered(agreement_key, milestone, submission)?;
+        self.require_core_commitment(core)?;
+        Ok(core.status == CoreProofStatus::Revoked)
     }
 
     /// A decision is made by the party who did *not* submit. Approving your own
@@ -666,5 +681,27 @@ mod tests {
         assert!(evidence
             .require_supports_release(&key, 1, 2, 100, &revoked)
             .is_err());
+    }
+
+    #[test]
+    fn only_the_revocation_of_this_deliverys_evidence_is_a_withdrawal() {
+        let key = Pubkey::new_unique();
+        let mut evidence = linked_proof(key, Pubkey::new_unique());
+        let live = commitment(&evidence, CoreProofStatus::Active);
+        let revoked = commitment(&evidence, CoreProofStatus::Revoked);
+        assert!(evidence.is_withdrawn(&key, 0, 0, &revoked).is_err());
+        evidence.record_delivery(1, 2);
+        assert!(evidence.is_withdrawn(&key, 1, 2, &revoked).unwrap());
+        assert!(evidence.is_withdrawn(&key, 1, 1, &revoked).is_err());
+        assert!(evidence.is_withdrawn(&key, 0, 2, &revoked).is_err());
+        assert!(evidence
+            .is_withdrawn(&Pubkey::new_unique(), 1, 2, &revoked)
+            .is_err());
+        let mut other = commitment(&evidence, CoreProofStatus::Revoked);
+        other.key = Pubkey::new_unique();
+        assert!(evidence.is_withdrawn(&key, 1, 2, &other).is_err());
+        // A refusal is the buyer's act, whenever it was made.
+        evidence.record_decision(ProofStatus::Rejected, Pubkey::new_unique(), 100);
+        assert!(!evidence.is_withdrawn(&key, 1, 2, &live).unwrap());
     }
 }

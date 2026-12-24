@@ -41,7 +41,7 @@ export const IMPLEMENTED_AGREEMENT_TYPES: readonly AgreementType[] = [
 export const SETTLEMENT_POLICIES = ["Manual", "ReleaseAfterReview"] as const;
 export type SettlementPolicy = (typeof SETTLEMENT_POLICIES)[number];
 
-/** The shortest review that may end in a release: 72 hours. */
+/** The shortest review the program accepts for a milestone contract, or for any release: 72 hours. */
 export const MIN_RELEASE_REVIEW_SECONDS = 72 * 60 * 60;
 
 /**

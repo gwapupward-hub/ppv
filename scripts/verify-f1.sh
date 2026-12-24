@@ -142,8 +142,13 @@ solana --url http://127.0.0.1:8899 airdrop 100 \
 
 anchor test --skip-build --skip-local-validator
 
-# The same binaries in process, where a 72-hour review can be waited out.
-npm run test:svm -- tests/svm/conditional.ts tests/svm/standoffs.ts
+# The same binaries in process, where a 72-hour review can be waited out. The list
+# is read from disk, so a new suite cannot be left out as closure.ts once was. The
+# randomized one belongs to scripts/verify-invariants.sh.
+mapfile -t suites < <(find tests/svm -name '*.ts' ! -name '*.invariant.ts' | sort)
+(( ${#suites[@]} > 0 )) || { echo "no in-process suites found" >&2; exit 1; }
+echo "In-process suites: ${suites[*]}"
+npm run test:svm -- "${suites[@]}"
 
 sha256sum target/idl/ppv_core.json target/idl/ppv_commerce.json target/idl/ppv_escrow.json
 echo "F1 local-validator verification passed"

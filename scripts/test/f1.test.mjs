@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
@@ -82,6 +83,22 @@ test("every program's identity file is restored by the F1 harness", () => {
   }
   // Anchor.toml carries both ids and is rewritten by `anchor keys sync` too.
   assert.match(F1, /^\s+Anchor\.toml$/m);
+});
+
+test("F1 runs every deterministic in-process suite there is", () => {
+  // LB-05's own suite was once missing from a list written by hand.
+  const selection = F1.match(/< <\((find tests\/svm .*)\)/)?.[1];
+  assert.ok(selection, "verify-f1.sh must read the suites from disk");
+  const selected = execFileSync("bash", ["-c", selection], { cwd: REPO, encoding: "utf8" }).trim().split("\n");
+  const expected = readdirSync(join(REPO, "tests", "svm"))
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".invariant.ts"))
+    .map((name) => `tests/svm/${name}`)
+    .sort();
+  assert.deepEqual(selected, expected);
+  for (const suite of ["closure", "conditional", "standoffs"]) assert.ok(selected.includes(`tests/svm/${suite}.ts`));
+  assert.match(F1, /npm run test:svm -- "\$\{suites\[@\]\}"/);
+  const ci = readFileSync(join(REPO, ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(ci, /npm run test:f1/, "CI must run the F1 gate");
 });
 
 test("F1 restores identities on every exit path and proves it", () => {

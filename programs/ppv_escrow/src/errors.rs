@@ -108,7 +108,7 @@ pub enum EscrowError {
     EvidenceAlreadyUsed,
     #[msg("This is not the evidence for the current submission")]
     EvidenceMismatch,
-    #[msg("A release needs a review period of at least 72 hours")]
+    #[msg("A release, or a tranche, needs a review period of at least 72 hours")]
     ReviewTooShort,
     #[msg("The parties did not agree to release after review")]
     ReleaseNotAuthorized,

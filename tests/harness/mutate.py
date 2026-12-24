@@ -19,6 +19,7 @@ IT = "instructions/terms.rs"
 P = "state/proof.rs"
 R = "instructions/release.rs"
 D = "instructions/open_dispute.rs"
+DE = "instructions/delivery.rs"
 SP = "instructions/split_dispute.rs"
 IP = "instructions/pause.rs"
 PS = "state/pause.rs"
@@ -89,7 +90,7 @@ MUTANTS = {
     "M25": ("instructions/open_dispute.rs", "terms.require_window_open(terms.delivery_deadline, Clock::get()?.unix_timestamp)?;", ""),
     "M26": (A, "|| (self.state == AgreementState::Disputed && self.state_changed_at > due_at)", ""),
     # LB-04A: delivery evidence, and payment after an unanswered review.
-    "C1": (T, "require!( policy == SettlementPolicy::Manual || review >= MIN_RELEASE_REVIEW_SECONDS, EscrowError::ReviewTooShort );", ""),
+    "C1": (T, "|| (policy == SettlementPolicy::Manual && !is_milestone_contract),", "|| !is_milestone_contract || policy != SettlementPolicy::Manual,"),
     "C2": (T, "&& policy == self.settlement_policy", ""),
     "C3": ("instructions/fund.rs", "|| terms.releases_after_review()", ""),
     "C4": (T, "require!( self.releases_after_review(), EscrowError::ReleaseNotAuthorized );", ""),
@@ -118,15 +119,15 @@ MUTANTS = {
     "C20b": (M, "MilestoneState::Pending if self.submission_count > 0 => Ok(None), _ => err!(EscrowError::NothingDelivered),", "_ => Ok(None),"),
     "C21": (D, "seeds = [ MILESTONE_SEED, agreement.key().as_ref(), &milestone.milestone_index.to_le_bytes() ], bump = milestone.bump,",
             "constraint = milestone.agreement != Pubkey::default(),"),
-    "C22": (IM, "require_objection_open( terms, delivery, now, ctx.accounts.evidence.as_deref().map(|p| &**p), &ctx.accounts.core_proof, )?;", "let _ = (terms, delivery);"),
+    "C22": (IM, "require_objection_open(terms, delivery, now, evidence, core_proof)?;", ""),
     "C23": (P, "&& self.delivered_submission == submission", "&& submission != 0"),
     "C24": (P, "&& self.delivered_milestone == milestone", "&& milestone != u32::MAX - 1"),
     "C25": (R, "ctx.accounts .agreement .require_tranche_undisputed(review_deadline)?;", ""),
     # LB-04A: objecting after the review to a delivery whose evidence is dead.
-    "C26": (P, "self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked", "review_deadline != i64::MIN && core.status == CoreProofStatus::Revoked"),
-    "C27": (P, "self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked", "self.is_rejected_by(review_deadline)"),
-    "C28a": (P, "self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked", "true || (review_deadline, core.status) == (0, CoreProofStatus::Active)"),
-    "C28b": (P, "self.is_rejected_by(review_deadline) || core.status == CoreProofStatus::Revoked", "self.is_rejected_by(i64::MAX) || review_deadline == 0 || core.status == CoreProofStatus::Revoked"),
+    "C26": (P, "withdrawn || self.is_rejected_by(review_deadline),", "review_deadline != i64::MIN && withdrawn,"),
+    "C27": (P, "withdrawn || self.is_rejected_by(review_deadline),", "(withdrawn && false) || self.is_rejected_by(review_deadline),"),
+    "C28a": (P, "withdrawn || self.is_rejected_by(review_deadline),", "true || withdrawn || self.is_rejected_by(review_deadline),"),
+    "C28b": (P, "withdrawn || self.is_rejected_by(review_deadline),", "withdrawn || review_deadline == 0 || self.is_rejected_by(i64::MAX),"),
     "C29": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "let _ = (agreement_key, milestone, submission); self.require_core_commitment(core)?;"),
     "C30": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "self.require_delivered(agreement_key, milestone, submission)?;"),
     # LB-05: a dispute both parties divide.
@@ -157,11 +158,20 @@ MUTANTS = {
     "D17": (D, "tranche.require_answerable(terms, now)?;", ""),
     "D18": (A, "|| (self.state == AgreementState::Disputed && self.state_changed_at > due_at)", ""),
     # LB-05: a rejection after the review starts no clock on the seller.
-    "D25a": ("instructions/milestone.rs", "late = now > terms.review_deadline(ctx.accounts.milestone.submitted_at)?;", "let _ = &mut late;"),
-    "D25b": ("instructions/milestone.rs", "late = now > terms.review_deadline(ctx.accounts.milestone.submitted_at)?;", "late = now >= terms.review_deadline(ctx.accounts.milestone.submitted_at)?;"),
+    "D25a": (IM, "late = is_rejection_late(terms, delivery, now, evidence, core_proof)?;", "let _ = (&mut late, is_rejection_late(terms, delivery, now, evidence, core_proof)?);"),
+    "D25b": (DE, "if now <= terms.review_deadline(delivery.delivered_at)? {", "if now < terms.review_deadline(delivery.delivered_at)? {"),
     "D25c": (M, "&& !self.rejected_late,", ","),
     "D25d": (M, "if self.rejected_late { return Ok(()); }", ""),
     "D25e": (M, "self.submitted_at = now; self.rejected_late = false;", "self.submitted_at = now;"),
+    # LB-06: a rejection is not late when the seller withdrew the evidence (FD-LB-25).
+    "D26a": (DE, "Ok(!proof.is_withdrawn(", "Ok(true || !proof.is_withdrawn("),
+    "D26b": (P, "Ok(core.status == CoreProofStatus::Revoked)", "Ok(core.status == CoreProofStatus::Revoked || self.status != ProofStatus::Rejected)"),
+    "D26c": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "let _ = (agreement_key, milestone, submission); self.require_core_commitment(core)?;"),
+    "D26d": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "self.require_delivered(agreement_key, milestone, submission)?;"),
+    "D25f": (P, "Ok(core.status == CoreProofStatus::Revoked)", "Ok(core.status == CoreProofStatus::Revoked || self.status == ProofStatus::Rejected)"),
+    # LB-06: a tranche needs a review of 72 hours under any policy (FD-LB-26).
+    "D27a": (T, "|| (policy == SettlementPolicy::Manual && !is_milestone_contract),", "|| policy == SettlementPolicy::Manual,"),
+    "D27b": (T, "review >= MIN_RELEASE_REVIEW_SECONDS", "review > MIN_RELEASE_REVIEW_SECONDS"),
     # LB-05: who may pause new business, for how long, and that it cannot be avoided.
     "D19a": (IP, "constraint = program_data.upgrade_authority_address == Some(upgrade_authority.key()) @ EscrowError::NotTheUpgradeAuthority,", "", 2),
     "D19b": (IP, "IngressPause::require_valid_authority(&authority, &set_by)?;", "", 2),
@@ -178,7 +188,7 @@ MUTANTS = {
 
 def test_tag(name):
     """The deterministic test that must fail when this guard is removed."""
-    return name.rstrip("abc")
+    return name.rstrip("abcdef")
 
 
 def main(tree, name):

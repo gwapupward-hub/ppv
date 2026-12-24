@@ -479,7 +479,7 @@ test("milestone creation derives the dense current-index PDA and exact u64 amoun
   );
 });
 
-test("terms with a redelivery window are not built without a review", () => {
+test("terms with a redelivery window are not built without a review of 72 hours", () => {
   const [buyer, agreement] = [Keypair.generate(), Keypair.generate()].map((k) => k.publicKey.toBase58());
   const propose = (reviewSeconds?: bigint) => () =>
     buildProposeTermsEscrowInstruction({
@@ -490,7 +490,6 @@ test("terms with a redelivery window are not built without a review", () => {
       redelivery: { seconds: 604_800, count: 2 },
       ...(reviewSeconds === undefined ? {} : { reviewSeconds }),
     });
-  assert.throws(propose(), /reviewSeconds above zero/);
-  assert.throws(propose(0n), /reviewSeconds above zero/);
-  assert.doesNotThrow(propose(1n));
+  for (const review of [undefined, 0n, 259_199n]) assert.throws(propose(review), /at least 72 hours/);
+  assert.doesNotThrow(propose(259_200n));
 });

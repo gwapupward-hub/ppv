@@ -8,7 +8,7 @@ import { assertInvariants } from "./assertions";
 import { executeAction, resolveAccounts, type SequenceWorld } from "./execute";
 import { agreementAddresses, milestoneAddress, AMOUNT, type Fixture, DEADLINE } from "./fixture";
 import type { EscrowModel } from "./model";
-import { applySuccess, emptyMilestones, predict, redeliveryFor, TERMINAL_STATES } from "./model";
+import { applySuccess, emptyMilestones, predict, redeliveryFor, reviewFor, TERMINAL_STATES } from "./model";
 import { snapshotProtocolState, type SnapshotContext } from "./snapshots";
 
 /**
@@ -190,7 +190,7 @@ export class InvariantRunner {
       .signers([fixture.buyer])
       .rpc({ commitment: "confirmed" });
     await fixture.escrow.methods
-      .proposeTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, redeliveryFor(flavour === "milestone"))
+      .proposeTerms(DEADLINE, new BN(0), reviewFor(flavour === "milestone"), { manual: {} }, redeliveryFor(flavour === "milestone"))
       .accounts({ buyer: fixture.buyer.publicKey, agreement: derived.agreement })
       .signers([fixture.buyer])
       .rpc({ commitment: "confirmed" });

@@ -1,5 +1,5 @@
 /**
- * LB-04A and LB-05 randomized properties. The model below is written from
+ * LB-04A to LB-06 randomized properties. The model below is written from
  * docs/lockbox/maep-specification.md, not from the program.
  *
  * The clock is part of the generated input: a run may wait to the last second
@@ -169,8 +169,9 @@ function apply(m: Model, a: Action, now: number): void {
       m.evidence.push({ refusedAt: null, withdrawn: false, used: true });
       break;
     case "approve": o.state = "approved"; m.owedToSeller += m.value; break;
-    case "reject":
-    case "rejectShowing": Object.assign(o, { state: "pending", rejectedAt: now, rejectedLate: now > due(m, o) }); break;
+    case "reject": Object.assign(o, { state: "pending", rejectedAt: now, rejectedLate: now > due(m, o) }); break;
+    // Not late, whenever it comes, when the buyer shows that the seller withdrew the evidence.
+    case "rejectShowing": Object.assign(o, { state: "pending", rejectedAt: now, rejectedLate: now > due(m, o) && !m.evidence[o.evidence!]!.withdrawn }); break;
     case "release":
     case "releaseOther": m.owedToSeller += m.value; // falls through
     case "settle": o.state = "paid"; m.seller += m.value; break;
@@ -264,12 +265,15 @@ const lateRejections = (...death: Action[]): Action[][] => {
   const start: Action[] = [deliver(0), ...death, { kind: "rejectShowing", index: 0 }, wait("windowOver")];
   return [[...start, { kind: "expire", index: 0 }], [...start, deliver(0)]];
 };
+/** The seller withdrew the evidence, so the same rejection does start that time. */
+const WITHDRAWN: Action[][] = [
+  ...lateRejections(wait("justDue"), { kind: "withdrawEvidence" }),
+  ...lateRejections(wait("lastSecond"), { kind: "withdrawEvidence" }, wait("justDue")),
+  [deliver(0), wait("justDue"), { kind: "withdrawEvidence" }, { kind: "rejectShowing", index: 0 }, wait("windowEnd"), { kind: "expire", index: 0 }],
+];
 const LATE = {
   manual: lateRejections(wait("justDue")),
-  release: [
-    ...lateRejections(wait("justDue"), { kind: "withdrawEvidence" }),
-    ...lateRejections({ kind: "refuseEvidence" }, wait("justDue")),
-  ],
+  release: lateRejections({ kind: "refuseEvidence" }, wait("justDue")),
 };
 
 /** An opening that rejects, or uses a second tranche, means nothing for a single payment. */
@@ -286,13 +290,13 @@ const general = {
 const scenario = fc.oneof(
   { weight: 6, arbitrary: fc.record({ ...general, type: fc.constantFrom<Kind>("escrow", "bounty"), opening: fc.constantFrom(...SINGLE) }) },
   { weight: 6, arbitrary: fc.record({ ...general, type: fc.constant<Kind>("milestone"), opening: fc.constantFrom(...OPENINGS) }) },
-  ...(["manual", "release"] as const).map((policy) => ({
+  ...([["manual", LATE.manual], ["release", LATE.release], ["manual", WITHDRAWN], ["release", WITHDRAWN]] as const).map(([policy, openings]) => ({
     weight: 1,
     arbitrary: fc.record({
       ...general,
       type: fc.constant<Kind>("milestone"),
       release: fc.constant(policy === "release"),
-      opening: fc.constantFrom(...LATE[policy]),
+      opening: fc.constantFrom(...openings),
     }),
   })),
 );
@@ -409,10 +413,12 @@ describe("LB-04A conditional settlement invariants", () => {
               if (["dispute", "split", "deliver", "expire"].includes(a.kind)) count(`refused:${a.kind}:${errorCode(error)}`);
               continue;
             }
+            const afterReview = (a.kind === "reject" || a.kind === "rejectShowing") && now > due(m, m.items[a.index]!);
             apply(m, a, now);
             count(`ok:${a.kind}${a.kind === "release" || a.kind === "split" ? `:${type}` : ""}`);
             if (again) count("ok:expire:rejected");
             if ((a.kind === "reject" || a.kind === "rejectShowing") && m.items[a.index]!.rejectedLate) count(`ok:reject:late:${policy}`);
+            if (afterReview && !m.items[(a as { index: number }).index]!.rejectedLate) count(`ok:reject:withdrawn:${policy}`);
             if (a.kind === "release" && m.disputedAt !== null) count("ok:release:despiteLateDispute");
             const b = await w.balances();
             assert.equal(b.vault, AMOUNT - m.seller - m.buyer, `S3 vault ${where}`);
@@ -436,7 +442,7 @@ describe("LB-04A conditional settlement invariants", () => {
       "refused:release:ReviewNotEnded", "refused:release:BadState", "refused:release:ReleaseNotAuthorized",
       "refused:release:EvidenceRejected", "refused:release:CoreProofRevoked", "refused:releaseOther",
       "refused:dispute:ReviewEnded", "refused:dispute:NothingDelivered", "refused:deliverBare", "refused:deliverUsed",
-      "ok:split:escrow", "ok:split:bounty", "ok:split:milestone", "ok:expire:rejected", "ok:reject:late:manual", "ok:reject:late:release", "refused:expire:late:manual", "refused:expire:late:release", "duringPause",
+      "ok:split:escrow", "ok:split:bounty", "ok:split:milestone", "ok:expire:rejected", "ok:reject:late:manual", "ok:reject:late:release", "ok:reject:withdrawn:manual", "ok:reject:withdrawn:release", "refused:expire:late:manual", "refused:expire:late:release", "duringPause",
       "refused:split:NotTheBuyer", "refused:split:NotTheSeller", "refused:split:SplitMismatch", "refused:split:BadState",
       "refused:deliver:RedeliveryWindowClosed", "refused:deliver:RedeliveriesUsedUp", "refused:dispute:RedeliveryWindowClosed",
       "refused:expire:DeadlineNotReached",

@@ -40,6 +40,8 @@ export type MilestoneModel = {
 
 /** What the harness agrees for every milestone contract. */
 export const REDELIVERY = { seconds: 604_800, count: 2 };
+/** The shortest review the program accepts for tranches; none for any other agreement. */
+export const reviewFor = (milestoneContract: boolean) => new BN(milestoneContract ? 72 * 3_600 : 0);
 /** The argument for `proposeTerms` and `acceptTerms`: zero for any other agreement. */
 export const redeliveryFor = (milestoneContract: boolean) =>
   milestoneContract

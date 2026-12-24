@@ -55,7 +55,7 @@ for mutant in "$@"; do
     C*) files=(tests/svm/conditional.ts) ;;
     D*) files=(tests/svm/closure.ts) ;;
   esac
-  tag=""; [[ "$mutant" == BASELINE ]] || tag="\\[${mutant%[a-e]}\\]"
+  tag=""; [[ "$mutant" == BASELINE ]] || tag="\\[${mutant%[a-f]}\\]"
   rc=0; suite "$tag" "$log" "${files[@]}" || rc=$?
   counts="$(grep -oE '[0-9]+ passing' "$log" | tail -1), $(grep -oE '[0-9]+ failing' "$log" | tail -1 || true)"
   reason=$(grep -m1 -E 'AssertionError|AnchorError|Error:' "$log" | sed 's/^ *//' | cut -c1-140 || true)

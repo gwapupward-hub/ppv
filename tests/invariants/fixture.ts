@@ -1,6 +1,6 @@
 import * as anchor from "@coral-xyz/anchor";
 import { BN } from "@coral-xyz/anchor";
-import { redeliveryFor } from "./model";
+import { redeliveryFor, reviewFor } from "./model";
 import {
   AccountLayout,
   createAccount,
@@ -277,7 +277,7 @@ export async function buildFixture(
     0,
   );
   await escrow.methods
-    .proposeTerms(DEADLINE, new BN(0), new BN(0), { manual: {} }, redeliveryFor(true))
+    .proposeTerms(DEADLINE, new BN(0), reviewFor(true), { manual: {} }, redeliveryFor(true))
     .accounts({ buyer: outsider.publicKey, agreement: unrelatedContract.agreement })
     .signers([outsider])
     .rpc({ commitment: "confirmed" });

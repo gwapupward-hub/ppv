@@ -591,7 +591,10 @@ export function submitMilestoneInstruction({
   );
 }
 
-/** Names the submission it answers. */
+/**
+ * Names the submission it answers. After the review, always pass `evidence` and
+ * `coreProof`: a rejection counts as late unless they show that the seller withdrew.
+ */
 export function rejectMilestoneInstruction({
   signerKey,
   agreement,
