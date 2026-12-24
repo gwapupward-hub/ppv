@@ -214,7 +214,12 @@ describe("LB-02 MAEP invariants", () => {
   const h = harness();
   const coverage = new Map<string, number>();
   const count = (name: string) => coverage.set(name, (coverage.get(name) ?? 0) + 1);
-  before(h.setup);
+  before(async () => {
+    // Agreements run side by side here, and the in-process chain retires its
+    // blockhash with every transaction, so they would fail before reaching the program.
+    assert.notEqual(process.env.PPV_CHAIN, "svm", "needs a validator: scripts/verify-invariants.sh");
+    await h.setup();
+  });
 
   async function step(w: World, m: Model, a: Action, late: boolean, where: string) {
     const expected = allowed(m, a, late);

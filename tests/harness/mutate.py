@@ -168,6 +168,7 @@ MUTANTS = {
     "D26b": (P, "Ok(core.status == CoreProofStatus::Revoked)", "Ok(core.status == CoreProofStatus::Revoked || self.status != ProofStatus::Rejected)"),
     "D26c": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "let _ = (agreement_key, milestone, submission); self.require_core_commitment(core)?;"),
     "D26d": (P, "self.require_delivered(agreement_key, milestone, submission)?; self.require_core_commitment(core)?;", "self.require_delivered(agreement_key, milestone, submission)?;"),
+    "D26e": (DE, "(Some(_), None) => err!(EscrowError::CoreProofRequired), (None, Some(_)) => err!(EscrowError::EvidenceRequired),", "(Some(_), None) | (None, Some(_)) => Ok(true),"),
     "D25f": (P, "Ok(core.status == CoreProofStatus::Revoked)", "Ok(core.status == CoreProofStatus::Revoked || self.status == ProofStatus::Rejected)"),
     # LB-06: a tranche needs a review of 72 hours under any policy (FD-LB-26).
     "D27a": (T, "|| (policy == SettlementPolicy::Manual && !is_milestone_contract),", "|| policy == SettlementPolicy::Manual,"),

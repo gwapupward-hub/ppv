@@ -445,6 +445,21 @@ describe("LB-05 the limit on redeliveries", () => {
     });
   }
 
+  it("[D26] half of the evidence is refused, not taken for a late rejection", async () => {
+    const w = await funded("milestone", { review: 5 * DAY });
+    await w.submitMilestone(0);
+    await w.revoke(0);
+    at((await h.now()) + 5 * DAY + 1);
+    const showing = (evidence: PublicKey | null, coreProof: PublicKey | null) => () =>
+      h.escrow.methods
+        .rejectMilestone(1)
+        .accountsPartial({ signer: h.wallets.buyer.publicKey, agreement: w.agreement, milestone: w.milestone(0), evidence, coreProof })
+        .signers([h.wallets.buyer])
+        .rpc();
+    await refuses(w, showing(w.proof(0), null), "CoreProofRequired");
+    await refuses(w, showing(null, w.coreProof(0)), "EvidenceRequired");
+  });
+
   it("[D25] refusing the evidence in time does not make up for rejecting the tranche late", async () => {
     // Refused by the buyer, not withdrawn by the seller: FD-LB-24, not FD-LB-25.
     const w = await funded("milestone", { release: true, review: 5 * DAY, deadline: 60 * DAY });
