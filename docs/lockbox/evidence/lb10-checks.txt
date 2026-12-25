@@ -1,0 +1,47 @@
+LB-10 checks, 2026-12-25. Local, invented records only. Full logs are in the private archive.
+
+PPV repository
+  MANIFEST-A7.sha256                                  205 of 205 match
+  programs sdk indexer scripts tests lock files       identical to 53d6e7a1f43afb87662353bfc2fd7f50d4973b9b
+
+Web candidates
+  LB-09, reviewed   68f2b5671f308fbe727265b2a467269dac53b9ac  tree 85129dbac2df3fe9922e8c735a0044ab6c985e94
+  LB-10, final      779c1aa7aa394ff700bb377b1214892a8a9a81a9  tree 6044306eae76d1eea3c42f7ee4d3a298260bdee3
+  Base              518d425bd4db8e4c9454d549414b0f402b465169
+
+LB-09 candidate, rebuilt from the delivered patch
+  tests                       736 run, 736 pass, 0 skipped
+  protections removed         96 of 96 noticed
+
+LB-10 candidate 779c1aa
+  tests                       762 run, 762 pass, 0 fail, 0 skipped
+  inbox tests                 97 of 97; 16 runs at once, 0 failures
+  protections removed         133 of 134 noticed; unchanged copies pass before and after
+    not noticed               login provider asked a second time under the lock
+  type check                  exit 0
+  lint                        0 errors, 29 warnings
+  production build            exit 0
+  storage runs                direct Redis, Redis over REST (local bridge), Postgres 16: same results
+  key recovery rehearsal      10 of 10 steps as expected, test keys
+
+Failures met on the way, and what they were
+  first removal run on 48cd7f2       121 of 127 noticed; tests added, then 127 of 127
+  one Postgres run                   account deletion refused as "busy": the test program held a lock too long.
+                                     Program corrected; all three storage types repeated
+  one inbox test, 2 of 16 under load the test asserted an older rule. Test corrected and confirmed by the reviewer
+
+Draft pull request gwapspot-web #361
+  dependency audit, code scanning    success
+  validate                           success
+  previews built                     none
+
+Separate review (AI session, not an external audit)
+  48cd7f2   GO WITH CONTROLS            3 medium, 4 low
+  32d2ff0   GO FOR NEXT QUALIFICATION   1 medium, 1 low, 1 note
+  779c1aa   GO FOR NEXT QUALIFICATION   1 low, open
+
+Not run
+  real login provider, hosted storage, scheduled call, platform logs, load, production data
+  full A7 program qualification (no program byte changed)
+
+Interviews held: 0 of 10
