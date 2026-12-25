@@ -19,7 +19,7 @@ They update [the LB-09 gates](../lb09/release-gates.md). Everything not listed i
 | Encryption, access, deletion on three storage types, local | passed |
 | Leftover texts: main causes prevented, cleanup built, one rare case left to a monthly report | passed, local |
 | Key recovery with test keys | passed, local |
-| Private archive in a repository | waits for the founder |
+| Private archive in a repository | done |
 | Hosted preview with a test login | **blocked** |
 | Retention for signed agreements | **undecided** (FD-LB-80) |
 | Legal review | not engaged |

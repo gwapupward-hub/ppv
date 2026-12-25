@@ -68,7 +68,7 @@ If fewer than six say yes by day 4, send ten more personal messages rather than 
 
 ## What to send back
 
-One line per person as in the LB-09 record: no name, no handle, no contract text. Keep notes on your own device until `ppv-security` exists. **They never go into this public repository.** I then count
+One line per person as in the LB-09 record: no name, no handle, no contract text. Keep notes on your own device; only the anonymous line goes to `ppv-security`. **They never go into this public repository.** I then count
 the four thresholds and update the price work. An AI may sort your notes; it may not invent or complete them.
 
 | Threshold | Needed | Measured |

@@ -1,12 +1,12 @@
 # LB-10: Trust
 
-2026-12-25. Baseline A7 (`53d6e7a`), unchanged. **Sprint: PARTIAL.** Interviews, the hosted test and the private repository are outstanding.
+2026-12-25. Baseline A7 (`53d6e7a`), unchanged. **Sprint: PARTIAL.** Interviews and the hosted test are outstanding.
 **PPV is not production-ready on either track. No verdict here allows a release.**
 
 | Question | Verdict | Why |
 | --- | --- | --- |
-| Confidential artifact preservation | **GO WITH CONTROLS** | every LB-09 file found, unchanged and sealed. It is in no repository yet; the founder's saved copy is the only lasting one |
-| Private repository readiness | **NO-GO** | not created: the connected app may not do it. The founder gets a form |
+| Confidential artifact preservation | **GO WITH CONTROLS** | every LB-09 file found, unchanged, and now in the private repository; read back, all checksums match. Keep a second copy outside GitHub |
+| Private repository readiness | **GO WITH CONTROLS** | created by the founder, private, filled. Branch protection needs a paid plan and was not bought. The founder still has to check who has access |
 | Security disclosure readiness | **GO WITH CONTROLS** | assessed and reviewed before anything was published. The branch must not deploy |
 | Hosted privacy qualification | **INCONCLUSIVE** | **blocked:** no test login exists, so no preview was made |
 | Automated cleanup qualification | **GO FOR NEXT QUALIFICATION** | passes locally with invented records. Switched off, no schedule |
@@ -21,7 +21,7 @@
 | --- | --- |
 | 1. Decision register | [founder-decision-register.md](founder-decision-register.md) |
 | 2. Artifact inventory and checksums | **private**, in the archive |
-| 3. Private repository report | **private**: blocked, waiting for the founder |
+| 3. Private repository report | **private** |
 | 4. A7 baseline | [baseline-verification.md](baseline-verification.md) |
 | 5. Disclosure assessment | **private**; outcome [below](#draft-pull-request) |
 | 6. Candidate report | **private**; totals [below](#privacy-work-in-numbers) |
@@ -82,16 +82,16 @@ A second AI session that wrote none of the code reviewed three versions. **It is
 that erase texts. The final version passed with one low fault open, the ignored option above. It also found that the first draft of the recruiting messages would have invited only people who
 have the problem. That is corrected.
 
-It could not check the hosted parts or the private repository, because neither exists.
+It could not check the hosted parts, which do not exist, or the private repository, which was created after the review.
 
 ## Findings by class
 
 | Class | Finding |
 | --- | --- |
-| Verified | A7 intact; LB-09 archive complete; privacy results above, local; no preview built |
+| Verified | A7 intact; LB-09 archive complete and stored privately; privacy results above, local; no preview built |
 | Inherited | A7 qualification; Track A runs without Escrow; gates not listed as changed |
 | Estimated | all commercial figures |
 | Inconclusive | demand; behaviour with the real login and hosted storage |
-| Blocked | private repository, hosted preview, ten interviews: each needs the founder |
+| Blocked | hosted preview, ten interviews: both need the founder |
 
 **A correction to LB-09** is in [release-gates.md](release-gates.md#steps-inside-ta-9).

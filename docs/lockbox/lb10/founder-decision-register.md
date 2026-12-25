@@ -7,7 +7,7 @@ written. Everything recorded there stands. Where the two differ, this one counts
 
 | Id | Decision | Status |
 | --- | --- | --- |
-| FD-LB-67 | Create the private repository `gwapupward-hub/ppv-security` and archive confidential work there | **waits for one click by the founder**: the connected app may not create repositories. Archive sealed and delivered |
+| FD-LB-67 | Create the private repository `gwapupward-hub/ppv-security` and archive confidential work there | **done** 2026-12-25: created by the founder, checked as private, archive uploaded and read back |
 | FD-LB-68 | Founder-led recruitment through GWAP Instagram, X, Telegram and business networks | [messages ready](customer-discovery-channels.md); **0 of 10 held** |
 | FD-LB-73 | Conditional 12-month default retention for *completed* agreements, with exceptions and legal review | [rule and command](retention-policy.md) ready, not active. **It cannot yet cover signed agreements**: see FD-LB-80 |
 | FD-LB-75 | Founder-controlled, redundant offline key recovery with tested restoration | rehearsed with test keys; no real key made |

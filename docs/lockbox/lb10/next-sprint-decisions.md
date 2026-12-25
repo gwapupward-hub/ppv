@@ -6,7 +6,7 @@ Nothing here is approved. Earlier open questions stay open in the [register](fou
 
 | Id | Question | Recommendation | If nothing is decided |
 | --- | --- | --- | --- |
-| **FD-LB-67** | Click "create" on the private repository form | yes, today | your saved files stay the only lasting copy |
+| **FD-LB-67** | Repository created and filled. Check that nobody else has access; buy branch protection? | check now; do not buy yet | history could be overwritten by mistake; the second copy covers that |
 | **FD-LB-68** | Send the ten first messages | yes, [this week](customer-discovery-channels.md) | demand stays unknown, and with it every product decision |
 | **FD-LB-81** | A configuration question, in the private disclosure report | yes | as described there |
 
@@ -31,7 +31,7 @@ Nothing here is approved. Earlier open questions stay open in the [register](fou
 
 ## Order
 
-1. FD-LB-67 and 81, then send the messages.
+1. FD-LB-81 and the access check, then send the messages.
 2. Test preview, while the interviews run.
 3. Read the interview result. **Then** decide on a release, a first product, or stopping.
 4. Escrow stays parked.
