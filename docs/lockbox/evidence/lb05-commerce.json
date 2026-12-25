@@ -1,0 +1,10 @@
+{
+ "run": "LB-05, 2026-12-23, local validator, Core and Commerce binaries 8690515e and 84994967 (unchanged since LB-03)",
+ "acceptance": {
+  "C01": "PASS",
+  "C02": "PASS",
+  "C03": "PASS",
+  "C04": "PASS",
+  "C05": "NOT_APPLICABLE_LOCALNET_PROGRAM_PRESENT"
+ }
+}

@@ -3,12 +3,16 @@ pub mod enums;
 #[cfg(test)]
 mod lifecycle_model;
 pub mod milestone;
+pub mod pause;
 pub mod proof;
+pub mod terms;
 
 pub use agreement::*;
 pub use enums::*;
 pub use milestone::*;
+pub use pause::*;
 pub use proof::*;
+pub use terms::*;
 
 #[cfg(test)]
 mod tests {
@@ -35,7 +39,7 @@ mod tests {
             + 8                   // state changed at
             + 4 * 2               // milestone count + settled count
             + 8 * 2               // milestone total + settled total
-            + 40; // reserved
+            + 32 + 8; // approved_evidence, expired_total
         assert_eq!(EscrowAgreement::INIT_SPACE, expected);
         // Phases 3 and 4 fit inside the original reserved block, so the account
         // stayed at 278 bytes. Phase 5 needed more than it had left and grew
@@ -55,7 +59,8 @@ mod tests {
             + 1                   // status
             + 8 * 2               // created + decided
             + 32                  // decided by
-            + 32; // reserved
+            + 4 * 2               // delivered milestone + submission
+            + 24; // reserved
         assert_eq!(Proof::INIT_SPACE, expected);
         // Was 215 while this account carried its own copy of the content and
         // metadata hashes. Unifying on ppv_core traded those 64 bytes for one

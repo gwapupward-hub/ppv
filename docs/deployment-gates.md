@@ -67,6 +67,11 @@ authorizes nothing, and it does not move the custody gate below.
 
 **CUSTODY GATE: CLOSED.**
 
+**P0 custody-release blocker, OF-ESC-01 (OPEN).** On a plain escrow or bounty the
+seller can `mark_completed` and `settle` without the buyer. No Escrow release,
+activation or value use is permitted while it is open. See
+[finality/of-esc-01-remediation-design.md](finality/of-esc-01-remediation-design.md).
+
 `ppv_escrow` holds value. It passes F0 and F1 like any other program in the
 workspace, and that authorizes nothing beyond a local validator.
 
@@ -220,11 +225,11 @@ Before any cluster deployment of `ppv_escrow`:
   corresponding negative test confirmed to fail, then restored.
 - Fuzzing of the state machine and the custody accounting. Partially met:
   `npm run test:invariants:release` is the `SECURITY_INVARIANTS_GREEN` gate and
-  attacks the ordinary-escrow custody path with randomized valid and invalid
-  instruction sequences, asserting `PPV-P1` … `PPV-P10` after every attempted
-  action. It covers `fund`, `mark_completed`, `settle` and `cancel` only;
-  disputes, refunds, milestones, bounties, proofs and cross-program composition
-  are still unfuzzed. See [property-testing.md](property-testing.md).
+  attacks ordinary escrow, milestone and bounty paths, including refunds and
+  disputes, with randomized valid and invalid instruction sequences, asserting
+  `PPV-P1` … `PPV-P10` after every attempted action. The proof lifecycle and
+  cross-program composition are still unfuzzed. See
+  [property-testing.md](property-testing.md).
 - ~~An upgrade authority held by a multisig separate from the non-custodial
   programs, so a compromise of one cannot reach the other.~~ **MET** (Sprint 4,
   RR-11). A dedicated Squads V4 2-of-3 exists on devnet:
@@ -252,7 +257,7 @@ Before any cluster deployment of `ppv_escrow`:
   and is never the verifier's default.
 - Legal review of the settlement and (once implemented) dispute paths.
 - The accepted limitations in [security-model.md](security-model.md) — stranded
-  donations, no refund, no expiry — either resolved or explicitly signed off.
+  donations, no expiry — either resolved or explicitly signed off.
 
 Invoices, milestones, disputes, refunds, fees, and mainnet value transfer remain
 outside this release. Passing the Foundation gates does not approve custody.

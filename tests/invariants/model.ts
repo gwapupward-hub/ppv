@@ -1,3 +1,4 @@
+import { BN } from "@coral-xyz/anchor";
 import type { PublicKey } from "@solana/web3.js";
 
 import type { AgreementFlavour, GeneratedAction, MilestoneRef } from "./actions";
@@ -21,6 +22,7 @@ export type EscrowModelState =
   | "open"
   | "funded"
   | "completed"
+  | "approved"
   | "settled"
   | "cancelled"
   | "disputed"
@@ -32,7 +34,19 @@ export type MilestoneModelState = "absent" | "pending" | "submitted" | "approved
 export type MilestoneModel = {
   state: MilestoneModelState;
   allocation: bigint;
+  /** How often it was delivered: the first time, and again after a rejection. */
+  deliveries: number;
 };
+
+/** What the harness agrees for every milestone contract. */
+export const REDELIVERY = { seconds: 604_800, count: 2 };
+/** The shortest review the program accepts for tranches; none for any other agreement. */
+export const reviewFor = (milestoneContract: boolean) => new BN(milestoneContract ? 72 * 3_600 : 0);
+/** The argument for `proposeTerms` and `acceptTerms`: zero for any other agreement. */
+export const redeliveryFor = (milestoneContract: boolean) =>
+  milestoneContract
+    ? { seconds: new BN(REDELIVERY.seconds), count: REDELIVERY.count }
+    : { seconds: new BN(0), count: 0 };
 
 export type EscrowModel = {
   flavour: AgreementFlavour;
@@ -87,7 +101,9 @@ export const LEGAL_EDGES: ReadonlyArray<readonly [EscrowModelState, EscrowModelS
   ["open", "funded"],
   ["open", "cancelled"],
   ["funded", "completed"],
-  ["completed", "settled"],
+  ["completed", "approved"],
+  ["approved", "settled"],
+  ["approved", "refunded"],
   // A milestone contract settles when its last tranche is released, straight
   // from `funded`: it never passes through `completed`.
   ["funded", "settled"],
@@ -117,8 +133,8 @@ function no(reason: string): Prediction {
 
 export function emptyMilestones(): [MilestoneModel, MilestoneModel] {
   return [
-    { state: "absent", allocation: 0n },
-    { state: "absent", allocation: 0n },
+    { state: "absent", allocation: 0n, deliveries: 0 },
+    { state: "absent", allocation: 0n, deliveries: 0 },
   ];
 }
 
@@ -154,18 +170,21 @@ function custodyAccountsAreCanonical(action: GeneratedAction): Prediction | null
  *     the agreement's mint. A milestone contract must be fully scheduled.
  *   * `mark_completed` is the seller's, from `Funded`, and never for a
  *     milestone contract.
- *   * `settle` is either party's, from `Completed`, crediting a token account
+ *   * `approve_settlement` is the buyer's, from `Completed`, once.
+ *   * `settle` is either party's, from `Approved`, crediting a token account
  *     the *seller* owns (PPV-P4).
  *   * `cancel` is the buyer's, from `Open`, and moves nothing.
- *   * `refund` is the seller's, from `Funded` or `Completed`, crediting the
- *     *buyer* (PPV-D4).
- *   * `open_dispute` is either party's, from `Funded` or `Completed`.
+ *   * `refund` is the seller's, from `Funded`, `Completed` or `Approved`,
+ *     crediting the *buyer* (PPV-D4).
+ *   * `open_dispute` is either party's, from `Funded` or `Completed`. An
+ *     approval is final.
  *   * `resolve_dispute` is either party's, from `Disputed`, crediting the
  *     *other* party (PPV-D2, PPV-D5).
  *   * milestone scheduling is the buyer's, from `Open`, milestone contracts
  *     only, and may never over-promise the escrow (PPV-M1).
  *   * a tranche is submitted by the seller, decided by the buyer, and released
- *     to the seller once (PPV-M3, PPV-M4), only while `Funded`.
+ *     to the seller once (PPV-M3, PPV-M4), while `Funded`; an already approved
+ *     tranche can also be released while `Disputed`.
  *   * a bounty's winner is named by the sponsor, once, and never replaced
  *     (PPV-B1). Every payee-dependent action needs one to exist.
  *
@@ -225,10 +244,21 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
       return OK;
     }
 
-    case "settle": {
+    case "approveSettlement": {
       if (!model.payeeAssigned) return no("the agreement has no payee yet");
       if (model.state !== "completed") {
-        return no(`settlement requires state completed, model is ${model.state}`);
+        return no(`approval requires state completed, model is ${model.state}`);
+      }
+      if (action.actor !== "buyer") {
+        return no(`only the buyer may approve, actor is ${action.actor}`);
+      }
+      return OK;
+    }
+
+    case "settle": {
+      if (!model.payeeAssigned) return no("the agreement has no payee yet");
+      if (model.state !== "approved") {
+        return no(`settlement requires state approved, model is ${model.state}`);
       }
       if (action.actor !== "buyer" && action.actor !== "seller") {
         return no(`only a party may settle, actor is ${action.actor}`);
@@ -258,7 +288,11 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
       // over the seller's objection has to dispute, which is why this is a
       // separate instruction rather than a branch of one.
       if (!model.payeeAssigned) return no("the agreement has no payee yet");
-      if (model.state !== "funded" && model.state !== "completed") {
+      if (
+        model.state !== "funded" &&
+        model.state !== "completed" &&
+        model.state !== "approved"
+      ) {
         return no(`a refund requires escrowed money, model is ${model.state}`);
       }
       if (action.actor !== "seller") {
@@ -346,8 +380,10 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
         return no(`only a milestone contract has tranches, this is a ${model.flavour}`);
       }
       // Tranche work happens against escrowed money and stops for anything
-      // else: a disputed, refunded or settled contract releases nothing.
-      if (model.state !== "funded") {
+      // else. The one exception: a release the buyer already approved.
+      const approvedRelease =
+        action.kind === "settleMilestone" && model.state === "disputed";
+      if (model.state !== "funded" && !approvedRelease) {
         return no(`tranche work requires state funded, model is ${model.state}`);
       }
       const slot = slotOf(accounts.milestone);
@@ -365,6 +401,9 @@ export function predict(model: EscrowModel, action: GeneratedAction): Prediction
         }
         if (milestone.state !== "pending") {
           return no(`tranche ${slot} is ${milestone.state}, not pending`);
+        }
+        if (milestone.deliveries > REDELIVERY.count) {
+          return no(`tranche ${slot} was already delivered again ${REDELIVERY.count} times`);
         }
         return OK;
       }
@@ -451,6 +490,8 @@ export function applySuccess(model: EscrowModel, action: GeneratedAction): Escro
       };
     case "complete":
       return { ...model, state: "completed" };
+    case "approveSettlement":
+      return { ...model, state: "approved" };
     case "settle":
       return paid(model, "settled", "seller", model.amount - model.releasedTotal);
     case "cancel":
@@ -476,7 +517,7 @@ export function applySuccess(model: EscrowModel, action: GeneratedAction): Escro
       const slot = model.milestones.findIndex((milestone) => milestone.state === "absent");
       const allocation = allocationFor(action, slot);
       const milestones = [...model.milestones] as [MilestoneModel, MilestoneModel];
-      milestones[slot] = { state: "pending", allocation };
+      milestones[slot] = { state: "pending", allocation, deliveries: 0 };
       return { ...model, milestones, milestoneTotal: model.milestoneTotal + allocation };
     }
     case "submitMilestone":
@@ -522,7 +563,8 @@ function withMilestone(
 ): EscrowModel {
   const slot = slotOf(action.accounts.milestone) as 0 | 1;
   const milestones = [...model.milestones] as [MilestoneModel, MilestoneModel];
-  milestones[slot] = { ...milestones[slot], state };
+  const deliveries = milestones[slot].deliveries + (state === "submitted" ? 1 : 0);
+  milestones[slot] = { ...milestones[slot], state, deliveries };
   return { ...model, milestones };
 }
 

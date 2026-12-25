@@ -23,6 +23,7 @@
     "test:invariants:release": "PPV_INVARIANT_TIER=release ./scripts/verify-invariants.sh",
     "test:invariants:seed": "PPV_INVARIANT_TIER=seed ./scripts/verify-invariants.sh",
     "test:release": "node --test scripts/test/*.test.mjs",
+    "test:svm": "PPV_CHAIN=svm node --import tsx ./node_modules/mocha/bin/mocha.js --no-config --timeout 600000",
     "test:sdk": "npm run test --workspace @gwap/ppv-sdk",
     "typecheck": "npm run typecheck --workspace @gwap/ppv-sdk && npm run build:sdk && npm run typecheck --workspace @gwap/ppv-indexer && npm run build:indexer && tsc --noEmit -p tsconfig.json && tsc --noEmit -p scripts/tsconfig.json",
     "verify:custody-preflight": "npm run build:sdk --silent && node scripts/devnet-escrow-custody.mjs",
@@ -31,12 +32,14 @@
   },
   "devDependencies": {
     "@coral-xyz/anchor": "0.30.1",
+    "@solana/kit": "8.7.0",
     "@solana/spl-token": "^0.4.9",
     "@solana/web3.js": "1.95.8",
     "@sqds/multisig": "2.1.4",
     "@types/mocha": "10.0.10",
     "@types/node": "22.10.2",
     "fast-check": "3.23.2",
+    "litesvm": "1.6.5",
     "mocha": "12.0.2",
     "tsx": "4.23.15",
     "typescript": "5.7.3"

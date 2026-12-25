@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 /**
  * The permanent PPV protocol identities.
  *
@@ -150,11 +152,31 @@ export const UPGRADEABLE_LOADER_ID = "BPFLoaderUpgradeab1e1111111111111111111111
  */
 export const MIN_SQUADS_THRESHOLD = 2;
 
-export const REQUIRED_TOOLCHAIN = Object.freeze({
+const pins = Object.fromEntries(
+  readFileSync(new URL("../toolchain.env", import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("PPV_"))
+    .map((line) => line.split("=")),
+);
+
+/** What built every SBPF v0 release. Evidence recovery still rebuilds those. */
+export const V0_RELEASE_TOOLCHAIN = Object.freeze({
   anchor: "0.30.1",
   solana: "1.18.17",
   rustHost: "1.85.1",
-  rustAnchorBuild: "1.79.0",
-  idlNightly: "nightly-2024-06-15",
+  rustSbf: "1.75.0",
+});
+
+/** Read from scripts/toolchain.env, the one place these are pinned. */
+export const REQUIRED_TOOLCHAIN = Object.freeze({
+  anchor: pins.PPV_ANCHOR_VERSION,
+  solana: pins.PPV_AGAVE_VERSION,
+  cargoBuildSbf: pins.PPV_CARGO_BUILD_SBF_VERSION,
+  platformTools: pins.PPV_PLATFORM_TOOLS,
+  rustSbf: pins.PPV_SBF_RUSTC,
+  sbpf: pins.PPV_SBPF_ARCH,
+  rustHost: pins.PPV_HOST_RUST,
+  rustAnchorBuild: pins.PPV_ANCHOR_BUILD_RUST,
+  idlNightly: pins.PPV_IDL_NIGHTLY,
   nodeMajor: 22,
 });

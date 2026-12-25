@@ -1,0 +1,63 @@
+# SBPF v3 regression, 2026-12-22. One line per gate: exit code, seconds, commit, modified tracked files.
+# Program source, lockfiles and build scripts are identical at ec8e1e8, 94c5aa1 and 0584007.
+# 0584007 adds tests/harness/confirmed-reads.cjs. Gates use throwaway program ids, so the
+# binaries they run differ from the hashed candidate only by those ids.
+
+f1 rc=1 secs=631 head=ec8e1e8 dirty=0
+mut-host rc=0 secs=147 head=94c5aa1 dirty=0
+release-20260912 rc=0 secs=1214 head=ec8e1e8 dirty=0
+release-20260914 rc=0 secs=1225 head=ec8e1e8 dirty=0
+release-20260915 rc=1 secs=385 head=ec8e1e8 dirty=0
+release-20260913 rc=0 secs=1309 head=ec8e1e8 dirty=0
+release-20260916 rc=0 secs=1380 head=ec8e1e8 dirty=0
+inv-pr rc=0 secs=2884 head=ec8e1e8 dirty=0
+f1-rerun rc=0 secs=1143 head=94c5aa1 dirty=0
+release-20260913 rc=0 secs=1127 head=0584007 dirty=0
+release-20260915 rc=0 secs=1146 head=0584007 dirty=0
+release-20260914 rc=0 secs=1082 head=0584007 dirty=0
+release-20260912 rc=0 secs=1075 head=0584007 dirty=0
+f1-final rc=0 secs=611 head=0584007 dirty=0
+mut-property rc=0 secs=3221 head=0584007 dirty=0
+release-20260916 rc=0 secs=1046 head=0584007 dirty=0
+
+# operations
+gate-release-20260912:  run total: 3474 operations attempted
+gate-release-20260913:  run total: 3410 operations attempted
+gate-release-20260914:  run total: 3690 operations attempted
+gate-release-20260915:  run total: 3726 operations attempted
+gate-release-20260916:  run total: 3610 operations attempted
+gate-inv-pr:  run total: 3763 operations attempted
+
+# F1 at 0584007:  162 passing (9m)
+
+# first run of release-20260915 at ec8e1e8 (failed)
+      AssertionError [ERR_ASSERTION]: E3 vault seed 20260915 scenario 51 bounty {"kind":"settle"} late=false model={"type":"bounty","state":"approved","assigned":true,"accepted":true,"tranches":[{"state":"pending","submissions":0},{"state":"pending","submissions":0}],"seller":"0","buyer":"0","authorized":"1000000"}
+
+# replays with slot recording
+== 20260915
+    ✔ holds E1 … E5 (seed 20260915) (183941ms)
+DIAG reads 545 behind 0 hooked 2192
+  1 passing (3m)
+== 20260916
+    ✔ holds E1 … E5 (seed 20260916) (188232ms)
+DIAG reads 653 behind 0 hooked 2349
+  1 passing (3m)
+== 20260912
+    ✔ holds E1 … E5 (seed 20260912) (204920ms)
+DIAG reads 609 behind 0 hooked 2285
+  1 passing (3m)
+== 20260913
+    ✔ holds E1 … E5 (seed 20260913) (189937ms)
+DIAG reads 628 behind 0 hooked 2295
+  1 passing (3m)
+== 20260914
+    ✔ holds E1 … E5 (seed 20260914) (170652ms)
+DIAG reads 570 behind 0 hooked 2235
+  1 passing (3m)
+== 20260915
+    ✔ holds E1 … E5 (seed 20260915) (171627ms)
+DIAG reads 545 behind 0 hooked 2192
+  1 passing (3m)
+
+# Commerce localnet
+commerce-localnet web=2c78155 deploy+integration rc=0 harness rc=0   10 passing (3s)

@@ -51,30 +51,22 @@ MUTATIONS = {
         require!(
             matches!(
                 self.state,
-                AgreementState::Funded | AgreementState::Completed
-            ),
-            EscrowError::BadState
-        );
-        Ok(())
-    }
-
-    pub fn record_disputed""",
+                AgreementState::Funded | AgreementState::Completed""",
         """        require!(
             matches!(
                 self.state,
-                AgreementState::Funded | AgreementState::Completed
-            ),
-            EscrowError::BadState
-        );
-        Ok(())
-    }
-
-    pub fn record_disputed""",
+                AgreementState::Funded | AgreementState::Completed""",
     ),
     # Custody: the vault may pay out more than it ever took in.
     "custody": (
         AGREEMENT,
-        "        require!(total <= self.amount, EscrowError::CustodyMismatch);\n        self.settled_total = total;",
+        """        require!(
+            total
+                .checked_add(self.expired_total)
+                .is_some_and(|gone| gone <= self.amount),
+            EscrowError::CustodyMismatch
+        );
+        self.settled_total = total;""",
         "        self.settled_total = total;",
     ),
     # Destination binding: a party may concede a dispute to itself, which is
@@ -142,17 +134,20 @@ MUTATIONS = {
 """,
         "",
     ),
-    # State machine: settlement no longer requires completion.
+    # State machine: settlement requires neither completion nor the buyer's
+    # approval (OF-ESC-01).
     "state-machine": (
         AGREEMENT,
         """        require!(
-            self.state == AgreementState::Completed,
+            self.state != AgreementState::Completed,
+            EscrowError::SettlementNotApproved
+        );
+        require!(
+            self.state == AgreementState::Approved,
             EscrowError::BadState
         );
-        Ok(())
-    }""",
-        """        Ok(())
-    }""",
+""",
+        "",
     ),
 }
 
@@ -188,7 +183,7 @@ declare -A DESCRIPTION=(
   [terminal]="Settled no longer reports itself terminal"
   [identity]="the default address counts as a party when no payee is assigned"
   [milestone]="a milestone schedule may promise more than the escrow holds"
-  [state-machine]="settlement no longer requires Completed"
+  [state-machine]="settlement no longer requires completion or approval"
   [core-revocation]="a settlement may cite a revoked ppv_core commitment"
   [core-revocation-inverted]="only a revoked ppv_core commitment may back a payout"
   [core-proof-binding]="any ppv_core record may stand in for this proof's commitment"

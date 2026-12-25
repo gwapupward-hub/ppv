@@ -1,0 +1,137 @@
+# Guard mutants on SBPF v3 at ec8e1e8 tests. BASELINE is the unmodified control.
+BASELINE CLEAN 62 passing 0 failing | 
+G1 CAUGHT 0 passing 2 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G3 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G5 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G7 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G9 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G11 CAUGHT 0 passing 1 failing | Error: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:397. Error Code: BadState. Error Number: 6007. Error Message: EscrowAgreement is not in 
+G13a CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G13c CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G15 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M2 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M4 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M6 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M8 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M10 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M12 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M14 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M16 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M18 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M19b CAUGHT 1 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M21 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M23 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M27 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+M26 CAUGHT 0 passing 1 failing | Error: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:310. Error Code: BadState. Error Number: 6007. Error Message: EscrowAgreement is not in 
+G2 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G4 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: AnchorError thrown in programs/ppv_escrow/src/state/agreement.rs:255. Error Code: BadState. Error Number: 6007. Error Message: E
+G6 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G8 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G10 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G12 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G13b CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+G14 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M1 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M3 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M5 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M7 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M9 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M11 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M13 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M15 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M17 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M19a CAUGHT 0 passing 2 failing | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+M20 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M22 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M24 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+M25 CAUGHT 0 passing 1 failing | AssertionError [ERR_ASSERTION]: Missing expected rejection.
+
+# Host mutants at 94c5aa1
+MUTATION_QUALIFICATION_PASSED (10 mutations, all detected)
+
+# Property mutants at 0584007
+### milestone-double-release
+
+- defect: an already-settled tranche may be released again
+- class: milestone lifecycle finality (PPV-M3)
+- detected by the randomized property suite: yes
+- seed: 20260912
+- agreement type: milestone
+- first violated invariant: PPV-MODEL
+- minimized sequence:
+
+```
+createMilestone(buyer) [amount=planned]
+createMilestone(buyer) [amount=planned]
+fund(buyer) [canonical]
+submitMilestone(seller) [milestone=second]
+approveMilestone(buyer) [milestone=second]
+settleMilestone(seller) [milestone=second]
+settleMilestone(seller) [milestone=second]
+approveSettlement(seller) [canonical]
+```
+
+### milestone-recipient
+
+- defect: a tranche may be paid to any account of the right mint
+- class: destination binding (PPV-M4 / PPV-P4)
+- detected by the randomized property suite: yes
+- seed: 20260912
+- agreement type: milestone
+- first violated invariant: PPV-MODEL
+- minimized sequence:
+
+```
+createMilestone(buyer) [amount=planned]
+createMilestone(buyer) [amount=planned]
+fund(buyer) [canonical]
+submitMilestone(seller) [canonical]
+approveMilestone(buyer) [canonical]
+settleMilestone(seller) [destination=outsider]
+rejectMilestone(attacker) [canonical]
+createMilestone(buyer) [amount=planned]
+```
+
+### milestone-overpay
+
+- defect: a tranche pays out everything the vault still owes
+- class: custody conservation (PPV-P1 / PPV-M2)
+- detected by the randomized property suite: yes
+- seed: 20260912
+- agreement type: milestone
+- first violated invariant: PPV-MODEL
+- minimized sequence:
+
+```
+createMilestone(buyer) [amount=planned]
+createMilestone(buyer) [amount=planned]
+fund(buyer) [canonical]
+submitMilestone(seller) [canonical]
+approveMilestone(buyer) [canonical]
+settleMilestone(seller) [canonical]
+approveMilestone(attacker) [milestone=second]
+createMilestone(buyer) [amount=planned]
+```
+
+### bounty-winner-replacement
+
+- defect: a bounty sponsor may replace the winner after naming one
+- class: bounty lifecycle finality (PPV-B1)
+- detected by the randomized property suite: yes
+- seed: 20260912
+- agreement type: bounty
+- first violated invariant: PPV-MODEL
+- minimized sequence:
+
+```
+selectWinner(buyer) [winner=seller]
+selectWinner(buyer) [winner=seller]
+settle(seller) [canonical]
+selectWinner(buyer) [winner=seller]
+settle(seller) [canonical]
+selectWinner(buyer) [winner=seller]
+selectWinner(buyer) [winner=seller]
+complete(attacker) [canonical]
+```
+
+PROPERTY_MUTATION_QUALIFICATION_PASSED (4 mutations, all detected by the randomized suite)

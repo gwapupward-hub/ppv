@@ -48,6 +48,24 @@ end is final: paid, refunded, or abandoned before money was ever involved.
 | `approve_proof` | the party who did not submit | `Funded`, `Completed`, `Disputed` | unchanged | None |
 | `reject_proof` | the party who did not submit | `Funded`, `Completed`, `Disputed` | unchanged | None |
 
+### The audit candidate changes this table
+
+The table above is what devnet runs. On `claude/lockbox-lb05-preaudit` the buyer must
+approve before anyone is paid, and these are added
+([full rules](lockbox/maep-specification.md)):
+
+| Action | Signer | Legal from | Result | Custody effect |
+| --- | --- | --- | --- | --- |
+| `approve_settlement` | buyer | `Completed` | `Approved` | None |
+| `settle` | either party | **`Approved` only** | `Settled` | Vault → seller |
+| `propose_terms`, `accept_terms`, and the extension pair | buyer, seller | `Open`; `Funded` for an extension | unchanged | None |
+| `expire_agreement` | anyone | `Funded`, deadline passed | `Refunded` | Vault → buyer |
+| `expire_milestone` | anyone | tranche never delivered, or rejected within its review and not answered in time | tranche `Expired` | That tranche → buyer |
+| `release_agreement`, `release_milestone` | anyone | delivered, review unanswered, release agreed | `Settled`; tranche settled | Vault → seller |
+| `split_dispute` | **both parties** | `Disputed` | `Settled` | Vault → each side, the signed amounts |
+| `create_pause`, `set_pause_authority` | the program's upgrade authority | any | names who may pause | None |
+| `pause_ingress` | the pause key | not paused or resting | no new agreement or deposit for up to 72 hours | None |
+
 Explicitly rejected, and covered by tests:
 
 ```text
@@ -161,7 +179,7 @@ The beneficiary is read from the destination account's owner rather than passed
 as a flag, so one fact decides the outcome instead of two that could disagree.
 
 That is the whole of Phase 5's resolution model — one side whole, never a split.
-Percentage splits, designated arbiters, and multisig arbitration are Phase 13,
+The audit candidate adds one: both parties sign the exact division. Designated arbiters, and multisig arbitration are Phase 13,
 behind the arbiter policy gate. Concession is what a protocol can do safely
 before it has decided who is allowed to judge.
 

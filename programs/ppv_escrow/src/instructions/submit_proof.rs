@@ -158,7 +158,9 @@ pub fn handle_submit_proof(
     proof.created_at = now;
     proof.decided_at = 0;
     proof.decided_by = Pubkey::default();
-    proof.reserved = [0; 32];
+    proof.delivered_milestone = 0;
+    proof.delivered_submission = 0;
+    proof.reserved = [0; 24];
 
     let proof_key = proof.key();
     let agreement = &ctx.accounts.agreement;

@@ -1,0 +1,44 @@
+# GitHub Actions run 51604036090, commit 53d6e7a1f43afb87662353bfc2fd7f50d4973b9b
+# job, conclusion, start, end (UTC)
+F1	success	2026-12-24T14:27:05Z	2026-12-24T14:42:16Z
+Guard mutants 1	success	2026-12-24T14:27:05Z	2026-12-24T14:57:57Z
+Guard mutants 2	success	2026-12-24T14:27:05Z	2026-12-24T15:00:52Z
+Guard mutants 3	success	2026-12-24T14:27:05Z	2026-12-24T14:49:24Z
+Host and SDK tests	success	2026-12-24T14:24:04Z	2026-12-24T14:26:23Z
+Independent build	success	2026-12-24T14:24:03Z	2026-12-24T14:27:02Z
+Local rehearsals	success	2026-12-24T14:27:05Z	2026-12-24T14:34:56Z
+PR invariants	success	2026-12-24T14:27:05Z	2026-12-24T15:14:14Z
+Property mutants	success	2026-12-24T14:38:54Z	2026-12-24T15:31:28Z
+Release seed 20260912	success	2026-12-24T14:27:05Z	2026-12-24T14:50:36Z
+Release seed 20260913	success	2026-12-24T14:27:05Z	2026-12-24T14:50:36Z
+Release seed 20260914	success	2026-12-24T14:33:38Z	2026-12-24T14:55:40Z
+Release seed 20260915	success	2026-12-24T14:27:05Z	2026-12-24T14:50:29Z
+Release seed 20260916	success	2026-12-24T14:34:58Z	2026-12-24T14:57:55Z
+
+# Builds
+45b3af862416cd6131f5b6f05ceaa7168876ae3d6cc1f81ec46c28a19d7844e2  target/idl/ppv_escrow.json
+84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092  target/deploy/ppv_commerce.so
+8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5  target/deploy/ppv_core.so
+bd0523c1c8b14be040970cf462e6903420ae4a74c2bbb07aebb106e7be081d4b  target/idl/ppv_commerce.json
+d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7  target/deploy/ppv_escrow.so
+e645f974739868f8c793b29ab1be9bd654bfe4fc1d95b0e35895cd51018c093f  target/idl/ppv_core.json
+ppv_commerce.so: SBPF v3, 215160 bytes, sha256 84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092
+ppv_core.so: SBPF v3, 190288 bytes, sha256 8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5
+ppv_escrow.so: SBPF v3, 793072 bytes, sha256 d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7
+
+# Run 51600774424, commit 8ced9dc5740056ca32773497b8d65a46f478936b: superseded, 14 of 14 as well
+F1	success
+Guard mutants 1	success
+Guard mutants 2	success
+Guard mutants 3	success
+Host and SDK tests	success
+Independent build	success
+Local rehearsals	success
+PR invariants	success
+Property mutants	success
+Release seed 20260912	success
+Release seed 20260913	success
+Release seed 20260914	success
+Release seed 20260915	success
+Release seed 20260916	success
+Builds: the same hashes

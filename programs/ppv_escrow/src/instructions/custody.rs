@@ -1,8 +1,32 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
-use crate::constants::VAULT_AUTHORITY_SEED;
+use crate::constants::{ASSOCIATED_TOKEN_PROGRAM_ID, VAULT_AUTHORITY_SEED};
 use crate::errors::EscrowError;
+
+/// Whoever executes a permissionless payout must not get to choose where among
+/// the recipient's accounts it lands. Only the recipient may do that; anyone
+/// else pays the associated token account, which anyone can create.
+pub fn require_canonical_destination(
+    caller: &Pubkey,
+    recipient: &Pubkey,
+    mint: &Pubkey,
+    destination: &Pubkey,
+) -> Result<()> {
+    if caller == recipient {
+        return Ok(());
+    }
+    let (associated, _) = Pubkey::find_program_address(
+        &[recipient.as_ref(), token::ID.as_ref(), mint.as_ref()],
+        &ASSOCIATED_TOKEN_PROGRAM_ID,
+    );
+    require_keys_eq!(
+        *destination,
+        associated,
+        EscrowError::DestinationNotCanonical
+    );
+    Ok(())
+}
 
 /// The one way money leaves a PPV vault.
 ///

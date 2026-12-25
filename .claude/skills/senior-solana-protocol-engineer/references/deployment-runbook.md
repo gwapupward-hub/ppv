@@ -89,6 +89,8 @@ For Anchor projects that support it:
 anchor build --verifiable
 ```
 
+Build for the SBPF version the target cluster accepts and check the binary itself; see [sbpf.md](sbpf.md).
+
 For any build path:
 
 1. pin the builder/toolchain image and source commit;

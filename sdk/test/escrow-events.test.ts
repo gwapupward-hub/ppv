@@ -16,11 +16,15 @@ import {
   COUNTERPARTY_ASSIGNED_FIXTURE,
   DISPUTE_FIXTURE,
   LIFECYCLE_FIXTURE,
+  MAEP_FIXTURE,
   MILESTONE_FIXTURE,
   PROOF_APPROVED_FIXTURE,
   PROOF_FIXTURE,
   PROOF_REJECTED_FIXTURE,
   addressFromByte,
+  OPENED_FIXTURE,
+  PAUSE_FIXTURE,
+  SPLIT_FIXTURE,
   encodeEscrowEvent,
   hexFromByte,
 } from "./helpers/escrow-events.js";
@@ -35,6 +39,9 @@ test("every escrow event round-trips through the decoder", () => {
     CANCELLED_FIXTURE,
     ...MILESTONE_FIXTURE,
     COUNTERPARTY_ASSIGNED_FIXTURE,
+    ...MAEP_FIXTURE,
+    ...SPLIT_FIXTURE,
+    ...PAUSE_FIXTURE,
   ];
   for (const fixture of all) {
     assert.deepEqual(decodeEscrowEventData(encodeEscrowEvent(fixture)), fixture);
@@ -50,7 +57,7 @@ test("a proof event names the agreement it is bound to and the state it saw", ()
   const decoded = decodeEscrowEventData(encodeEscrowEvent(PROOF_FIXTURE));
   assert.equal(decoded?.name, "ProofSubmitted");
   if (decoded?.name !== "ProofSubmitted") return;
-  assert.equal(decoded.agreement, LIFECYCLE_FIXTURE[0]!.agreement);
+  assert.equal(decoded.agreement, OPENED_FIXTURE.agreement);
   assert.equal(decoded.proofIndex, 0);
   // Anchoring evidence does not move the agreement, so the event reports the
   // state it was already in rather than a transition.
@@ -153,7 +160,7 @@ test("amounts stay bigint so a u64 cannot round", () => {
 });
 
 test("a settlement can carry a proof reference without a layout change", () => {
-  const settled = LIFECYCLE_FIXTURE[3]!;
+  const settled = LIFECYCLE_FIXTURE[4]!;
   assert.equal(settled.name, "SettlementExecuted");
   const withProof = { ...settled, proof: "11111111111111111111111111111111" } as typeof settled;
   assert.deepEqual(decodeEscrowEventData(encodeEscrowEvent(withProof)), withProof);

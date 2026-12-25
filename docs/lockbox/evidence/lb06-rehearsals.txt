@@ -1,0 +1,59 @@
+# Local rehearsals of the A7 candidate, Agave 4.5.2, throwaway keys, 2026-12-24
+# candidate d2eaa915..., recovery build fdd75e53..., devnet snapshot of slot 536609511
+
+## Squads: tests/rehearsal/governance.ts, then a full validator with devnet's gates
+  upgrade governance
+    ✔ Core, 2 of 3, 48 hours: upgrades only with the threshold and only after the wait
+    ✔ Commerce, 2 of 3, 48 hours: upgrades only with the threshold and only after the wait
+    ✔ Escrow, 3 of 5, 72 hours: upgrades only with the threshold and only after the wait
+    ✔ a pause stops new deposits while the fix waits, and reaches nothing else
+    ✔ the recovery build goes through the same path, and live agreements still finish
+    Escrow custody committee, 3 of 5, 72 hours
+      ✔ the approved bytes cannot be changed during the wait
+      ✔ a buffer the operator still controls cannot be deployed
+      ✔ an approved upgrade can be called off while it waits
+      ✔ the time lock cannot be shortened faster than it runs
+      ✔ two lost signers can be replaced, and doing so voids what was pending
+      ✔ two stolen signers cannot upgrade, and three lost ones freeze it
+  11 passing
+  devnet's bytes 0acc61defeb2ee810cf3a4bc87f93f8ef457399fe6b52d170055ed7e0c96f9bf, 587736 long; candidate 793072
+  refused: growing 205336 bytes inside the multisig's call
+  extended by an account with no authority; the running bytes are unchanged
+  the same approved proposal executes once the program is extended
+GOVERNANCE_LOCALNET_PASSED (candidate, then recovery build)
+
+A first attempt at this rehearsal failed 2 of 11 and is not counted: it ran in a clone whose
+target/ held a test build with throwaway program ids (607336d3...), which the recovery build,
+carrying the real id, refuses (DeclaredProgramIdMismatch). Repeated above on the real candidate.
+
+## Upgrade from devnet's bytes and 93 accounts
+candidate:
+  ok  93 real devnet accounts byte-identical before the upgrade
+CONTROL_PASSED
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  ppv_core: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5","from":246640,"to":190288}
+  ok  ppv_commerce: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092","from":300416,"to":215160}
+  ok  ppv_escrow: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7","from":587736,"to":793072}
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  ppv_escrow: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7","from":587736,"to":793072}
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+recovery:
+  ok  93 real devnet accounts byte-identical before the upgrade
+CONTROL_PASSED
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  ppv_core: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5","from":246640,"to":190288}
+  ok  ppv_commerce: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092","from":300416,"to":215160}
+  ok  ppv_escrow: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"fdd75e5368c9a52eb2620db31978eac4d4710f730daaabdca710f1ac2f1a2332","from":587736,"to":769776}
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)
+  ok  93 real devnet accounts byte-identical before the upgrade
+  ok  ppv_escrow: upgraded, on-chain bytes equal the candidate, authority unchanged  {"sha256":"fdd75e5368c9a52eb2620db31978eac4d4710f730daaabdca710f1ac2f1a2332","from":587736,"to":769776}
+  ok  93 real devnet accounts byte-identical after the upgrade
+  ok  93 real devnet accounts byte-identical at the end
+SBPFV3_UPGRADE_REHEARSAL_PASSED (35 checks)

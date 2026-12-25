@@ -106,3 +106,17 @@ decide what counts as an event at all are in [indexing.md](indexing.md).
 3. Receipt reconstruction is a pure function. Two indexers replaying the same
    chain reach byte-identical receipt histories, which is what makes an
    independent verifier possible.
+
+## Release after review
+
+When both parties agreed to it, an unanswered review pays the seller. That produces
+two facts in one transaction:
+
+| Event | Receipt | GwapScore |
+| --- | --- | --- |
+| `SettlementExecuted` | `SETTLEMENT_EXECUTED`, the money | `settlement.completed` |
+| `ObligationReleased` | `OBLIGATION_RELEASED`, an annotation saying why, with the evidence and the caller | none |
+
+The buyer said nothing, so nothing says it approved: there is no `proof.approved` or
+`milestone.approved`. Expiry and `DeliveryRecorded` likewise carry no reputation
+event. A consumer that wants to weigh silence has to decide that for itself.

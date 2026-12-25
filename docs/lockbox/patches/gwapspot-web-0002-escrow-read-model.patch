@@ -1,0 +1,724 @@
+From 7c07ccf5e98ed5259f4e8f0c9d229884599129b1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:33:10 +0000
+Subject: [PATCH] feat(ppv): read the approval, expiry and release events, and
+ version 1 transactions
+
+Regenerates the vendored Escrow contracts from the PPV candidate SDK and lets
+the three PPV transaction readers accept version 1, which a client asking for
+version 0 is refused. Escrow stays read-only: no gate or manifest value changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012KycpKhu8o17CZTkuoG7R3
+---
+ app/app/ppv/escrow/page.tsx                |   2 +-
+ app/lib/escrow/events.ts                   | 207 +++++++++++++++++++++
+ app/lib/escrow/reader.ts                   |  13 ++
+ app/lib/escrow/receipts.ts                 |  91 ++++++++-
+ app/lib/escrow/states.ts                   |  47 ++++-
+ app/lib/ppv-escrow-authorization.test.mjs  |  38 ++++
+ app/lib/ppv-reputation-server.ts           |   2 +-
+ app/lib/ppv-reputation/normalize-escrow.ts |  20 +-
+ app/lib/ppv/commerce.server.ts             |   2 +-
+ app/lib/ppv/core.server.ts                 |   2 +-
+ 10 files changed, 409 insertions(+), 15 deletions(-)
+ create mode 100644 app/lib/ppv-escrow-authorization.test.mjs
+
+diff --git a/app/app/ppv/escrow/page.tsx b/app/app/ppv/escrow/page.tsx
+index ce2a994..51e05a3 100644
+--- a/app/app/ppv/escrow/page.tsx
++++ b/app/app/ppv/escrow/page.tsx
+@@ -12,7 +12,7 @@ export default function PpvEscrowPage() {
+       actions={[
+         { key: "escrow.open", label: "Open escrow", detail: "Bind exact roles, mint, token program, amount and supported state-machine parameters." },
+         { key: "escrow.fund", label: "Fund", detail: "Classic SPL test assets only. Real-value custody remains disabled." },
+-        { key: "escrow.settle", label: "Settle", detail: "Cited settlement must include both the Escrow Proof and its distinct live Core ProofRecord—or neither." },
++        { key: "escrow.settle", label: "Settle", detail: "Needs the buyer's approval, or a release after an unanswered review that both parties accepted before funding. Cited settlement must include both the Escrow Proof and its distinct live Core ProofRecord—or neither." },
+       ]}
+     />
+   );
+diff --git a/app/lib/escrow/events.ts b/app/lib/escrow/events.ts
+index 52c1800..4e36884 100644
+--- a/app/lib/escrow/events.ts
++++ b/app/lib/escrow/events.ts
+@@ -9,6 +9,7 @@ import type {
+   AgreementType,
+   DisputeOutcome,
+   MilestoneState,
++  SettlementPolicy,
+ } from "./states.ts";
+ 
+ /**
+@@ -51,6 +52,14 @@ export const PPV_ESCROW_EVENT_NAMES = [
+   "MilestoneRejected",
+   "MilestoneSettled",
+   "CounterpartyAssigned",
++  "SettlementApproved",
++  "TermsProposed",
++  "TermsAccepted",
++  "ExtensionProposed",
++  "ObligationExpired",
++  "MilestoneApprovalBound",
++  "DeliveryRecorded",
++  "ObligationReleased",
+ ] as const;
+ export type PpvEscrowEventName = (typeof PPV_ESCROW_EVENT_NAMES)[number];
+ 
+@@ -230,7 +239,94 @@ export type EscrowCounterpartyAssignedEvent = Base & {
+   agreementState: AgreementState;
+ };
+ 
++export type EscrowSettlementApprovedEvent = Base & {
++  name: "SettlementApproved";
++  buyer: string;
++  seller: string;
++  amount: bigint;
++  termsHash: string;
++  proof: string | null;
++};
++
++type TermsValues = Base & {
++  terms: string;
++  version: number;
++  deliveryDeadline: number;
++  graceSeconds: number;
++  reviewSeconds: number;
++  settlementPolicy: SettlementPolicy;
++};
++
++export type EscrowTermsProposedEvent = TermsValues & { name: "TermsProposed" };
++export type EscrowTermsAcceptedEvent = TermsValues & { name: "TermsAccepted"; acceptedBy: string };
++
++export type EscrowExtensionProposedEvent = Base & {
++  name: "ExtensionProposed";
++  terms: string;
++  version: number;
++  proposedGraceSeconds: number;
++};
++
++/** An unmet obligation returned to the buyer, beside its `RefundExecuted`. */
++export type EscrowObligationExpiredEvent = Base & {
++  name: "ObligationExpired";
++  milestone: string | null;
++  buyer: string;
++  seller: string;
++  amount: bigint;
++  effectiveDeadline: number;
++  executedBy: string;
++  agreementState: AgreementState;
++};
++
++/**
++ * The evidence a delivery claim rests on. `reviewDeadline` is set when the
++ * buyer's silence past it releases the payment.
++ */
++export type EscrowDeliveryRecordedEvent = Base & {
++  name: "DeliveryRecorded";
++  milestone: string | null;
++  proof: string;
++  coreProof: string;
++  seller: string;
++  submission: number;
++  reviewDeadline: number | null;
++};
++
++/**
++ * Paid because the review ended unanswered, beside its `SettlementExecuted`.
++ * The buyer agreed to this before funding; it did not approve this delivery.
++ */
++export type EscrowObligationReleasedEvent = Base & {
++  name: "ObligationReleased";
++  milestone: string | null;
++  proof: string;
++  buyer: string;
++  seller: string;
++  amount: bigint;
++  reviewDeadline: number;
++  executedBy: string;
++  agreementState: AgreementState;
++};
++
++export type EscrowMilestoneApprovalBoundEvent = Base & {
++  name: "MilestoneApprovalBound";
++  milestone: string;
++  submission: number;
++  amount: bigint;
++  recipient: string;
++  proof: string | null;
++};
++
+ export type PpvEscrowEvent =
++  | EscrowSettlementApprovedEvent
++  | EscrowTermsProposedEvent
++  | EscrowTermsAcceptedEvent
++  | EscrowExtensionProposedEvent
++  | EscrowObligationExpiredEvent
++  | EscrowMilestoneApprovalBoundEvent
++  | EscrowDeliveryRecordedEvent
++  | EscrowObligationReleasedEvent
+   | EscrowAgreementOpenedEvent
+   | EscrowAgreementFundedEvent
+   | EscrowWorkCompletedEvent
+@@ -484,6 +580,117 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
+         timestamp: reader.i64(),
+       };
+       break;
++    case "SettlementApproved":
++      event = {
++        program: "ppv_escrow",
++        name: "SettlementApproved",
++        agreement: reader.pubkey(),
++        buyer: reader.pubkey(),
++        seller: reader.pubkey(),
++        amount: reader.u64(),
++        termsHash: reader.hex(32),
++        proof: reader.optionalPubkey(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "TermsProposed":
++      event = {
++        program: "ppv_escrow",
++        name: "TermsProposed",
++        agreement: reader.pubkey(),
++        terms: reader.pubkey(),
++        version: reader.u32(),
++        deliveryDeadline: reader.i64(),
++        graceSeconds: reader.i64(),
++        reviewSeconds: reader.i64(),
++        settlementPolicy: reader.settlementPolicy(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "TermsAccepted":
++      event = {
++        program: "ppv_escrow",
++        name: "TermsAccepted",
++        agreement: reader.pubkey(),
++        terms: reader.pubkey(),
++        version: reader.u32(),
++        deliveryDeadline: reader.i64(),
++        graceSeconds: reader.i64(),
++        reviewSeconds: reader.i64(),
++        settlementPolicy: reader.settlementPolicy(),
++        acceptedBy: reader.pubkey(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "ExtensionProposed":
++      event = {
++        program: "ppv_escrow",
++        name: "ExtensionProposed",
++        agreement: reader.pubkey(),
++        terms: reader.pubkey(),
++        version: reader.u32(),
++        proposedGraceSeconds: reader.i64(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "ObligationExpired":
++      event = {
++        program: "ppv_escrow",
++        name: "ObligationExpired",
++        agreement: reader.pubkey(),
++        milestone: reader.optionalPubkey(),
++        buyer: reader.pubkey(),
++        seller: reader.pubkey(),
++        amount: reader.u64(),
++        effectiveDeadline: reader.i64(),
++        executedBy: reader.pubkey(),
++        agreementState: reader.state(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "DeliveryRecorded":
++      event = {
++        program: "ppv_escrow",
++        name: "DeliveryRecorded",
++        agreement: reader.pubkey(),
++        milestone: reader.optionalPubkey(),
++        proof: reader.pubkey(),
++        coreProof: reader.pubkey(),
++        seller: reader.pubkey(),
++        submission: reader.u32(),
++        reviewDeadline: reader.optionalI64(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "ObligationReleased":
++      event = {
++        program: "ppv_escrow",
++        name: "ObligationReleased",
++        agreement: reader.pubkey(),
++        milestone: reader.optionalPubkey(),
++        proof: reader.pubkey(),
++        buyer: reader.pubkey(),
++        seller: reader.pubkey(),
++        amount: reader.u64(),
++        reviewDeadline: reader.i64(),
++        executedBy: reader.pubkey(),
++        agreementState: reader.state(),
++        timestamp: reader.i64(),
++      };
++      break;
++    case "MilestoneApprovalBound":
++      event = {
++        program: "ppv_escrow",
++        name: "MilestoneApprovalBound",
++        agreement: reader.pubkey(),
++        milestone: reader.pubkey(),
++        submission: reader.u32(),
++        amount: reader.u64(),
++        recipient: reader.pubkey(),
++        proof: reader.optionalPubkey(),
++        timestamp: reader.i64(),
++      };
++      break;
+     case "CounterpartyAssigned":
+       event = {
+         program: "ppv_escrow",
+diff --git a/app/lib/escrow/reader.ts b/app/lib/escrow/reader.ts
+index d3d206f..c999c2b 100644
+--- a/app/lib/escrow/reader.ts
++++ b/app/lib/escrow/reader.ts
+@@ -8,11 +8,13 @@ import {
+   disputeOutcomeFromIndex,
+   milestoneStateFromIndex,
+   proofStatusFromIndex,
++  settlementPolicyFromIndex,
+   type AgreementState,
+   type AgreementType,
+   type DisputeOutcome,
+   type MilestoneState,
+   type ProofStatus,
++  type SettlementPolicy,
+ } from "./states.ts";
+ 
+ /** Little-endian borsh reader shared by the escrow account and event decoders. */
+@@ -92,6 +94,17 @@ export class BorshReader {
+     return milestoneStateFromIndex(this.u8());
+   }
+ 
++  settlementPolicy(): SettlementPolicy {
++    return settlementPolicyFromIndex(this.u8());
++  }
++
++  optionalI64(): number | null {
++    const tag = this.u8();
++    if (tag === 0) return null;
++    if (tag !== 1) throw new RangeError("invalid Option tag");
++    return this.i64();
++  }
++
+   u32(): number {
+     return this.view(4).getUint32(0, true);
+   }
+diff --git a/app/lib/escrow/receipts.ts b/app/lib/escrow/receipts.ts
+index ea732c4..2590bc2 100644
+--- a/app/lib/escrow/receipts.ts
++++ b/app/lib/escrow/receipts.ts
+@@ -48,6 +48,9 @@ export const ESCROW_RECEIPT_ACTIONS = {
+   MilestoneRejected: "MILESTONE_REJECTED",
+   MilestoneSettled: "MILESTONE_SETTLED",
+   CounterpartyAssigned: "COUNTERPARTY_ASSIGNED",
++  SettlementApproved: "SETTLEMENT_APPROVED",
++  ObligationExpired: "OBLIGATION_EXPIRED",
++  ObligationReleased: "OBLIGATION_RELEASED",
+ } as const;
+ 
+ /**
+@@ -146,6 +149,16 @@ export function escrowReceiptId(
+   return `ppvr_${digest.slice(0, ID_HEX_LENGTH)}`;
+ }
+ 
++/**
++ * Terms negotiation and approval detail are facts about an agreement, not steps
++ * in its money's lifecycle, so they carry no receipt.
++ */
++export function isEscrowReceiptEvent(
++  event: PpvEscrowEvent,
++): event is Extract<PpvEscrowEvent, { name: keyof typeof ESCROW_RECEIPT_ACTIONS }> {
++  return event.name in ESCROW_RECEIPT_ACTIONS;
++}
++
+ export function escrowReceiptFromEvent(envelope: EscrowEventEnvelope): PpvEscrowReceiptV1 {
+   const receipt = buildReceipt(envelope);
+   return { ...receipt, kind: kindOf(receipt.previousState, receipt.newState) };
+@@ -153,6 +166,7 @@ export function escrowReceiptFromEvent(envelope: EscrowEventEnvelope): PpvEscrow
+ 
+ function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "kind"> {
+   const { event } = envelope;
++  if (!isEscrowReceiptEvent(event)) throw new ReceiptError(`${event.name} carries no receipt`);
+   if (!envelope.transactionSignature) throw new ReceiptError("receipt requires a transaction signature");
+   if (!Number.isInteger(envelope.instructionIndex) || envelope.instructionIndex < 0) {
+     throw new ReceiptError("invalid instruction index");
+@@ -183,6 +197,61 @@ function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "
+   };
+ 
+   switch (event.name) {
++    case "SettlementApproved":
++      return {
++        ...common,
++        agreementId: 0n,
++        buyer: event.buyer,
++        seller: event.seller,
++        actor: event.buyer,
++        mint: null,
++        // Authorization, not payment: nothing moved.
++        amount: null,
++        destination: null,
++        proof: event.proof,
++        proofIndex: null,
++        milestone: null,
++        milestoneIndex: null,
++        previousState: "Completed",
++        newState: "Approved",
++      };
++    case "ObligationReleased":
++      return {
++        ...common,
++        agreementId: 0n,
++        buyer: event.buyer,
++        seller: event.seller,
++        // Whoever sent the transaction. Not the buyer, who left it unanswered.
++        actor: event.executedBy,
++        mint: null,
++        // The money is reported by the SettlementExecuted emitted beside this one.
++        amount: null,
++        destination: null,
++        proof: event.proof,
++        proofIndex: null,
++        milestone: event.milestone,
++        milestoneIndex: null,
++        previousState: event.agreementState,
++        newState: event.agreementState,
++      };
++    case "ObligationExpired":
++      return {
++        ...common,
++        agreementId: 0n,
++        buyer: event.buyer,
++        seller: event.seller,
++        actor: event.executedBy,
++        mint: null,
++        // The money is reported by the RefundExecuted emitted beside this one.
++        amount: null,
++        destination: null,
++        proof: null,
++        proofIndex: null,
++        milestone: event.milestone,
++        milestoneIndex: null,
++        previousState: event.agreementState,
++        newState: event.agreementState,
++      };
+     case "AgreementOpened":
+       return {
+         ...common,
+@@ -461,7 +530,7 @@ export type MilestoneRecord = {
+   milestone: string;
+   milestoneIndex: number;
+   amount: bigint;
+-  state: "Pending" | "Submitted" | "Approved" | "Settled";
++  state: "Pending" | "Submitted" | "Approved" | "Settled" | "Expired";
+   /** Where the tranche was paid, once it was. */
+   destination: string | null;
+   slot: number;
+@@ -578,6 +647,9 @@ function milestoneRecords(annotations: readonly PpvEscrowReceiptV1[]): Milestone
+         record.state = "Settled";
+         record.destination = receipt.destination;
+         break;
++      case "OBLIGATION_EXPIRED":
++        record.state = "Expired";
++        break;
+       default:
+         break;
+     }
+@@ -708,14 +780,15 @@ export function reconstructAgreementLifecycle(
+   }
+   // Only a finished agreement must add up: a milestone contract mid-flight has
+   // paid out less than it holds, and that is not an inconsistency.
+-  if (settled && funded && settledTotal !== funded.amount) {
+-    throw new ReceiptError("settled amount does not match the funded amount");
+-  }
+   const refunded = ordered.find((receipt) => receipt.action === "REFUND_EXECUTED");
+   const refundedTotal = paidOut("REFUND_EXECUTED");
+   if (settled && refunded) {
+     throw new ReceiptError("an agreement cannot be both settled and refunded");
+   }
++  // Expired tranches went back to the buyer, so both directions count.
++  if (settled && funded && (settledTotal ?? 0n) + (paidOut("REFUND_EXECUTED") ?? 0n) !== funded.amount) {
++    throw new ReceiptError("settled amount does not match the funded amount");
++  }
+   if (refundedTotal !== null && !funded) {
+     throw new ReceiptError("refund without the funding it returns");
+   }
+@@ -764,7 +837,15 @@ export function reconstructAgreementLifecycle(
+     fundedAmount: funded?.amount ?? null,
+     settledAmount: settledTotal,
+     refundedAmount: refundedTotal,
+-    settlementDestination: settled?.destination ?? refunded?.destination ?? null,
++    // A contract can end `Settled` on an expiry, so the last payment names the
++    // seller's account, not the last transition.
++    settlementDestination:
++      state === "Settled"
++        ? (all
++            .filter((receipt) => receipt.action === "SETTLEMENT_EXECUTED")
++            .sort((a, b) => a.slot - b.slot || a.instructionIndex - b.instructionIndex)
++            .at(-1)?.destination ?? null)
++        : (settled?.destination ?? refunded?.destination ?? null),
+     outcome:
+       state === "Settled"
+         ? "settled"
+diff --git a/app/lib/escrow/states.ts b/app/lib/escrow/states.ts
+index 3d2e3c0..d867e5d 100644
+--- a/app/lib/escrow/states.ts
++++ b/app/lib/escrow/states.ts
+@@ -18,6 +18,8 @@ export const AGREEMENT_STATES = [
+   "Cancelled",
+   "Disputed",
+   "Refunded",
++  // The buyer has authorized payment; only paying or refunding remains.
++  "Approved",
+ ] as const;
+ export type AgreementState = (typeof AGREEMENT_STATES)[number];
+ 
+@@ -38,6 +40,22 @@ export const IMPLEMENTED_AGREEMENT_TYPES: readonly AgreementType[] = [
+   "Bounty",
+ ];
+ 
++/** What an unanswered review does. `ReleaseAfterReview` needs both signatures before funding. */
++export const SETTLEMENT_POLICIES = ["Manual", "ReleaseAfterReview"] as const;
++export type SettlementPolicy = (typeof SETTLEMENT_POLICIES)[number];
++
++/** The shortest review that may end in a release: 72 hours. */
++export const MIN_RELEASE_REVIEW_SECONDS = 72 * 60 * 60;
++
++/** `Proof.deliveredMilestone` for an agreement delivered as a whole. */
++export const WHOLE_AGREEMENT = 0xffff_ffff;
++
++export function settlementPolicyFromIndex(index: number): SettlementPolicy {
++  const policy = SETTLEMENT_POLICIES[index];
++  if (!policy) throw new RangeError(`unknown settlement policy ${index}`);
++  return policy;
++}
++
+ export const PROOF_STATUSES = ["Submitted", "Approved", "Rejected"] as const;
+ export type ProofStatus = (typeof PROOF_STATUSES)[number];
+ 
+@@ -47,7 +65,7 @@ export function proofStatusFromIndex(index: number): ProofStatus {
+   return status;
+ }
+ 
+-export const MILESTONE_STATES = ["Pending", "Submitted", "Approved", "Settled"] as const;
++export const MILESTONE_STATES = ["Pending", "Submitted", "Approved", "Settled", "Expired"] as const;
+ export type MilestoneState = (typeof MILESTONE_STATES)[number];
+ 
+ export function milestoneStateFromIndex(index: number): MilestoneState {
+@@ -61,6 +79,8 @@ export const MILESTONE_ACTIONS = [
+   "approve_milestone",
+   "reject_milestone",
+   "settle_milestone",
++  "expire_milestone",
++  "release_milestone",
+ ] as const;
+ export type MilestoneAction = (typeof MILESTONE_ACTIONS)[number];
+ 
+@@ -72,15 +92,21 @@ const MILESTONE_TRANSITIONS: Readonly<
+   // A refusal sends the tranche back to be redone, unlike a proof decision.
+   reject_milestone: { from: "Submitted", to: "Pending" },
+   settle_milestone: { from: "Approved", to: "Settled" },
++  // Also requires the accepted deadline to have passed with no submission ever.
++  expire_milestone: { from: "Pending", to: "Expired" },
++  // Also requires an accepted `ReleaseAfterReview` and an ended review.
++  release_milestone: { from: "Submitted", to: "Settled" },
+ };
+ 
+ export const MILESTONE_ACTION_SIGNER: Readonly<
+-  Record<MilestoneAction, "buyer" | "seller" | "either_party">
++  Record<MilestoneAction, "buyer" | "seller" | "either_party" | "anyone">
+ > = {
+   submit_milestone: "seller",
+   approve_milestone: "buyer",
+   reject_milestone: "buyer",
+   settle_milestone: "either_party",
++  expire_milestone: "anyone",
++  release_milestone: "anyone",
+ };
+ 
+ export function isLegalMilestoneTransition(
+@@ -110,11 +136,14 @@ export const ESCROW_ACTIONS = [
+   "select_counterparty",
+   "fund",
+   "mark_completed",
++  "approve_settlement",
+   "settle",
+   "cancel",
+   "open_dispute",
+   "resolve_dispute",
+   "refund",
++  "expire_agreement",
++  "release_agreement",
+ ] as const;
+ export type EscrowAction = (typeof ESCROW_ACTIONS)[number];
+ 
+@@ -127,28 +156,36 @@ const TRANSITIONS: Readonly<
+   select_counterparty: { from: ["Open", "Funded"], to: ["Open", "Funded"] },
+   fund: { from: ["Open"], to: ["Funded"] },
+   mark_completed: { from: ["Funded"], to: ["Completed"] },
+-  settle: { from: ["Completed"], to: ["Settled"] },
++  approve_settlement: { from: ["Completed"], to: ["Approved"] },
++  settle: { from: ["Approved"], to: ["Settled"] },
+   cancel: { from: ["Open"], to: ["Cancelled"] },
+   open_dispute: { from: ["Funded", "Completed"], to: ["Disputed"] },
+   // The outcome depends on which party concedes, so this is the one action
+   // whose destination is not fixed by its source.
+   resolve_dispute: { from: ["Disputed"], to: ["Settled", "Refunded"] },
+-  refund: { from: ["Funded", "Completed"], to: ["Refunded"] },
++  refund: { from: ["Funded", "Completed", "Approved"], to: ["Refunded"] },
++  // Also requires the accepted deadline to have passed.
++  expire_agreement: { from: ["Funded"], to: ["Refunded"] },
++  // Also requires an accepted `ReleaseAfterReview` and an ended review.
++  release_agreement: { from: ["Completed"], to: ["Settled"] },
+ };
+ 
+ /** Who the program requires as the signer of each action. */
+ export const ACTION_SIGNER: Readonly<
+-  Record<EscrowAction, "buyer" | "seller" | "either_party" | "conceding_party">
++  Record<EscrowAction, "buyer" | "seller" | "either_party" | "conceding_party" | "anyone">
+ > = {
+   select_counterparty: "buyer",
+   fund: "buyer",
+   mark_completed: "seller",
++  approve_settlement: "buyer",
+   settle: "either_party",
+   cancel: "buyer",
+   open_dispute: "either_party",
+   // The signer gives up its own claim; the money goes to the other party.
+   resolve_dispute: "conceding_party",
+   refund: "seller",
++  expire_agreement: "anyone",
++  release_agreement: "anyone",
+ };
+ 
+ /** Every way an agreement can end: paid, refunded, or abandoned unfunded. */
+diff --git a/app/lib/ppv-escrow-authorization.test.mjs b/app/lib/ppv-escrow-authorization.test.mjs
+new file mode 100644
+index 0000000..d94ec14
+--- /dev/null
++++ b/app/lib/ppv-escrow-authorization.test.mjs
+@@ -0,0 +1,38 @@
++import assert from "node:assert/strict";
++import { readFileSync, readdirSync } from "node:fs";
++import test from "node:test";
++
++import { PPV_DEPLOYMENT_MANIFEST } from "./ppv/deployment-manifest.ts";
++import { AGREEMENT_STATES, MILESTONE_STATES } from "./escrow/states.ts";
++import { PPV_ESCROW_EVENT_NAMES } from "./escrow/events.ts";
++
++const root = new URL("../", import.meta.url);
++const read = (path) => readFileSync(new URL(path, root), "utf8");
++
++test("the read model knows an approval, an expiry and a release", () => {
++  assert.ok(AGREEMENT_STATES.includes("Approved"));
++  assert.ok(MILESTONE_STATES.includes("Expired"));
++  for (const name of ["SettlementApproved", "ObligationExpired", "ObligationReleased"]) {
++    assert.ok(PPV_ESCROW_EVENT_NAMES.includes(name), name);
++  }
++});
++
++test("a release after silence is never worded as the buyer's approval", () => {
++  const normalize = read("lib/ppv-reputation/normalize-escrow.ts");
++  // No reputation event of its own: the payment is a completed settlement.
++  assert.match(normalize, /case "ObligationReleased":\n\s+return null;/);
++});
++
++test("knowing the new flow opens nothing: Escrow stays read-only here", () => {
++  const { escrow } = PPV_DEPLOYMENT_MANIFEST.programs;
++  assert.equal(escrow.mutationApproved, false);
++  assert.equal(escrow.rr13_001FixedForBinary, false);
++});
++
++test("every PPV reader accepts version 1 transactions", () => {
++  // A client that asks for less is refused the transaction outright.
++  const files = readdirSync(root, { recursive: true }).filter((f) => /\.(ts|tsx)$/.test(f));
++  const asked = files.flatMap((f) => [...read(f).matchAll(/maxSupportedTransactionVersion: (\d+)/g)].map((m) => [f, m[1]]));
++  assert.ok(asked.length >= 3);
++  for (const [file, version] of asked) assert.equal(version, "1", file);
++});
+diff --git a/app/lib/ppv-reputation-server.ts b/app/lib/ppv-reputation-server.ts
+index cf88b0e..dcf5436 100644
+--- a/app/lib/ppv-reputation-server.ts
++++ b/app/lib/ppv-reputation-server.ts
+@@ -318,7 +318,7 @@ export async function projectFinalizedPpvSignature(
+ }
+ 
+ export async function fetchParsedTransaction(signature: string): Promise<ParsedTransaction | null> {
+-  const response = await getConnection().getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 });
++  const response = await getConnection().getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 1 });
+   if (!response) return null;
+   const message = response.transaction.message;
+   const accountKeys = message.getAccountKeys({
+diff --git a/app/lib/ppv-reputation/normalize-escrow.ts b/app/lib/ppv-reputation/normalize-escrow.ts
+index 2f21571..7caa66f 100644
+--- a/app/lib/ppv-reputation/normalize-escrow.ts
++++ b/app/lib/ppv-reputation/normalize-escrow.ts
+@@ -99,11 +99,29 @@ function mapEscrowEvent(event: PpvEscrowEvent): Mapped | null {
+         ppvProofId: event.proof,
+         proofHash: null,
+       };
++    // Authorization and deadline bookkeeping: the conduct they lead to is
++    // reported by the settlement or refund events.
++    case "SettlementApproved":
++    case "TermsProposed":
++    case "TermsAccepted":
++    case "ExtensionProposed":
++    case "ObligationExpired":
++    case "MilestoneApprovalBound":
++    // A release after an unanswered review: the payment is reported by its
++    // `settlement.completed`, which says the money moved and never that the
++    // buyer approved. Approval has its own events.
++    case "DeliveryRecorded":
++    case "ObligationReleased":
++      return null;
+     case "RefundExecuted":
++      // Only a named seller can give money back by choice. Expiry records the
++      // default key as the refunder, which an unclaimed bounty also has as its
++      // seller, so an unnamed seller is never the actor.
++      if (namedOrNull(event.seller) === null || event.refundedBy !== event.seller) return null;
+       return {
+         eventType: "agreement.refunded",
+         actorWallet: event.refundedBy,
+-        counterpartyWallet: event.refundedBy === event.seller ? event.buyer : event.seller,
++        counterpartyWallet: event.buyer,
+         // The money went to the party the actor is not. That is the fact; who
+         // deserved it is not PPV's to say.
+         outcome: "resolved_for_counterparty",
+diff --git a/app/lib/ppv/commerce.server.ts b/app/lib/ppv/commerce.server.ts
+index 92e0651..3dcbd66 100644
+--- a/app/lib/ppv/commerce.server.ts
++++ b/app/lib/ppv/commerce.server.ts
+@@ -476,7 +476,7 @@ export async function confirmCommerceTransaction(input: {
+ 
+   const transaction = await connection.getParsedTransaction(signature, {
+     commitment: "finalized",
+-    maxSupportedTransactionVersion: 0,
++    maxSupportedTransactionVersion: 1,
+   });
+ 
+   if (!transaction) {
+diff --git a/app/lib/ppv/core.server.ts b/app/lib/ppv/core.server.ts
+index e178288..aa7f37b 100644
+--- a/app/lib/ppv/core.server.ts
++++ b/app/lib/ppv/core.server.ts
+@@ -314,7 +314,7 @@ export async function confirmCoreProofTransaction(input: {
+ 
+   const transaction = await connection.getParsedTransaction(signature, {
+     commitment: "finalized",
+-    maxSupportedTransactionVersion: 0,
++    maxSupportedTransactionVersion: 1,
+   });
+   if (!transaction) {
+     // Transaction-history RPCs can lag even after the program state is visible.
+-- 
+2.43.0
+

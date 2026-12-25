@@ -56,9 +56,13 @@ test("the invariant gate restores identities on every exit path and proves it", 
 });
 
 test("the invariant gate pins the same toolchain F1 pins", () => {
-  assert.match(GATE, /expected_anchor="anchor-cli 0\.30\.1"/);
-  assert.match(GATE, /expected_solana="solana-cli 1\.18\.17"/);
-  assert.match(GATE, /RUSTUP_TOOLCHAIN="\$\{PPV_IDL_TOOLCHAIN:-nightly-2024-06-15\}"/);
+  const f1 = readFileSync(join(REPO, "scripts", "verify-f1.sh"), "utf8");
+  for (const script of [GATE, f1]) {
+    assert.match(script, /source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/toolchain\.env"/);
+    assert.match(script, /expected_anchor="anchor-cli \$\{PPV_ANCHOR_VERSION\}"/);
+    assert.match(script, /expected_solana="solana-cli \$\{PPV_AGAVE_VERSION\} "/);
+    assert.match(script, /RUSTUP_TOOLCHAIN="\$\{PPV_IDL_TOOLCHAIN:-\$\{PPV_IDL_NIGHTLY\}\}"/);
+  }
 });
 
 test("the gate runs against a real local validator, never a mock", () => {
@@ -74,6 +78,10 @@ test("each seed gets its own validator, and none is reused", () => {
   // what makes the budget spendable; nothing about the budget changed.
   assert.match(GATE, /for seed in "\$\{run_seeds\[@\]\}"/);
   assert.match(GATE, /start_validator "\$\{ledger\}"/);
+  // Every suite on disk, each on its own validator.
+  assert.match(GATE, /find tests\/invariants -name '\*\.invariant\.ts'/);
+  assert.match(GATE, /for suite in "\$\{suites\[@\]\}"/);
+  assert.match(GATE, /PPV_ANCHOR_TEST_GLOB="\$\{suite\}"/);
   assert.match(GATE, /stop_validator/);
   assert.match(GATE, /ledger="\$\{workdir\}\/test-ledger-\$\{seed\}"/);
   // A per-seed ledger that is never removed reintroduces the disk growth the
@@ -180,9 +188,9 @@ test("the randomized property suite is itself mutation-qualified", () => {
   // milestone or bounty defect would have to be caught by.
   const script = readFileSync(join(REPO, "scripts", "mutation-qualify-property.sh"), "utf8");
 
-  // Only the property suite may run, or a deterministic test could be what
-  // "detected" the mutation.
-  assert.match(script, /PPV_ANCHOR_TEST_GLOB="tests\/invariants\/\*\*\/\*\.invariant\.ts"/);
+  // Only the property suite may run, or a deterministic test, or another
+  // randomized suite, could be what "detected" the mutation.
+  assert.match(script, /PPV_ANCHOR_TEST_GLOB="tests\/invariants\/protocol\.invariant\.ts"/);
 
   // The required classes: custody conservation, destination binding, and
   // lifecycle finality for both milestones and bounties.

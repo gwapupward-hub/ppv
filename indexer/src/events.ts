@@ -1,4 +1,5 @@
 import {
+  EVENT_IX_TAG,
   createProgramAddress,
   decodeBase58,
   decodeEscrowEventData,
@@ -8,12 +9,13 @@ import {
   type PpvChainEvent,
 } from "@gwap/ppv-sdk";
 
+import { UnreadableTransactionError, assertReadableTransaction } from "./rpc.js";
 import type { RpcInstruction, RpcTransaction } from "./rpc.js";
 
 /**
  * Extracts PPV escrow events from a confirmed transaction.
  *
- * Three rules decide what counts as an event, and each one is a security
+ * Four rules decide what counts as an event, and each one is a security
  * property rather than a parsing convenience:
  *
  * 1. **A failed transaction is not history.** Nothing committed, so nothing
@@ -26,6 +28,9 @@ import type { RpcInstruction, RpcTransaction } from "./rpc.js";
  *    program itself can produce. Checking that account is what separates a
  *    genuine self-emitted event from an arbitrary instruction whose data
  *    happens to start with the same eight bytes.
+ * 4. **Nothing unread is passed over.** A transaction in a format this version
+ *    does not know, or a genuine event it cannot name, is an error. Both mean
+ *    the program did something this history would otherwise leave out.
  */
 
 const EVENT_AUTHORITY_SEED = new TextEncoder().encode("__event_authority");
@@ -59,14 +64,24 @@ function programOf(keys: string[], instruction: RpcInstruction): string | undefi
   return keys[instruction.programIdIndex];
 }
 
+/**
+ * The program's own event authority signed this and it carries the event tag,
+ * so it is an event: one added by a release newer than this decoder.
+ */
+function refuseUnknownEvent(signature: string, data: Uint8Array): void {
+  if (EVENT_IX_TAG.every((byte, index) => data[index] === byte)) {
+    const name = Buffer.from(data.subarray(8, 16)).toString("hex");
+    throw new UnreadableTransactionError(signature, `it emitted an unknown event (${name})`);
+  }
+}
+
 export function extractEscrowEvents(
   tx: RpcTransaction,
   options: ExtractOptions,
 ): EscrowEventEnvelope[] {
   if (tx.meta?.err != null) return [];
-
-  const signature = tx.transaction.signatures[0];
-  if (!signature) return [];
+  assertReadableTransaction(tx);
+  const signature = tx.transaction.signatures[0] as string;
 
   const eventAuthority = options.eventAuthority ?? deriveEventAuthority(options.programId);
   const keys = accountKeysOf(tx);
@@ -77,8 +92,9 @@ export function extractEscrowEvents(
       if (programOf(keys, instruction) !== options.programId) return;
       if (keys[instruction.accounts[0] ?? -1] !== eventAuthority) return;
 
-      const event = decodeEscrowEventData(decodeBase58(instruction.data));
-      if (!event) return;
+      const data = decodeBase58(instruction.data);
+      const event = decodeEscrowEventData(data);
+      if (!event) return refuseUnknownEvent(signature, data);
 
       envelopes.push({
         event,
@@ -153,9 +169,8 @@ export function extractPpvEvents(
   options: { programs: Readonly<Record<"ppv_core" | "ppv_commerce", string>> },
 ): PpvEventEnvelope[] {
   if (tx.meta?.err != null) return [];
-
-  const signature = tx.transaction.signatures[0];
-  if (!signature) return [];
+  assertReadableTransaction(tx);
+  const signature = tx.transaction.signatures[0] as string;
 
   const byProgramId = new Map<string, "ppv_core" | "ppv_commerce">();
   const authorities = new Map<string, string>();
@@ -180,8 +195,10 @@ export function extractPpvEvents(
       // Decoded for the emitting program, not merely decoded. A discriminator
       // that belongs to the other PPV program throws rather than being
       // reported under this one.
-      const decoded = decodeEventForProgram(program, decodeBase58(instruction.data));
-      if (!decoded || decoded.program === "ppv_escrow") return;
+      const data = decodeBase58(instruction.data);
+      const decoded = decodeEventForProgram(program, data);
+      if (!decoded) return refuseUnknownEvent(signature, data);
+      if (decoded.program === "ppv_escrow") return;
 
       envelopes.push({
         event: decoded.event,

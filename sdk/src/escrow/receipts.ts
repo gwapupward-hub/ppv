@@ -38,6 +38,7 @@ export const ESCROW_RECEIPT_ACTIONS = {
   AgreementAbandoned: "AGREEMENT_ABANDONED",
   DisputeOpened: "DISPUTE_OPENED",
   DisputeResolved: "DISPUTE_RESOLVED",
+  DisputeSplit: "DISPUTE_SPLIT",
   RefundExecuted: "REFUND_EXECUTED",
   MilestoneCreated: "MILESTONE_CREATED",
   MilestoneSubmitted: "MILESTONE_SUBMITTED",
@@ -45,6 +46,9 @@ export const ESCROW_RECEIPT_ACTIONS = {
   MilestoneRejected: "MILESTONE_REJECTED",
   MilestoneSettled: "MILESTONE_SETTLED",
   CounterpartyAssigned: "COUNTERPARTY_ASSIGNED",
+  SettlementApproved: "SETTLEMENT_APPROVED",
+  ObligationExpired: "OBLIGATION_EXPIRED",
+  ObligationReleased: "OBLIGATION_RELEASED",
 } as const;
 
 /**
@@ -143,6 +147,16 @@ export function escrowReceiptId(
   return `ppvr_${digest.slice(0, ID_HEX_LENGTH)}`;
 }
 
+/**
+ * Terms negotiation and approval detail are facts about an agreement, not steps
+ * in its money's lifecycle, so they carry no receipt.
+ */
+export function isEscrowReceiptEvent(
+  event: PpvEscrowEvent,
+): event is Extract<PpvEscrowEvent, { name: keyof typeof ESCROW_RECEIPT_ACTIONS }> {
+  return event.name in ESCROW_RECEIPT_ACTIONS;
+}
+
 export function escrowReceiptFromEvent(envelope: EscrowEventEnvelope): PpvEscrowReceiptV1 {
   const receipt = buildReceipt(envelope);
   return { ...receipt, kind: kindOf(receipt.previousState, receipt.newState) };
@@ -150,6 +164,7 @@ export function escrowReceiptFromEvent(envelope: EscrowEventEnvelope): PpvEscrow
 
 function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "kind"> {
   const { event } = envelope;
+  if (!isEscrowReceiptEvent(event)) throw new ReceiptError(`${event.name} carries no receipt`);
   if (!envelope.transactionSignature) throw new ReceiptError("receipt requires a transaction signature");
   if (!Number.isInteger(envelope.instructionIndex) || envelope.instructionIndex < 0) {
     throw new ReceiptError("invalid instruction index");
@@ -180,6 +195,61 @@ function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "
   };
 
   switch (event.name) {
+    case "SettlementApproved":
+      return {
+        ...common,
+        agreementId: 0n,
+        buyer: event.buyer,
+        seller: event.seller,
+        actor: event.buyer,
+        mint: null,
+        // Authorization, not payment: nothing moved.
+        amount: null,
+        destination: null,
+        proof: event.proof,
+        proofIndex: null,
+        milestone: null,
+        milestoneIndex: null,
+        previousState: "Completed",
+        newState: "Approved",
+      };
+    case "ObligationReleased":
+      return {
+        ...common,
+        agreementId: 0n,
+        buyer: event.buyer,
+        seller: event.seller,
+        // Whoever sent the transaction. Not the buyer, who left it unanswered.
+        actor: event.executedBy,
+        mint: null,
+        // The money is reported by the SettlementExecuted emitted beside this one.
+        amount: null,
+        destination: null,
+        proof: event.proof,
+        proofIndex: null,
+        milestone: event.milestone,
+        milestoneIndex: null,
+        previousState: event.agreementState,
+        newState: event.agreementState,
+      };
+    case "ObligationExpired":
+      return {
+        ...common,
+        agreementId: 0n,
+        buyer: event.buyer,
+        seller: event.seller,
+        actor: event.executedBy,
+        mint: null,
+        // The money is reported by the RefundExecuted emitted beside this one.
+        amount: null,
+        destination: null,
+        proof: null,
+        proofIndex: null,
+        milestone: event.milestone,
+        milestoneIndex: null,
+        previousState: event.agreementState,
+        newState: event.agreementState,
+      };
     case "AgreementOpened":
       return {
         ...common,
@@ -374,6 +444,26 @@ function buildReceipt(envelope: EscrowEventEnvelope): Omit<PpvEscrowReceiptV1, "
         previousState: event.resultingState,
         newState: event.resultingState,
       };
+    case "DisputeSplit":
+      return {
+        ...common,
+        agreementId: 0n,
+        buyer: event.buyer,
+        seller: event.seller,
+        // Both signed. The receipt has room for one, so it names the party that
+        // did not open the dispute, whose agreement ended it.
+        actor: event.openedBy === event.buyer ? event.seller : event.buyer,
+        mint: null,
+        // The money is reported by the two payments emitted beside this one.
+        amount: null,
+        destination: null,
+        proof: null,
+        proofIndex: null,
+        milestone: null,
+        milestoneIndex: null,
+        previousState: event.resultingState,
+        newState: event.resultingState,
+      };
     case "RefundExecuted":
       return {
         ...common,
@@ -458,7 +548,7 @@ export type MilestoneRecord = {
   milestone: string;
   milestoneIndex: number;
   amount: bigint;
-  state: "Pending" | "Submitted" | "Approved" | "Settled";
+  state: "Pending" | "Submitted" | "Approved" | "Settled" | "Expired";
   /** Where the tranche was paid, once it was. */
   destination: string | null;
   slot: number;
@@ -574,6 +664,9 @@ function milestoneRecords(annotations: readonly PpvEscrowReceiptV1[]): Milestone
       case "MILESTONE_SETTLED":
         record.state = "Settled";
         record.destination = receipt.destination;
+        break;
+      case "OBLIGATION_EXPIRED":
+        record.state = "Expired";
         break;
       default:
         break;
@@ -705,13 +798,14 @@ export function reconstructAgreementLifecycle(
   }
   // Only a finished agreement must add up: a milestone contract mid-flight has
   // paid out less than it holds, and that is not an inconsistency.
-  if (settled && funded && settledTotal !== funded.amount) {
-    throw new ReceiptError("settled amount does not match the funded amount");
-  }
   const refunded = ordered.find((receipt) => receipt.action === "REFUND_EXECUTED");
   const refundedTotal = paidOut("REFUND_EXECUTED");
   if (settled && refunded) {
     throw new ReceiptError("an agreement cannot be both settled and refunded");
+  }
+  // Expired tranches went back to the buyer, so both directions count.
+  if (settled && funded && (settledTotal ?? 0n) + (paidOut("REFUND_EXECUTED") ?? 0n) !== funded.amount) {
+    throw new ReceiptError("settled amount does not match the funded amount");
   }
   if (refundedTotal !== null && !funded) {
     throw new ReceiptError("refund without the funding it returns");
@@ -761,7 +855,15 @@ export function reconstructAgreementLifecycle(
     fundedAmount: funded?.amount ?? null,
     settledAmount: settledTotal,
     refundedAmount: refundedTotal,
-    settlementDestination: settled?.destination ?? refunded?.destination ?? null,
+    // A contract can end `Settled` on an expiry, so the last payment names the
+    // seller's account, not the last transition.
+    settlementDestination:
+      state === "Settled"
+        ? (all
+            .filter((receipt) => receipt.action === "SETTLEMENT_EXECUTED")
+            .sort((a, b) => a.slot - b.slot || a.instructionIndex - b.instructionIndex)
+            .at(-1)?.destination ?? null)
+        : (settled?.destination ?? refunded?.destination ?? null),
     outcome:
       state === "Settled"
         ? "settled"

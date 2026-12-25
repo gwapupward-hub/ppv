@@ -74,7 +74,7 @@ Deliberately narrow, and stated so it cannot be overclaimed.
 | Covered now | Not covered |
 | --- | --- |
 | `AgreementType::Escrow`, `MilestoneContract` and `Bounty` | `Invoice`, `Contract`, `ProofOnly` — refused at initialization, so unreachable |
-| `fund`, `mark_completed`, `settle`, `cancel`, `refund`, `open_dispute`, `resolve_dispute`, `select_counterparty`, `create_milestone`, `submit_milestone`, `approve_milestone`, `reject_milestone`, `settle_milestone` | **`submit_proof`, `approve_proof`, `reject_proof`, and settlement citing an approved proof** |
+| `fund`, `mark_completed`, `approve_settlement`, `settle`, `cancel`, `refund`, `open_dispute`, `resolve_dispute`, `select_counterparty`, `create_milestone`, `submit_milestone`, `approve_milestone`, `reject_milestone`, `settle_milestone` | **`submit_proof`, `approve_proof`, `reject_proof`, and settlement citing an approved proof** |
 | buyer, seller, attacker, outsider, and wrong-mint variants of buyer and seller | arbiters, third-party cranks |
 | classic SPL Token | **Token-2022 and its extensions** |
 | single-payment settlement, partial payouts, and `settled_total` accounting across tranches | fee math (no fee path exists) |
@@ -95,8 +95,22 @@ deterministic suite asserts `CannotDecideOwnProof`, `ProofAlreadyDecided`,
 `ProofNotApproved`, `ProofAgreementMismatch` and `CoreProofMismatch` against a
 real validator, and the RR-6 live run carries two escrow `Proof` PDAs, two
 `ppv_core` records and a proof-backed settlement. What it lacks is the
-randomized tier and the mutation tier that every other custody path now has.
+randomized tier and the mutation tier that every other custody path now has in
+this gate. Three further suites sit outside it: `proof-lifecycle.invariant.ts`
+(PR-1 … PR-6), `authorization.invariant.ts` (buyer authorization) and
+`maep.invariant.ts` (accepted deadlines and expiry). The model here proposes
+and accepts far-future deadlines so that expiry never fires under it.
 See `docs/security/rr13/06-test-and-evidence-map.md`.
+
+Four newer suites run beside this one in both tiers and cover what the right-hand
+column leaves out:
+
+| Suite | Covers |
+| --- | --- |
+| `tests/invariants/proof-lifecycle.invariant.ts` | proof decisions, cited settlement, Core revocation |
+| `tests/invariants/authorization.invariant.ts` | buyer authorization of every payment |
+| `tests/invariants/maep.invariant.ts` | deadlines, grace, expiry refunds |
+| `tests/svm/conditional.invariant.ts` | evidence-bound delivery, review, release, disputes. In process, because a 72-hour review cannot be waited out on a validator |
 
 ## The invariants
 
@@ -116,7 +130,7 @@ counterpart.
 | PPV-P7 | Mint immutability — `agreement.mint` never changes. |
 | PPV-P8 | Failed-action atomicity — a refused action leaves every relevant observable byte-identical. |
 | PPV-P9 | Account relationship integrity — correctly formed accounts in the wrong relationship are refused, and an unrelated agreement is never reachable. |
-| PPV-P10 | State-machine legality — the only successful edges are `Open → Funded`, `Open → Cancelled`, `Funded → Completed`, `Completed → Settled`. |
+| PPV-P10 | State-machine legality — the only successful edges are those in `LEGAL_EDGES`, listed in full under PPV-P10 in [invariants.md](invariants.md). |
 
 `PPV-P6` is written for an ordinary escrow on purpose and must **not** be
 applied unchanged to `Bounty`, whose counterparty is intentionally assignable
@@ -293,9 +307,9 @@ The release-tier coverage after all of it, 5 seeds × 200 sequences:
 ## Does the suite detect defects, or only pass correct code?
 
 Two harnesses, because an answer about one layer says nothing about the other.
-`scripts/mutation-qualify.sh` breaks seven defences and requires the *host*
+`scripts/mutation-qualify.sh` breaks ten defences and requires the *host*
 suite to fail. `scripts/mutation-qualify-property.sh` breaks four and requires
-*this* suite to fail, pinned to `tests/invariants/**/*.invariant.ts` so no
+*this* suite to fail, pinned to `tests/invariants/protocol.invariant.ts` so no
 deterministic test can be what noticed.
 
 Two of the four survived their first run, for the generator reasons above rather

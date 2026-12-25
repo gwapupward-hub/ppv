@@ -1,0 +1,22 @@
+# SBPF v3 clean builds at ec8e1e8 with scripts/build-programs.sh, 2026-12-22
+
+runner1 rc=0 secs=373 commit=ec8e1e8e3e56406f129634b13e83c20d18004757 dirty=0 path=/home/runner/work/ppv/ppv cargo_home=/home/runner/.cargo
+84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092  target/deploy/ppv_commerce.so
+8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5  target/deploy/ppv_core.so
+d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833  target/deploy/ppv_escrow.so
+bd0523c1c8b14be040970cf462e6903420ae4a74c2bbb07aebb106e7be081d4b  target/idl/ppv_commerce.json
+e645f974739868f8c793b29ab1be9bd654bfe4fc1d95b0e35895cd51018c093f  target/idl/ppv_core.json
+626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365  target/idl/ppv_escrow.json
+
+other1 rc=0 secs=366 commit=ec8e1e8e3e56406f129634b13e83c20d18004757 dirty=0 path=/home/user/build/gates cargo_home=/root/.cargo
+84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092  target/deploy/ppv_commerce.so
+8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5  target/deploy/ppv_core.so
+d1cbce5cb9348b87de9d4e7a373d886df4667b4e23fad1c84e4ea36a235c3833  target/deploy/ppv_escrow.so
+bd0523c1c8b14be040970cf462e6903420ae4a74c2bbb07aebb106e7be081d4b  target/idl/ppv_commerce.json
+e645f974739868f8c793b29ab1be9bd654bfe4fc1d95b0e35895cd51018c093f  target/idl/ppv_core.json
+626b3d2155770e7da4cdbd2c3bda13ab0bd93186148afdddb4473d31f4043365  target/idl/ppv_escrow.json
+
+# installer from an empty prefix
+solana-cli 4.5.2 (src:cc3309b5; feat:d3239bd9, client:Agave)
+cargo-build-sbf 4.6.0
+rustc 1.95.0-dev (1e20dd0d5 2026-10-05)

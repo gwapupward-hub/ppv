@@ -1,0 +1,553 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "event: matching owners",
+      "type": "event",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "eventType": "agreement.executed",
+        "occurredAt": "2026-01-02T00:00:00.000Z",
+        "eventSource": "chain",
+        "actorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "actorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "counterpartyWallet": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "counterpartyGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "escrowId": null,
+        "milestoneIndex": null,
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "amount": null,
+        "mint": null,
+        "outcome": "completed",
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0
+      }
+    },
+    {
+      "name": "event: actorGnsRecord null",
+      "type": "event",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "eventType": "agreement.executed",
+        "occurredAt": "2026-01-02T00:00:00.000Z",
+        "eventSource": "chain",
+        "actorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "actorGnsRecord": null,
+        "counterpartyWallet": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "counterpartyGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "escrowId": null,
+        "milestoneIndex": null,
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "amount": null,
+        "mint": null,
+        "outcome": "completed",
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0
+      }
+    },
+    {
+      "name": "event: actorGnsRecord owned by another wallet",
+      "type": "event",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "eventType": "agreement.executed",
+        "occurredAt": "2026-01-02T00:00:00.000Z",
+        "eventSource": "chain",
+        "actorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "actorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "counterpartyWallet": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "counterpartyGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "escrowId": null,
+        "milestoneIndex": null,
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "amount": null,
+        "mint": null,
+        "outcome": "completed",
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0
+      }
+    },
+    {
+      "name": "event: counterpartyGnsRecord null",
+      "type": "event",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "eventType": "agreement.executed",
+        "occurredAt": "2026-01-02T00:00:00.000Z",
+        "eventSource": "chain",
+        "actorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "actorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "counterpartyWallet": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "counterpartyGnsRecord": null,
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "escrowId": null,
+        "milestoneIndex": null,
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "amount": null,
+        "mint": null,
+        "outcome": "completed",
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0
+      }
+    },
+    {
+      "name": "event: counterpartyGnsRecord owned by another wallet",
+      "type": "event",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "eventType": "agreement.executed",
+        "occurredAt": "2026-01-02T00:00:00.000Z",
+        "eventSource": "chain",
+        "actorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "actorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "counterpartyWallet": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "counterpartyGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "escrowId": null,
+        "milestoneIndex": null,
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "amount": null,
+        "mint": null,
+        "outcome": "completed",
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0
+      }
+    },
+    {
+      "name": "deliverable: matching owners",
+      "type": "deliverable",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "sourceProduct": "marketplace",
+        "sourceObjectId": "obj-1",
+        "deliverableId": "d-1",
+        "creatorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "creatorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "createdAt": "2026-01-02T00:00:00.000Z",
+        "counterpartyWallet": null,
+        "deliverableKind": "document"
+      }
+    },
+    {
+      "name": "deliverable: creatorGnsRecord null",
+      "type": "deliverable",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "sourceProduct": "marketplace",
+        "sourceObjectId": "obj-1",
+        "deliverableId": "d-1",
+        "creatorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "creatorGnsRecord": null,
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "createdAt": "2026-01-02T00:00:00.000Z",
+        "counterpartyWallet": null,
+        "deliverableKind": "document"
+      }
+    },
+    {
+      "name": "deliverable: creatorGnsRecord owned by another wallet",
+      "type": "deliverable",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "sourceProduct": "marketplace",
+        "sourceObjectId": "obj-1",
+        "deliverableId": "d-1",
+        "creatorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "creatorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "createdAt": "2026-01-02T00:00:00.000Z",
+        "counterpartyWallet": null,
+        "deliverableKind": "document"
+      }
+    },
+    {
+      "name": "receipt: matching owners",
+      "type": "receipt",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "receiptId": "rcpt_c688b9d0f4a933c768cba8edbe29526b5b4a764f",
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "holderWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "holderGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "role": "collaborator",
+        "counterpartyWallets": [
+          "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+        ],
+        "counterpartyGnsRecords": [
+          {
+            "schemaVersion": 1,
+            "name": "emerald",
+            "fullName": "emerald.gwap",
+            "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+            "resolvedAt": "2026-01-01T00:00:00.000Z"
+          }
+        ],
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "eventType": "agreement.executed",
+        "outcome": "completed",
+        "amount": null,
+        "mint": null,
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0,
+        "completedAt": "2026-01-02T00:00:00.000Z",
+        "sealState": "counterparty_confirmed",
+        "disputeOpen": false,
+        "mintEligible": false,
+        "credentialMint": null
+      }
+    },
+    {
+      "name": "receipt: holderGnsRecord null",
+      "type": "receipt",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "receiptId": "rcpt_c688b9d0f4a933c768cba8edbe29526b5b4a764f",
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "holderWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "holderGnsRecord": null,
+        "role": "collaborator",
+        "counterpartyWallets": [
+          "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+        ],
+        "counterpartyGnsRecords": [
+          {
+            "schemaVersion": 1,
+            "name": "emerald",
+            "fullName": "emerald.gwap",
+            "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+            "resolvedAt": "2026-01-01T00:00:00.000Z"
+          }
+        ],
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "eventType": "agreement.executed",
+        "outcome": "completed",
+        "amount": null,
+        "mint": null,
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0,
+        "completedAt": "2026-01-02T00:00:00.000Z",
+        "sealState": "counterparty_confirmed",
+        "disputeOpen": false,
+        "mintEligible": false,
+        "credentialMint": null
+      }
+    },
+    {
+      "name": "receipt: holderGnsRecord owned by another wallet",
+      "type": "receipt",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "receiptId": "rcpt_c688b9d0f4a933c768cba8edbe29526b5b4a764f",
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "holderWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "holderGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "role": "collaborator",
+        "counterpartyWallets": [
+          "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+        ],
+        "counterpartyGnsRecords": [
+          {
+            "schemaVersion": 1,
+            "name": "emerald",
+            "fullName": "emerald.gwap",
+            "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+            "resolvedAt": "2026-01-01T00:00:00.000Z"
+          }
+        ],
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "eventType": "agreement.executed",
+        "outcome": "completed",
+        "amount": null,
+        "mint": null,
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0,
+        "completedAt": "2026-01-02T00:00:00.000Z",
+        "sealState": "counterparty_confirmed",
+        "disputeOpen": false,
+        "mintEligible": false,
+        "credentialMint": null
+      }
+    },
+    {
+      "name": "event: counterparty snapshot without counterparty wallet",
+      "type": "event",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "eventType": "agreement.executed",
+        "occurredAt": "2026-01-02T00:00:00.000Z",
+        "eventSource": "chain",
+        "actorWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "actorGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "counterpartyWallet": null,
+        "counterpartyGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "escrowId": null,
+        "milestoneIndex": null,
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "amount": null,
+        "mint": null,
+        "outcome": "completed",
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0
+      }
+    },
+    {
+      "name": "receipt: counterparty snapshot owned by another wallet",
+      "type": "receipt",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "receiptId": "rcpt_c688b9d0f4a933c768cba8edbe29526b5b4a764f",
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "holderWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "holderGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "role": "collaborator",
+        "counterpartyWallets": [
+          "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+        ],
+        "counterpartyGnsRecords": [
+          {
+            "schemaVersion": 1,
+            "name": "emerald",
+            "fullName": "emerald.gwap",
+            "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+            "resolvedAt": "2026-01-01T00:00:00.000Z"
+          }
+        ],
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "eventType": "agreement.executed",
+        "outcome": "completed",
+        "amount": null,
+        "mint": null,
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0,
+        "completedAt": "2026-01-02T00:00:00.000Z",
+        "sealState": "counterparty_confirmed",
+        "disputeOpen": false,
+        "mintEligible": false,
+        "credentialMint": null
+      }
+    },
+    {
+      "name": "receipt: snapshot list shorter than wallets",
+      "type": "receipt",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "receiptId": "rcpt_c688b9d0f4a933c768cba8edbe29526b5b4a764f",
+        "eventId": "evt_d829b04eea44ee5abd81108df85303b9eb72ca60",
+        "ppvProofId": "gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5",
+        "proofHash": "0404040404040404040404040404040404040404040404040404040404040404",
+        "agreementId": null,
+        "holderWallet": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+        "holderGnsRecord": {
+          "schemaVersion": 1,
+          "name": "emerald",
+          "fullName": "emerald.gwap",
+          "owner": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "resolvedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "role": "collaborator",
+        "counterpartyWallets": [
+          "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+        ],
+        "counterpartyGnsRecords": [],
+        "sourceProduct": null,
+        "sourceObjectId": null,
+        "deliverableId": null,
+        "eventType": "agreement.executed",
+        "outcome": "completed",
+        "amount": null,
+        "mint": null,
+        "programId": "EahQmXc3rwhY3CH1g3ZgUx8L4vHTNmzpK1xtiQ1RAxq6",
+        "transactionSignature": "RSwSdP8jKmgTgVoKNbzP8N1yxmSHF4NRHYqxC1wLh57YnxWAxnYDg38boTPDVsiMk2g1sNMdExFzVifmyEuhDyN",
+        "instructionIndex": 0,
+        "innerInstructionIndex": 0,
+        "completedAt": "2026-01-02T00:00:00.000Z",
+        "sealState": "counterparty_confirmed",
+        "disputeOpen": false,
+        "mintEligible": false,
+        "credentialMint": null
+      }
+    }
+  ]
+}

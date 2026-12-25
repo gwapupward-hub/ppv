@@ -225,6 +225,9 @@ test("a wrong toolchain version is refused", () => {
   for (const [stub, pattern] of [
     [{ anchorVersion: "anchor-cli 0.31.0" }, /Anchor CLI: found 'anchor-cli 0\.31\.0'/],
     [{ solanaVersion: "solana-cli 1.18.26" }, /Solana CLI: found 'solana-cli 1\.18\.26'/],
+    [{ solanaVersion: "solana-cli 1.18.17 (src:0; feat:0)" }, /Solana CLI: found 'solana-cli 1\.18\.17/],
+    [{ solanaVersion: "solana-cli 4.5.20 (src:0; feat:0)" }, /Solana CLI: found 'solana-cli 4\.5\.20/],
+    [{ builderVersion: "cargo-build-sbf 4.5.0" }, /SBF builder: found 'cargo-build-sbf 4\.5\.0'/],
     [{ toolchains: ["1.85.1-x86_64-unknown-linux-gnu (default)"] }, /nightly-2024-06-15 is not installed/],
     [{ toolchains: ["nightly-2024-06-15-x86_64-unknown-linux-gnu"] }, /1\.85\.1 is not installed/],
   ]) {

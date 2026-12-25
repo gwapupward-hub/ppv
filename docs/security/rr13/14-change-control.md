@@ -220,3 +220,24 @@ target, so the target does not move from `e574c695…`.
 RR-13 remains OPEN because RR13-001 closure is not equivalent to full audit
 closure. RR13-002, F-06, legal review, and mainnet authorization remain separate
 gates.
+
+## Amendment A1 — PROPOSED, 2026-12-22
+
+Recorded in [19-amendment-A1.md](19-amendment-A1.md) with
+`MANIFEST-A1.sha256`. It inventories drift from the 2026-09-21 manifest and
+additions made since. It is **not** a re-freeze: the frozen target remains
+`e574c69570979081e34e0358673c62f87ba9220d` and `MANIFEST.sha256` is unchanged.
+No earlier review covers the changes it lists.
+
+## Amendments A2 and A3 — PROPOSED, 2026-12-22
+
+[A2](20-amendment-A2.md) (settlement authorization) and
+[A3](21-amendment-A3.md) (MAEP), inventoried together in `MANIFEST-A3.sha256`.
+Neither is a re-freeze; the frozen target is still `e574c695…`. Both change
+custody code, so both need independent review before any new target.
+
+## Amendments A4 to A7 — PROPOSED
+
+[A4](22-amendment-A4.md), [A5](24-amendment-A5.md), [A6](25-amendment-A6.md) and, on
+2026-12-24, [A7](26-amendment-A7.md) (LB-06). None is a re-freeze; the frozen target is
+still `e574c695…`. All change custody code and need independent review.

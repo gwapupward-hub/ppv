@@ -58,8 +58,17 @@ pub struct Proof {
     /// Set when a decision is recorded; zero while `Submitted`.
     pub decided_at: i64,
     pub decided_by: Pubkey,
-    pub reserved: [u8; 32],
+    /// Which delivery this evidence was offered for: the tranche index, or
+    /// [`WHOLE_AGREEMENT`]. Meaningless while `delivered_submission` is zero.
+    pub delivered_milestone: u32,
+    /// The submission it was offered for, counted from one. Evidence supports
+    /// one delivery, once.
+    pub delivered_submission: u32,
+    pub reserved: [u8; 24],
 }
+
+/// `delivered_milestone` for an agreement delivered in one piece.
+pub const WHOLE_AGREEMENT: u32 = u32::MAX;
 
 /// The `proof_id` ppv_escrow asks ppv_core to mint for one agreement's proof.
 ///
@@ -119,6 +128,119 @@ pub struct CoreCommitment {
 }
 
 impl Proof {
+    /// A delivery claim must rest on evidence: the seller's own, committed
+    /// under this agreement, still standing, not already refused, and not
+    /// already used. Whether the evidence is any good is for the buyer to say
+    /// during the review; the program cannot judge content.
+    pub fn require_deliverable(
+        &self,
+        agreement: &EscrowAgreement,
+        agreement_key: &Pubkey,
+        core: &CoreCommitment,
+    ) -> Result<()> {
+        require_keys_eq!(
+            self.agreement,
+            *agreement_key,
+            EscrowError::ProofAgreementMismatch
+        );
+        require_keys_eq!(
+            self.submitter,
+            agreement.counterparty,
+            EscrowError::EvidenceNotFromSeller
+        );
+        require!(
+            self.status != ProofStatus::Rejected,
+            EscrowError::EvidenceRejected
+        );
+        require!(
+            self.delivered_submission == 0,
+            EscrowError::EvidenceAlreadyUsed
+        );
+        self.require_live_core_commitment(core)
+    }
+
+    pub fn record_delivery(&mut self, milestone: u32, submission: u32) {
+        self.delivered_milestone = milestone;
+        self.delivered_submission = submission;
+    }
+
+    /// The evidence a release pays against: exactly the one offered for this
+    /// submission, not refused within the review, and not withdrawn since.
+    pub fn require_supports_release(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+        review_deadline: i64,
+        core: &CoreCommitment,
+    ) -> Result<()> {
+        self.require_delivered(agreement_key, milestone, submission)?;
+        require!(
+            !self.is_rejected_by(review_deadline),
+            EscrowError::EvidenceRejected
+        );
+        self.require_live_core_commitment(core)
+    }
+
+    fn require_delivered(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+    ) -> Result<()> {
+        require_keys_eq!(
+            self.agreement,
+            *agreement_key,
+            EscrowError::ProofAgreementMismatch
+        );
+        require!(
+            self.delivered_submission != 0
+                && self.delivered_submission == submission
+                && self.delivered_milestone == milestone,
+            EscrowError::EvidenceMismatch
+        );
+        Ok(())
+    }
+
+    fn is_rejected_by(&self, review_deadline: i64) -> bool {
+        self.status == ProofStatus::Rejected && self.decided_at <= review_deadline
+    }
+
+    /// The delivery's own evidence can never support a release again. Both
+    /// causes are final: a decision is made once, and `ppv_core` has no way to
+    /// restore a revoked record.
+    pub fn require_release_impossible(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+        review_deadline: i64,
+        core: &CoreCommitment,
+    ) -> Result<()> {
+        let withdrawn = self.is_withdrawn(agreement_key, milestone, submission, core)?;
+        require!(
+            withdrawn || self.is_rejected_by(review_deadline),
+            EscrowError::ReviewEnded
+        );
+        Ok(())
+    }
+
+    /// The seller took back the evidence this very delivery rests on. Only the
+    /// author of a `ppv_core` record can revoke it. Evidence of anything else is
+    /// refused rather than ignored, so a buyer that shows the wrong account
+    /// learns of it.
+    pub fn is_withdrawn(
+        &self,
+        agreement_key: &Pubkey,
+        milestone: u32,
+        submission: u32,
+        core: &CoreCommitment,
+    ) -> Result<bool> {
+        self.require_delivered(agreement_key, milestone, submission)?;
+        self.require_core_commitment(core)?;
+        Ok(core.status == CoreProofStatus::Revoked)
+    }
+
     /// A decision is made by the party who did *not* submit. Approving your own
     /// evidence would make approval meaningless, and it is the one check that
     /// authorization alone would not catch: both parties are authorized here.
@@ -185,6 +307,16 @@ impl Proof {
     /// holds the account's bytes; see
     /// `instructions::settlement_proof::load_core_commitment`.
     pub fn require_live_core_commitment(&self, core: &CoreCommitment) -> Result<()> {
+        self.require_core_commitment(core)?;
+        require!(
+            core.status == CoreProofStatus::Active,
+            EscrowError::CoreProofRevoked
+        );
+        Ok(())
+    }
+
+    /// Checks 1 to 4 above: this is the record, whatever its status.
+    fn require_core_commitment(&self, core: &CoreCommitment) -> Result<()> {
         require_keys_eq!(core.owner, ppv_core::ID, EscrowError::CoreProofMismatch);
         require_keys_eq!(core.key, self.core_proof, EscrowError::CoreProofMismatch);
 
@@ -194,11 +326,6 @@ impl Proof {
             core.authority,
             self.submitter,
             EscrowError::CoreProofMismatch
-        );
-
-        require!(
-            core.status == CoreProofStatus::Active,
-            EscrowError::CoreProofRevoked
         );
         Ok(())
     }
@@ -236,7 +363,8 @@ mod tests {
             milestones_settled: 0,
             milestone_total: 0,
             settled_total: 0,
-            reserved: [0; 40],
+            approved_evidence: Pubkey::default(),
+            expired_total: 0,
         }
     }
 
@@ -252,7 +380,9 @@ mod tests {
             created_at: 30,
             decided_at: 0,
             decided_by: Pubkey::default(),
-            reserved: [0; 32],
+            delivered_milestone: 0,
+            delivered_submission: 0,
+            reserved: [0; 24],
         }
     }
 
@@ -489,5 +619,89 @@ mod tests {
             core_proof_address(&one, &agreement, 0).0,
             core_proof_address(&two, &agreement, 0).0
         );
+    }
+
+    #[test]
+    fn a_delivery_rests_on_the_sellers_own_standing_unused_evidence() {
+        let (buyer, seller) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let key = Pubkey::new_unique();
+        let agreement = agreement(buyer, seller, AgreementState::Funded);
+        let mut evidence = linked_proof(key, seller);
+        let live = commitment(&evidence, CoreProofStatus::Active);
+        let revoked = commitment(&evidence, CoreProofStatus::Revoked);
+        assert!(evidence
+            .require_deliverable(&agreement, &key, &live)
+            .is_ok());
+        assert!(evidence
+            .require_deliverable(&agreement, &key, &revoked)
+            .is_err());
+        assert!(evidence
+            .require_deliverable(&agreement, &Pubkey::new_unique(), &live)
+            .is_err());
+
+        evidence.record_decision(ProofStatus::Rejected, buyer, 40);
+        assert!(evidence
+            .require_deliverable(&agreement, &key, &live)
+            .is_err());
+        evidence.status = ProofStatus::Submitted;
+        evidence.record_delivery(WHOLE_AGREEMENT, 1);
+        assert!(evidence
+            .require_deliverable(&agreement, &key, &live)
+            .is_err());
+
+        let theirs = linked_proof(key, buyer);
+        let core = commitment(&theirs, CoreProofStatus::Active);
+        assert!(theirs.require_deliverable(&agreement, &key, &core).is_err());
+    }
+
+    #[test]
+    fn a_release_pays_only_against_the_evidence_of_that_submission() {
+        let key = Pubkey::new_unique();
+        let mut evidence = linked_proof(key, Pubkey::new_unique());
+        let live = commitment(&evidence, CoreProofStatus::Active);
+        let pays = |p: &Proof, milestone, submission| {
+            p.require_supports_release(&key, milestone, submission, 100, &live)
+                .is_ok()
+        };
+        // Never offered, and an empty submission number cannot stand in for it.
+        assert!(!pays(&evidence, 0, 0));
+        evidence.record_delivery(1, 2);
+        assert!(pays(&evidence, 1, 2));
+        assert!(!pays(&evidence, 0, 2));
+        assert!(!pays(&evidence, 1, 1));
+        assert!(!pays(&evidence, WHOLE_AGREEMENT, 2));
+
+        // Refused in time, to the second; a later refusal takes nothing back.
+        evidence.record_decision(ProofStatus::Rejected, Pubkey::new_unique(), 100);
+        assert!(!pays(&evidence, 1, 2));
+        evidence.decided_at = 101;
+        assert!(pays(&evidence, 1, 2));
+
+        let revoked = commitment(&evidence, CoreProofStatus::Revoked);
+        assert!(evidence
+            .require_supports_release(&key, 1, 2, 100, &revoked)
+            .is_err());
+    }
+
+    #[test]
+    fn only_the_revocation_of_this_deliverys_evidence_is_a_withdrawal() {
+        let key = Pubkey::new_unique();
+        let mut evidence = linked_proof(key, Pubkey::new_unique());
+        let live = commitment(&evidence, CoreProofStatus::Active);
+        let revoked = commitment(&evidence, CoreProofStatus::Revoked);
+        assert!(evidence.is_withdrawn(&key, 0, 0, &revoked).is_err());
+        evidence.record_delivery(1, 2);
+        assert!(evidence.is_withdrawn(&key, 1, 2, &revoked).unwrap());
+        assert!(evidence.is_withdrawn(&key, 1, 1, &revoked).is_err());
+        assert!(evidence.is_withdrawn(&key, 0, 2, &revoked).is_err());
+        assert!(evidence
+            .is_withdrawn(&Pubkey::new_unique(), 1, 2, &revoked)
+            .is_err());
+        let mut other = commitment(&evidence, CoreProofStatus::Revoked);
+        other.key = Pubkey::new_unique();
+        assert!(evidence.is_withdrawn(&key, 1, 2, &other).is_err());
+        // A refusal is the buyer's act, whenever it was made.
+        evidence.record_decision(ProofStatus::Rejected, Pubkey::new_unique(), 100);
+        assert!(!evidence.is_withdrawn(&key, 1, 2, &live).unwrap());
     }
 }

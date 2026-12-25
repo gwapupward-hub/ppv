@@ -11,7 +11,10 @@ import type { ChainSource, RpcSignatureEntry, RpcTransaction, SignaturePage } fr
 // drift from the layout the decoder is tested against.
 export {
   FIXTURE_ADDRESSES,
+  DISPUTE_FIXTURE,
   LIFECYCLE_FIXTURE,
+  PAUSE_FIXTURE,
+  SPLIT_FIXTURE,
   addressFromByte,
   encodeEscrowEvent,
 } from "../../../sdk/test/helpers/escrow-events.js";
@@ -43,6 +46,8 @@ export type TransactionFixture = {
   events?: PpvEscrowEvent[];
   /** A failed transaction: committed nothing, so it is not history. */
   err?: unknown;
+  /** Defaults to version 0 behind a lookup table and legacy otherwise. */
+  version?: "legacy" | number;
   /** Put the program id and event authority behind an address lookup table. */
   viaLookupTable?: boolean;
   /** Emit the event data as a top-level instruction instead of an inner one. */
@@ -96,10 +101,18 @@ export function transactionFor(fixture: TransactionFixture): RpcTransaction {
   return {
     slot: fixture.slot,
     blockTime: fixture.blockTime ?? 1_700_000_000 + fixture.slot,
+    version: fixture.version ?? (fixture.viaLookupTable ? 0 : "legacy"),
     transaction: {
       signatures: [fixture.signature],
       message: {
         accountKeys: staticKeys,
+        ...(fixture.viaLookupTable
+          ? {
+              addressTableLookups: [
+                { writableIndexes: [], readonlyIndexes: loadedKeys.map((_, index) => index) },
+              ],
+            }
+          : {}),
         instructions: fixture.topLevel
           ? eventInstructions
           : [{ programIdIndex: selfIndex, accounts: [0], data: encodeBase58(Uint8Array.of(1)) }],

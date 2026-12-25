@@ -26,6 +26,7 @@ function coverage(attempted) {
     refusedNonCanonical: 5,
     fundings: 5,
     completions: 4,
+    approvals: 3,
     settlements: 3,
     cancellations: 2,
     refunds: 3,

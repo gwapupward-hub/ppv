@@ -57,6 +57,7 @@ function legalEdges() {
 const ACTION_TO_INSTRUCTION = {
   fund: "fund",
   complete: "mark_completed",
+  approveSettlement: "approve_settlement",
   settle: "settle",
   cancel: "cancel",
   refund: "refund",
@@ -174,13 +175,14 @@ test("PPV-P10 lists exactly the edges LEGAL_EDGES carries", () => {
     open: "Open",
     funded: "Funded",
     completed: "Completed",
+    approved: "Approved",
     settled: "Settled",
     cancelled: "Cancelled",
     disputed: "Disputed",
     refunded: "Refunded",
   };
   const edges = legalEdges();
-  assert.equal(edges.length, 11, "the edge count changed; PPV-P10's wording must follow");
+  assert.equal(edges.length, 13, "the edge count changed; PPV-P10's wording must follow");
 
   const missing = edges.filter(([from, to]) => !row.includes(`${STATE[from]} → ${STATE[to]}`));
   assert.deepEqual(
@@ -188,5 +190,5 @@ test("PPV-P10 lists exactly the edges LEGAL_EDGES carries", () => {
     [],
     "LEGAL_EDGES carries edges PPV-P10 does not list",
   );
-  assert.match(row, /the eleven in `LEGAL_EDGES`/, "PPV-P10 must state the count it claims");
+  assert.match(row, /the thirteen in `LEGAL_EDGES`/, "PPV-P10 must state the count it claims");
 });

@@ -161,7 +161,7 @@ export function readDiagnostic(path) {
 export async function lookupTransaction(client, signature) {
   const result = await client.call("getTransaction", [
     signature,
-    { commitment: "confirmed", encoding: "json", maxSupportedTransactionVersion: 0 },
+    { commitment: "confirmed", encoding: "json", maxSupportedTransactionVersion: 1 },
   ]);
   if (!result) return { signature, found: false, err: null, slot: null };
   return { signature, found: true, err: result.meta?.err ?? null, slot: result.slot ?? null };

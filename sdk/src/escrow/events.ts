@@ -6,6 +6,8 @@ import type {
   AgreementType,
   DisputeOutcome,
   MilestoneState,
+  RedeliveryLimit,
+  SettlementPolicy,
 } from "./states.js";
 
 /**
@@ -48,6 +50,17 @@ export const PPV_ESCROW_EVENT_NAMES = [
   "MilestoneRejected",
   "MilestoneSettled",
   "CounterpartyAssigned",
+  "SettlementApproved",
+  "TermsProposed",
+  "TermsAccepted",
+  "ExtensionProposed",
+  "ObligationExpired",
+  "MilestoneApprovalBound",
+  "DeliveryRecorded",
+  "ObligationReleased",
+  "DisputeSplit",
+  "PauseAuthoritySet",
+  "IngressPaused",
 ] as const;
 export type PpvEscrowEventName = (typeof PPV_ESCROW_EVENT_NAMES)[number];
 
@@ -227,7 +240,134 @@ export type EscrowCounterpartyAssignedEvent = Base & {
   agreementState: AgreementState;
 };
 
+export type EscrowSettlementApprovedEvent = Base & {
+  name: "SettlementApproved";
+  buyer: string;
+  seller: string;
+  amount: bigint;
+  termsHash: string;
+  proof: string | null;
+};
+
+type TermsValues = Base & {
+  terms: string;
+  version: number;
+  deliveryDeadline: number;
+  graceSeconds: number;
+  reviewSeconds: number;
+  settlementPolicy: SettlementPolicy;
+  redelivery: RedeliveryLimit;
+};
+
+export type EscrowTermsProposedEvent = TermsValues & { name: "TermsProposed" };
+export type EscrowTermsAcceptedEvent = TermsValues & { name: "TermsAccepted"; acceptedBy: string };
+
+export type EscrowExtensionProposedEvent = Base & {
+  name: "ExtensionProposed";
+  terms: string;
+  version: number;
+  proposedGraceSeconds: number;
+};
+
+/**
+ * An obligation returned to the buyer because the seller's time ran out, beside
+ * its `RefundExecuted`. `deliveries` is zero if nothing was ever delivered.
+ * Otherwise the last delivery was rejected and not answered in time, which does
+ * not say that the rejection was right.
+ */
+export type EscrowObligationExpiredEvent = Base & {
+  name: "ObligationExpired";
+  milestone: string | null;
+  deliveries: number;
+  buyer: string;
+  seller: string;
+  amount: bigint;
+  effectiveDeadline: number;
+  executedBy: string;
+  agreementState: AgreementState;
+};
+
+/**
+ * The evidence a delivery claim rests on. `reviewDeadline` is set when the
+ * buyer's silence past it releases the payment.
+ */
+export type EscrowDeliveryRecordedEvent = Base & {
+  name: "DeliveryRecorded";
+  milestone: string | null;
+  proof: string;
+  coreProof: string;
+  seller: string;
+  submission: number;
+  reviewDeadline: number | null;
+};
+
+/**
+ * Paid because the review ended unanswered, beside its `SettlementExecuted`.
+ * The buyer agreed to this before funding; it did not approve this delivery.
+ */
+export type EscrowObligationReleasedEvent = Base & {
+  name: "ObligationReleased";
+  milestone: string | null;
+  proof: string;
+  buyer: string;
+  seller: string;
+  amount: bigint;
+  reviewDeadline: number;
+  executedBy: string;
+  agreementState: AgreementState;
+};
+
+export type EscrowMilestoneApprovalBoundEvent = Base & {
+  name: "MilestoneApprovalBound";
+  milestone: string;
+  submission: number;
+  amount: bigint;
+  recipient: string;
+  proof: string | null;
+};
+
+/**
+ * A dispute both parties ended with one signed division. The money is reported
+ * by the `RefundExecuted` and the `SettlementExecuted` beside it.
+ */
+export type EscrowDisputeSplitEvent = Base & {
+  name: "DisputeSplit";
+  buyer: string;
+  seller: string;
+  buyerAmount: bigint;
+  sellerAmount: bigint;
+  openedBy: string;
+  resultingState: AgreementState;
+};
+
+/** About the program, not an agreement, so these two name none. */
+type ProgramBase = { program: "ppv_escrow"; timestamp: number };
+
+export type EscrowPauseAuthoritySetEvent = ProgramBase & {
+  name: "PauseAuthoritySet";
+  authority: string;
+  setBy: string;
+};
+
+/** New agreements and deposits are refused through `pausedUntil`. */
+export type EscrowIngressPausedEvent = ProgramBase & {
+  name: "IngressPaused";
+  authority: string;
+  pausedUntil: number;
+};
+
 export type PpvEscrowEvent =
+  | EscrowDisputeSplitEvent
+  | EscrowPauseAuthoritySetEvent
+  | EscrowIngressPausedEvent
+  | EscrowSettlementApprovedEvent
+  | EscrowTermsProposedEvent
+  | EscrowTermsAcceptedEvent
+  | EscrowExtensionProposedEvent
+  | EscrowObligationExpiredEvent
+  | EscrowMilestoneApprovalBoundEvent
+  | EscrowDeliveryRecordedEvent
+  | EscrowObligationReleasedEvent
   | EscrowAgreementOpenedEvent
   | EscrowAgreementFundedEvent
   | EscrowWorkCompletedEvent
@@ -420,6 +560,38 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         timestamp: reader.i64(),
       };
       break;
+    case "DisputeSplit":
+      event = {
+        program: "ppv_escrow",
+        name: "DisputeSplit",
+        agreement: reader.pubkey(),
+        buyer: reader.pubkey(),
+        seller: reader.pubkey(),
+        buyerAmount: reader.u64(),
+        sellerAmount: reader.u64(),
+        openedBy: reader.pubkey(),
+        resultingState: reader.state(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "PauseAuthoritySet":
+      event = {
+        program: "ppv_escrow",
+        name: "PauseAuthoritySet",
+        authority: reader.pubkey(),
+        setBy: reader.pubkey(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "IngressPaused":
+      event = {
+        program: "ppv_escrow",
+        name: "IngressPaused",
+        authority: reader.pubkey(),
+        pausedUntil: reader.i64(),
+        timestamp: reader.i64(),
+      };
+      break;
     case "RefundExecuted":
       event = {
         program: "ppv_escrow",
@@ -478,6 +650,120 @@ export function decodeEscrowEventData(data: Uint8Array): PpvEscrowEvent | null {
         previousState: reader.milestoneState(),
         newState: reader.milestoneState(),
         agreementState: reader.state(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "SettlementApproved":
+      event = {
+        program: "ppv_escrow",
+        name: "SettlementApproved",
+        agreement: reader.pubkey(),
+        buyer: reader.pubkey(),
+        seller: reader.pubkey(),
+        amount: reader.u64(),
+        termsHash: reader.hex(32),
+        proof: reader.optionalPubkey(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "TermsProposed":
+      event = {
+        program: "ppv_escrow",
+        name: "TermsProposed",
+        agreement: reader.pubkey(),
+        terms: reader.pubkey(),
+        version: reader.u32(),
+        deliveryDeadline: reader.i64(),
+        graceSeconds: reader.i64(),
+        reviewSeconds: reader.i64(),
+        settlementPolicy: reader.settlementPolicy(),
+        redelivery: reader.redelivery(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "TermsAccepted":
+      event = {
+        program: "ppv_escrow",
+        name: "TermsAccepted",
+        agreement: reader.pubkey(),
+        terms: reader.pubkey(),
+        version: reader.u32(),
+        deliveryDeadline: reader.i64(),
+        graceSeconds: reader.i64(),
+        reviewSeconds: reader.i64(),
+        settlementPolicy: reader.settlementPolicy(),
+        redelivery: reader.redelivery(),
+        acceptedBy: reader.pubkey(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "ExtensionProposed":
+      event = {
+        program: "ppv_escrow",
+        name: "ExtensionProposed",
+        agreement: reader.pubkey(),
+        terms: reader.pubkey(),
+        version: reader.u32(),
+        proposedGraceSeconds: reader.i64(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "ObligationExpired":
+      event = {
+        program: "ppv_escrow",
+        name: "ObligationExpired",
+        agreement: reader.pubkey(),
+        milestone: reader.optionalPubkey(),
+        deliveries: reader.u32(),
+        buyer: reader.pubkey(),
+        seller: reader.pubkey(),
+        amount: reader.u64(),
+        effectiveDeadline: reader.i64(),
+        executedBy: reader.pubkey(),
+        agreementState: reader.state(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "DeliveryRecorded":
+      event = {
+        program: "ppv_escrow",
+        name: "DeliveryRecorded",
+        agreement: reader.pubkey(),
+        milestone: reader.optionalPubkey(),
+        proof: reader.pubkey(),
+        coreProof: reader.pubkey(),
+        seller: reader.pubkey(),
+        submission: reader.u32(),
+        reviewDeadline: reader.optionalI64(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "ObligationReleased":
+      event = {
+        program: "ppv_escrow",
+        name: "ObligationReleased",
+        agreement: reader.pubkey(),
+        milestone: reader.optionalPubkey(),
+        proof: reader.pubkey(),
+        buyer: reader.pubkey(),
+        seller: reader.pubkey(),
+        amount: reader.u64(),
+        reviewDeadline: reader.i64(),
+        executedBy: reader.pubkey(),
+        agreementState: reader.state(),
+        timestamp: reader.i64(),
+      };
+      break;
+    case "MilestoneApprovalBound":
+      event = {
+        program: "ppv_escrow",
+        name: "MilestoneApprovalBound",
+        agreement: reader.pubkey(),
+        milestone: reader.pubkey(),
+        submission: reader.u32(),
+        amount: reader.u64(),
+        recipient: reader.pubkey(),
+        proof: reader.optionalPubkey(),
         timestamp: reader.i64(),
       };
       break;

@@ -1,0 +1,186 @@
+LB-08 checks, 2026-12-24 (UTC). Local and read-only. Candidate 53d6e7a, published A7 binaries.
+
+== binaries
+8690515ec7bf9d7014f5902092dc669d091f5a1a6ef6df56011266c09e4a1ae5  ppv_core.so
+84994967a83dbe4a2cbbc0a2a6e11063e56b5d62407fd848579356f893664092  ppv_commerce.so
+d2eaa9156ced004299d4b618b42711b20b8155fc2e33771f85546f1d232115d7  ppv_escrow.so
+devnet bytes, as read in LB-07:
+c59e208cb6d8a499d92a14ce2301f490de903b28444f953dafb1c4686e867f89  ppv_commerce.so
+91f95db407c3573eb1693bb52f86fc367113ea537b7628fc6ccc332cb727261e  ppv_core.so
+
+== late-rejection, review-findings, standoffs, closure on the A7 binary, in process
+  FD-LB-24 after a late rejection (manual)
+    ✔ control 1: one second earlier the rejection is in time and the refund clock runs
+    ✔ control 2: the seller's own withdrawal keeps the refund clock
+    ✔ control 3: the mark is on the account until the next delivery, and is not in the event
+    ✔ control 4: five years later the seller can deliver again and be paid
+    ✔ control 4: once the count is used up the seller can only dispute or refund
+    ✔ control 4: the seller's refund returns everything unpaid, an approved tranche included
+    ✔ control 5: either party may dispute, either may concede
+    ✔ control 5: an approved tranche is paid before or during that dispute
+    ✔ control 5: another tranche still expires, or is released, on its own date
+    ✔ RESIDUAL: alone, the buyer has no way out, and can no longer approve the tranche directly
+    ✔ the seller's withdrawal after a late rejection does not turn it into a refund
+  FD-LB-24 after a late rejection (release agreed)
+    ✔ control 1: one second earlier the rejection is in time and the refund clock runs
+    ✔ control 2: the seller's own withdrawal keeps the refund clock
+    ✔ control 3: the mark is on the account until the next delivery, and is not in the event
+    ✔ control 4: five years later the seller can deliver again and be paid
+    ✔ control 4: once the count is used up the seller can only dispute or refund
+    ✔ control 4: the seller's refund returns everything unpaid, an approved tranche included
+    ✔ control 5: either party may dispute, either may concede
+    ✔ control 5: an approved tranche is paid before or during that dispute
+    ✔ control 5: another tranche still expires, or is released, on its own date
+    ✔ RESIDUAL: alone, the buyer has no way out, and can no longer approve the tranche directly
+    ✔ the seller's withdrawal after a late rejection does not turn it into a refund
+  REVIEW PoC
+      atomic delivery attempts: [
+  'ConstraintSeeds',
+  'ConstraintSeeds',
+  'ConstraintSeeds',
+  'ConstraintSeeds',
+  'ConstraintSeeds'
+] buyer lamports spent for 5: 8381625
+      evidence sent first, then rejected: EvidenceRejected
+    ✔ P1 buyer obstructs delivery through the shared proof index, then takes the whole escrow by expiry
+      bumps per transaction: 5
+    ✔ P1b how many index bumps fit in one buyer transaction
+      release=true buyer reject: BadState; expire after 5 years: NotExpirable
+      release=false buyer reject: BadState; expire after 5 years: NotExpirable
+    ✔ P2 a hostile seller removes the refund of a SINGLE-tranche contract: junk delivery + dispute in one transaction
+    ✔ P2b manual milestone contract: the seller disputes with nothing delivered and removes every expiry
+       {"release":false,"late":true,"sellerRedelivers":"RedeliveriesUsedUp","buyerApprovesAfterAll":"MilestoneBadState","releases":"MilestoneBadState","expire":"NotExpirable","eventFields":["agreement","milestone","creator","counterparty","milestoneIndex","previousState","newState","agreementState","timestamp"],"state":"funded","vault":"500000"}
+       {"release":true,"late":true,"sellerRedelivers":"RedeliveriesUsedUp","buyerApprovesAfterAll":"MilestoneBadState","releases":"MilestoneBadState","expire":"NotExpirable","eventFields":["agreement","milestone","creator","counterparty","milestoneIndex","previousState","newState","agreementState","timestamp"],"state":"funded","vault":"500000"}
+    ✔ P3 late rejection of the last allowed delivery: no redelivery, no approval, no expiry
+       tranche 1 during the dispute: BadState seller received: 1000000
+    ✔ P3b the same with an unfinished second tranche: paying for one means paying for all, and ends the contract
+       showing it afterwards: MilestoneBadState expire: NotExpirable proof recorded on tranche: 11111111111111111111111111111111
+    ✔ P4 a buyer that omits the withdrawn evidence burns its refund for good, silently
+    ✔ P5 terms proposed under an older build are accepted and funded without a second check of the 72-hour rule
+        {
+  state: 'refunded',
+  settledTotal: '1000000',
+  expiredTotal: '0',
+  seller: '500000',
+  buyer: '500000'
+}
+    ✔ P6 settled_total counts money the buyer got back
+    ✔ P7 refund also returns an approved, unpaid tranche
+        escrow {"expire":"BadState","release0":"BadState","expireM0":"AccountNotInitialized","relM0,0":"AccountNotInitialized","settleM0":"AccountNotInitialized","expireM1":"AccountNotInitialized","relM1,1":"AccountNotInitialized","relM1,0":"AccountNotInitialized","settleM1":"AccountNotInitialized"}
+        milestone {"expire":"WrongAgreementType","release0":"WrongAgreementType","expireM0":"NotExpirable","relM0,0":"BadState","settleM0":"MilestoneBadState","expireM1":"BadState","relM1,1":"AccountNotInitialized","relM1,0":"MilestoneBadState","settleM1":"MilestoneBadState"}
+    ✔ P8 what the standoffs suite's swallowed failures really are
+  LB-04B standoffs
+    ✔ a locked dispute ends the moment both agree on a division, five years later too
+    ✔ what is already approved is never part of the standoff
+    ends without the missing party
+      ✔ the buyer never answers a delivery it agreed to release
+      ✔ the seller never delivers
+      ✔ a tranche the buyer rejected and the seller abandoned
+      ✔ no keeper runs for five years: nothing expires, and any wallet can still finish it
+    locks until one side gives in
+      ✔ a buyer who disputes in time and disappears
+      ✔ a false delivery the buyer disputes: the buyer can only pay for it
+      ✔ a delivery nobody answers, when no release was agreed
+      ✔ a seller who disputes undelivered work early, when no release was agreed
+      ✔ one disputed tranche also holds the one never delivered
+  LB-05 a dispute both parties divide
+    ✔ pays each side what both signed, empties the vault and ends the agreement
+    ✔ [D1] needs the buyer and the seller of this agreement, each in its own place
+    ✔ [D2] both signatures are required by the runtime, not only by the client
+    ✔ [D3] works only while the agreement is disputed
+    ✔ [D4] divides exactly what is left, no more and no less
+    ✔ [D5] a side that gets nothing is a concession, which has its own instruction
+    ✔ [D6] each share goes to an account its owner holds
+    ✔ [D7] happens once, and nothing follows it
+    ✔ [D8] a division signed before a tranche was paid does not divide what is left after
+    ✔ a division includes approved money nobody paid out yet, so clients must pay it first
+    ✔ a bounty nobody was chosen for cannot reach a division
+  LB-05 the limit on redeliveries
+    ✔ [D9] is part of what the seller accepts
+    ✔ [D10] is required for tranches, within bounds, and refused anywhere else
+    ✔ [D11] a tranche is delivered again at most as often as agreed
+    ✔ [D12] the seller has until the last second to deliver again, and not one more
+    ✔ [D13] the tranche returns to the buyer after that, never before, and once
+    ✔ [D14] a delivery the buyer has not answered never returns this way
+    ✔ [D15] each rejection starts its own window
+    ✔ [D16] a dispute opened within the window keeps the money in the vault (release)
+    ✔ [D16] a dispute opened within the window keeps the money in the vault (manual)
+    ✔ [D17] a lapsed tranche is no longer a reason to hold the others
+    ✔ [D18] a dispute opened too late does not take the lapsed tranche back from the buyer
+    ✔ [D25] a rejection after the review never returns the tranche (manual)
+    ✔ [D25] a rejection after the review never returns the tranche (evidence refused in time)
+    ✔ [D26] evidence the seller withdrew keeps the refund clock, whenever it did so (release)
+    ✔ [D26] the seller may answer such a rejection by delivering again or by a dispute (release)
+    ✔ [D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (release)
+    ✔ [D26] only this delivery's own withdrawn evidence counts (release)
+    ✔ [D26] another record's withdrawal cannot stand in for the evidence's own (release)
+    ✔ [D26] evidence the seller withdrew keeps the refund clock, whenever it did so (manual)
+    ✔ [D26] the seller may answer such a rejection by delivering again or by a dispute (manual)
+    ✔ [D26] withdrawing again and again cannot postpone the refund beyond the agreed redeliveries (manual)
+    ✔ [D26] only this delivery's own withdrawn evidence counts (manual)
+    ✔ [D26] another record's withdrawal cannot stand in for the evidence's own (manual)
+    ✔ [D26] half of the evidence is refused, not taken for a late rejection
+    ✔ [D25] refusing the evidence in time does not make up for rejecting the tranche late
+    ✔ [D27] tranches need a review of at least 72 hours, whatever the policy
+    ✔ the review is a limit on silence, not a waiting time: a buyer may approve at once
+    ✔ the seller can still give the tranche back at once
+  LB-05 who may name the pause key
+    ✔ [D19] only the upgrade authority names the pause key, and never itself
+  LB-05 the pause on new business
+    ✔ [D20] only the pause key pauses, for at most 72 hours
+    ✔ [D21] refuses new agreements and deposits, to the last second, and then ends by itself
+    ✔ [D22] cannot be extended or chained, not even by a new key
+    ✔ [D23] the pause cannot be avoided by passing another account in its place
+    ✔ [D24] every way out of an existing agreement stays open
+  89 passing
+exit 0
+
+== tests/track-a-isolation.ts
+-- A7 programs
+  Track A without the Escrow program
+    ✔ the chain has no Escrow program
+    ✔ registers a proof that anyone can check from the account and the file alone
+    ✔ only the author can revoke a proof, once
+    ✔ creates, revises, signs and executes an agreement, and refuses what was not agreed
+    ✔ ran only Core, Commerce and the System Program: no token program, no Escrow
+  5 passing
+exit 0
+-- devnet's programs
+  Track A without the Escrow program
+    ✔ the chain has no Escrow program
+    ✔ registers a proof that anyone can check from the account and the file alone
+    ✔ only the author can revoke a proof, once
+    ✔ creates, revises, signs and executes an agreement, and refuses what was not agreed
+    ✔ ran only Core, Commerce and the System Program: no token program, no Escrow
+  5 passing
+exit 0
+
+== binding vectors
+26 vectors, preimage 310 bytes, all commitments distinct
+today's web check: signed 2500000, ACCEPTED 9999999
+recomputing the commitment from what is shown: REFUSED, hashes differ
+exit 0
+26 vectors match the first implementation
+exit 0
+
+== web unit tests at 518d425 (npm run test): 664 pass, 0 fail
+
+== import graph, web 518d425
+proofs 54 files; escrow modules: [
+  'app/lib/ppv-sdk/escrow/pdas.ts <- app/lib/ppv-sdk/instructions.ts',
+  'app/lib/ppv-sdk/escrow/curve.ts <- app/lib/ppv-sdk/escrow/pdas.ts'
+]
+agreements 65 files; escrow modules: [
+  'app/lib/ppv-sdk/escrow/pdas.ts <- app/lib/ppv-sdk/instructions.ts',
+  'app/lib/ppv-sdk/escrow/curve.ts <- app/lib/ppv-sdk/escrow/pdas.ts'
+]
+receipts 45 files; escrow modules: []
+
+== devnet, slot 536746291, 2026-12-24T23:12:49Z, one provider, read only
+core: 18 proofs, 3 revoked, 6 wallets, 22 transactions, latest 2026-12-13
+commerce: 6 agreements (3 executed, 2 cancelled, 1 pending), 7 wallets, 20 transactions, latest 2026-10-03
+rent: proof 204 bytes 854900 lamports; agreement 473 bytes 1547575 lamports
+
+== manifest
+A7: 205 entries match
+source identical to 53d6e7a

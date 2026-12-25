@@ -151,3 +151,11 @@ can.
   separate piece of work and is deliberately not guessed at here.
 - Upgrades are documented, not automated. `docs/ppv-core-upgrade-runbook.md` is
   a procedure to follow, and a future sprint owns automating it.
+
+## Correction, 2026-12-22
+
+The multisig address recorded above, `ESFGq4U2XjMtVTigLPtp4bkx9cpSVmTw39YW84wKts33`,
+has no account on devnet. The multisig whose vault is
+`B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX` is
+`74QtzVgvK5Ks7ttty8mWzpijyBdw145QPtLKBhDCCAxt` (2 of 3, the three recorded members).
+The original text is kept as the record of what was written at release time.

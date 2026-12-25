@@ -1,0 +1,77 @@
+## F1
+      ✔ [M16] the seller accepts exactly the pending proposal, once (3704ms)
+      ✔ [M23] a proposal left pending cannot be accepted after expiry
+  163 passing (10m)
+  52 passing (9s)
+F1 local-validator verification passed
+## PR_invariants
+  minimum operations : 2000 over the run, 333 per seed
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260912: 1305 operations attempted (407 accepted, 898 refused, run total 1305)
+  2 passing (3m)
+  1 passing (59s)
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260913: 1153 operations attempted (397 accepted, 756 refused, run total 1153)
+  2 passing (3m)
+  1 passing (58s)
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260914: 1305 operations attempted (382 accepted, 923 refused, run total 1305)
+  2 passing (3m)
+  1 passing (58s)
+  run total: 3763 operations attempted
+## Release_seed_20260912
+  minimum operations : 2400 over the run, 1200 per seed
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260912: 3474 operations attempted (821 accepted, 2653 refused, run total 3474)
+  2 passing (7m)
+  1 passing (49s)
+  run total: 3474 operations attempted
+## Release_seed_20260913
+  minimum operations : 2400 over the run, 1200 per seed
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260913: 3410 operations attempted (786 accepted, 2624 refused, run total 3410)
+  2 passing (7m)
+  1 passing (49s)
+  run total: 3410 operations attempted
+## Release_seed_20260914
+  minimum operations : 2400 over the run, 1200 per seed
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260914: 3690 operations attempted (809 accepted, 2881 refused, run total 3690)
+  2 passing (7m)
+  1 passing (45s)
+  run total: 3690 operations attempted
+## Release_seed_20260915
+  minimum operations : 2400 over the run, 1200 per seed
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260915: 3726 operations attempted (877 accepted, 2849 refused, run total 3726)
+  2 passing (7m)
+  1 passing (1m)
+  run total: 3726 operations attempted
+## Release_seed_20260916
+  minimum operations : 2400 over the run, 1200 per seed
+  1 passing (5m)
+  1 passing (2m)
+  1 passing (3m)
+    seed 20260916: 3610 operations attempted (784 accepted, 2826 refused, run total 3610)
+  2 passing (7m)
+  1 passing (53s)
+  run total: 3610 operations attempted
+## Local_rehearsals
+CUSTODY_LOCALNET_PASSED (11 scenarios, 62 refusals)
+INDEXER_VERSIONS_PASSED (4 transactions in three formats)
+LOCALNET_REHEARSALS_PASSED
+  8 passing (1s)

@@ -206,6 +206,11 @@ it is a review step, not a committed change.
   work complete leaves tokens in the vault indefinitely. Time-based release is a
   design decision with its own attack surface and is deferred, not forgotten.
 
+These describe the program on devnet. The audit candidate changes three of them:
+agreed deadlines, a division both parties sign, and an optional release after review.
+What stays unsolved there is in
+[lockbox/economic-security-analysis.md](lockbox/economic-security-analysis.md).
+
 ## Deployment posture
 
 `ppv_escrow` is the only PPV program that holds value. It ships no further than

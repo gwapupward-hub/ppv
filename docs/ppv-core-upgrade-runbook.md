@@ -16,7 +16,7 @@ repository's CI, and not by any single key.
 | Program | `9cWE41ZDNQChvFrRoVuPQDeoVLg46ACTiZRCZaBZzfwU` |
 | ProgramData | `FfEQrpiQSzxUErCBkXCukbt26JivKiExA6HswMpQkiSA` |
 | Upgrade authority | `B6tcsTrMCKTZV5vi3rRCnA3FMPeeWACSHuuTSz5XQgnX` (Squads vault PDA) |
-| Multisig | `ESFGq4U2XjMtVTigLPtp4bkx9cpSVmTw39YW84wKts33`, threshold 2 of 3 |
+| Multisig | `74QtzVgvK5Ks7ttty8mWzpijyBdw145QPtLKBhDCCAxt`, threshold 2 of 3, time lock 0 (read from devnet at finalized commitment, 2026-12-22) |
 
 Sprint 1 deliberately stops at a written runbook. Automating the upgrade is its
 own piece of work, and an upgrade path that is automated before it is understood
@@ -57,8 +57,8 @@ node scripts/verify-deployed-program.mjs --inspect 9cWE41ZDNQChvFrRoVuPQDeoVLg46
    committed record says, stop. An upgrade proposed on top of an unexplained
    state is an upgrade nobody can reason about.
 2. **Build the candidate** from a clean checkout of the candidate SHA with the
-   pinned toolchain (Anchor 0.30.1, Solana 1.18.17, Rust host 1.85.1, SBF
-   1.75.0), and record its binary and IDL hashes.
+   pinned toolchain (`scripts/toolchain.env`) using `scripts/build-programs.sh`,
+   which refuses anything but SBPF v3, and record its binary and IDL hashes.
 3. **Collect approvals** over the candidate identity, and verify them with
    `scripts/verify-devnet-release-approval.mjs`. Approvals bind the program id
    and the candidate commit, so an approval cannot be replayed onto different

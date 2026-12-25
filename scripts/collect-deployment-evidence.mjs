@@ -38,7 +38,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
-import { MIN_SQUADS_THRESHOLD, PERMANENT_PROGRAM_IDS, REQUIRED_TOOLCHAIN, UPGRADEABLE_LOADER_ID } from "./lib/identity.mjs";
+import { MIN_SQUADS_THRESHOLD, PERMANENT_PROGRAM_IDS, UPGRADEABLE_LOADER_ID } from "./lib/identity.mjs";
+import { toolchainOf } from "./check-sbpf.mjs";
 import { isAddress, isProgramDerived } from "./lib/pubkey.mjs";
 import { DEVNET_GENESIS, MAINNET_GENESIS, readDeployedProgram, rpc, signatureStatus } from "./lib/rpc.mjs";
 
@@ -231,12 +232,7 @@ export async function collect({ client, env, buildDir = "target", now = () => ne
     programDataPaddingLength: state.paddingLength,
     idlAddress,
     idlHash: `sha256:${sha256(idlBytes)}`,
-    toolchain: {
-      anchor: REQUIRED_TOOLCHAIN.anchor,
-      solana: REQUIRED_TOOLCHAIN.solana,
-      rustHost: REQUIRED_TOOLCHAIN.rustHost,
-      rustSbf: "1.75.0",
-    },
+    toolchain: toolchainOf(binary),
     verificationMethod: "raw-solana-json-rpc-read-only",
     verificationRpc: client.endpoint,
     verificationTimestamp: now().toISOString(),

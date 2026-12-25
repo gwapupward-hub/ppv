@@ -502,7 +502,7 @@ function stepsOf(jobBody) {
   return steps;
 }
 
-const isCheckout = (step) => /uses:\s*actions\/checkout@v\d+/.test(step);
+const isCheckout = (step) => /uses:\s*actions\/checkout@(?:v\d+|[0-9a-f]{40})\b/.test(step);
 
 /**
  * The `fetch-depth` a checkout step declares, or null when it declares none.

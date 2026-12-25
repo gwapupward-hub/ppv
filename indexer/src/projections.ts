@@ -1,5 +1,6 @@
 import {
   escrowReceiptFromEvent,
+  isEscrowReceiptEvent,
   reconstructAgreementLifecycle,
   type AgreementLifecycle,
   type EscrowEventEnvelope,
@@ -38,7 +39,9 @@ export class ReceiptStore {
     return true;
   }
 
+  /** False for a duplicate, and for an event that carries no receipt. */
   addEvent(envelope: EscrowEventEnvelope): boolean {
+    if (!isEscrowReceiptEvent(envelope.event)) return false;
     return this.add(escrowReceiptFromEvent(envelope));
   }
 

@@ -94,6 +94,24 @@ export function deriveVault(agreement, programId = ESCROW_PROGRAM_ID) {
   );
 }
 
+export function deriveTerms(agreement, programId = ESCROW_PROGRAM_ID) {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("terms"), agreement.toBuffer()],
+    programId,
+  );
+}
+
+/** Always passed, whether or not anyone has created the account. */
+export function deriveIngressPause(programId = ESCROW_PROGRAM_ID) {
+  return PublicKey.findProgramAddressSync([Buffer.from("ingress_pause")], programId);
+}
+
+export function i64(value) {
+  const out = Buffer.alloc(8);
+  out.writeBigInt64LE(BigInt(value));
+  return out;
+}
+
 export function deriveProof(agreement, proofIndex, programId = ESCROW_PROGRAM_ID) {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("proof"), agreement.toBuffer(), u32(proofIndex)],
@@ -157,9 +175,13 @@ export const AGREEMENT_STATE = Object.freeze([
   "Cancelled",
   "Disputed",
   "Refunded",
+  "Approved",
 ]);
 
-export const MILESTONE_STATE = Object.freeze(["Pending", "Submitted", "Approved", "Settled"]);
+/** What an unanswered review does. A release is never a default. */
+export const SETTLEMENT_POLICY = Object.freeze({ Manual: 0, ReleaseAfterReview: 1 });
+
+export const MILESTONE_STATE = Object.freeze(["Pending", "Submitted", "Approved", "Settled", "Expired"]);
 
 /* ------------------------------------------------------------ instructions */
 
@@ -202,6 +224,15 @@ function optionalAccount(account, programId = ESCROW_PROGRAM_ID) {
   return ro(account ?? programId);
 }
 
+/**
+ * The optional terms account. Derived unless the caller says `null`, which is
+ * right only for an agreement created before deadlines existed: the program
+ * refuses a newer one without it.
+ */
+function optionalTerms(terms, agreement, programId) {
+  return terms === null ? ro(programId) : ro(terms ?? deriveTerms(agreement, programId)[0]);
+}
+
 export function initializeAgreementInstruction({
   creator,
   mint,
@@ -228,6 +259,7 @@ export function initializeAgreementInstruction({
       rw(vault),
       ro(tokenProgram),
       ro(SystemProgram.programId),
+      ro(deriveIngressPause(programId)[0]),
     ],
     Buffer.concat([
       u64(agreementId),
@@ -246,6 +278,7 @@ export function fundInstruction({
   mint,
   vault,
   funderTokenAccount,
+  terms,
   programId = ESCROW_PROGRAM_ID,
   tokenProgram = TOKEN_PROGRAM_ID,
 }) {
@@ -258,14 +291,54 @@ export function fundInstruction({
       rw(vault),
       rw(funderTokenAccount),
       ro(tokenProgram),
+      optionalTerms(terms, agreement, programId),
+      ro(deriveIngressPause(programId)[0]),
     ],
     Buffer.alloc(0),
     programId,
   );
 }
 
-export function markCompletedInstruction({ seller, agreement, programId = ESCROW_PROGRAM_ID }) {
-  return escrowIx("mark_completed", [signer(seller), rw(agreement)], Buffer.alloc(0), programId);
+/**
+ * The evidence a delivery rests on, marked writable when present because the
+ * program records the delivery on it. Both or neither, and neither only for an
+ * agreement created before deadlines existed.
+ */
+function evidenceAccounts(evidence, coreProof, programId) {
+  if ((evidence === null) !== (coreProof === null)) {
+    throw new Error("evidence and coreProof must be supplied together");
+  }
+  return [evidence === null ? ro(programId) : rw(evidence), ro(coreProof ?? programId)];
+}
+
+/** Read, not written: only an objection made after the review ended needs them. */
+function lateObjectionAccounts(evidence, coreProof, programId) {
+  return evidenceAccounts(evidence, coreProof, programId).map(({ pubkey }) => ro(pubkey));
+}
+
+/** `evidence` and `coreProof` are required arguments: `null` must be written out. */
+export function markCompletedInstruction({
+  seller,
+  agreement,
+  terms,
+  evidence,
+  coreProof,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  if (evidence === undefined || coreProof === undefined) {
+    throw new Error("mark_completed needs evidence and coreProof");
+  }
+  return escrowIx(
+    "mark_completed",
+    [
+      signer(seller),
+      rw(agreement),
+      optionalTerms(terms, agreement, programId),
+      ...evidenceAccounts(evidence, coreProof, programId),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
 }
 
 export function settleInstruction({
@@ -332,11 +405,21 @@ export function openDisputeInstruction({
   party,
   agreement,
   reasonHash,
+  terms,
+  milestone = null,
+  evidence = null,
+  coreProof = null,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "open_dispute",
-    [signer(party), rw(agreement)],
+    [
+      signer(party),
+      rw(agreement),
+      optionalTerms(terms, agreement, programId),
+      optionalAccount(milestone, programId),
+      ...lateObjectionAccounts(evidence, coreProof, programId),
+    ],
     Buffer.from(reasonHash),
     programId,
   );
@@ -368,15 +451,91 @@ export function resolveDisputeInstruction({
   );
 }
 
+/** Both parties sign the one transaction. The amounts must add up to what is owed. */
+export function splitDisputeInstruction({
+  buyer,
+  seller,
+  agreement,
+  mint,
+  vault,
+  vaultAuthority,
+  buyerTokenAccount,
+  sellerTokenAccount,
+  buyerAmount,
+  sellerAmount,
+  programId = ESCROW_PROGRAM_ID,
+  tokenProgram = TOKEN_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "split_dispute",
+    [
+      signer(buyer),
+      signer(seller),
+      rw(agreement),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(buyerTokenAccount),
+      rw(sellerTokenAccount),
+      ro(tokenProgram),
+    ],
+    Buffer.concat([u64(buyerAmount), u64(sellerAmount)]),
+    programId,
+  );
+}
+
+const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+
+function programData(programId) {
+  return PublicKey.findProgramAddressSync([programId.toBuffer()], UPGRADEABLE_LOADER)[0];
+}
+
+/** Signed by the program's upgrade authority. Works once. */
+export function createPauseInstruction({ upgradeAuthority, payer, authority, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "create_pause",
+    [
+      signer(upgradeAuthority),
+      signer(payer, true),
+      rw(deriveIngressPause(programId)[0]),
+      ro(programData(programId)),
+      ro(SystemProgram.programId),
+    ],
+    authority.toBuffer(),
+    programId,
+  );
+}
+
+/** Signed by the program's upgrade authority. */
+export function setPauseAuthorityInstruction({ upgradeAuthority, authority, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "set_pause_authority",
+    [signer(upgradeAuthority), rw(deriveIngressPause(programId)[0]), ro(programData(programId))],
+    authority.toBuffer(),
+    programId,
+  );
+}
+
+/** Signed by the pause authority. */
+export function pauseIngressInstruction({ authority, seconds, programId = ESCROW_PROGRAM_ID }) {
+  return escrowIx(
+    "pause_ingress",
+    [signer(authority), rw(deriveIngressPause(programId)[0])],
+    i64(seconds),
+    programId,
+  );
+}
+
 export function selectCounterpartyInstruction({
   creator,
   agreement,
   counterparty,
+  terms,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "select_counterparty",
-    [signer(creator), rw(agreement)],
+    [signer(creator), rw(agreement), optionalTerms(terms, agreement, programId)],
     counterparty.toBuffer(),
     programId,
   );
@@ -388,30 +547,326 @@ export function createMilestoneInstruction({
   milestone,
   amount,
   termsHash,
+  deliveryDeadline,
   programId = ESCROW_PROGRAM_ID,
 }) {
   return escrowIx(
     "create_milestone",
-    [signer(creator, true), rw(agreement), rw(milestone), ro(SystemProgram.programId)],
-    Buffer.concat([u64(amount), Buffer.from(termsHash)]),
+    [
+      signer(creator, true),
+      rw(agreement),
+      rw(milestone),
+      ro(SystemProgram.programId),
+      ro(deriveTerms(agreement, programId)[0]),
+    ],
+    Buffer.concat([u64(amount), Buffer.from(termsHash), i64(deliveryDeadline)]),
     programId,
   );
 }
 
-/** submit / approve / reject share one accounts struct, so one builder. */
-export function updateMilestoneInstruction({
-  name,
+/** `evidence` and `coreProof` are required arguments: `null` must be written out. */
+export function submitMilestoneInstruction({
   signerKey,
   agreement,
   milestone,
+  terms,
+  evidence,
+  coreProof,
   programId = ESCROW_PROGRAM_ID,
 }) {
-  if (!["submit_milestone", "approve_milestone", "reject_milestone"].includes(name)) {
-    throw new Error(`not a milestone update instruction: ${name}`);
+  if (evidence === undefined || coreProof === undefined) {
+    throw new Error("submit_milestone needs evidence and coreProof");
   }
   return escrowIx(
+    "submit_milestone",
+    [
+      signer(signerKey),
+      ro(agreement),
+      rw(milestone),
+      optionalTerms(terms, agreement, programId),
+      ...evidenceAccounts(evidence, coreProof, programId),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
+}
+
+/**
+ * Names the submission it answers. After the review, always pass `evidence` and
+ * `coreProof`: a rejection counts as late unless they show that the seller withdrew.
+ */
+export function rejectMilestoneInstruction({
+  signerKey,
+  agreement,
+  milestone,
+  submission,
+  terms,
+  evidence = null,
+  coreProof = null,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "reject_milestone",
+    [
+      signer(signerKey),
+      ro(agreement),
+      rw(milestone),
+      optionalTerms(terms, agreement, programId),
+      ...lateObjectionAccounts(evidence, coreProof, programId),
+    ],
+    u32(submission),
+    programId,
+  );
+}
+
+export function approveMilestoneInstruction({
+  signerKey,
+  agreement,
+  milestone,
+  submission,
+  amount,
+  recipient,
+  termsHash,
+  settlementProof = null,
+  coreProof = null,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "approve_milestone",
+    [
+      signer(signerKey),
+      ro(agreement),
+      rw(milestone),
+      optionalAccount(settlementProof, programId),
+      optionalAccount(coreProof, programId),
+    ],
+    Buffer.concat([u32(submission), u64(amount), recipient.toBuffer(), Buffer.from(termsHash)]),
+    programId,
+  );
+}
+
+export function approveSettlementInstruction({
+  buyer,
+  agreement,
+  amount,
+  recipient,
+  termsHash,
+  settlementProof = null,
+  coreProof = null,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "approve_settlement",
+    [
+      signer(buyer),
+      rw(agreement),
+      optionalAccount(settlementProof, programId),
+      optionalAccount(coreProof, programId),
+    ],
+    Buffer.concat([u64(amount), recipient.toBuffer(), Buffer.from(termsHash)]),
+    programId,
+  );
+}
+
+function policyByte(policy) {
+  const index = SETTLEMENT_POLICY[policy];
+  if (index === undefined) throw new Error(`unknown settlement policy: ${policy}`);
+  return Buffer.from([index]);
+}
+
+/** Zero for every agreement that is not a milestone contract. */
+export const NO_REDELIVERY = Object.freeze({ seconds: 0, count: 0 });
+
+function redeliveryBytes({ seconds, count }) {
+  if (!Number.isInteger(count) || count < 0 || count > 255) throw new Error("redelivery.count is not a u8");
+  return Buffer.concat([i64(seconds), Buffer.from([count])]);
+}
+
+export function proposeTermsInstruction({
+  buyer,
+  agreement,
+  deliveryDeadline,
+  graceSeconds = 0,
+  reviewSeconds = 0,
+  settlementPolicy = "Manual",
+  redelivery = NO_REDELIVERY,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "propose_terms",
+    [
+      signer(buyer, true),
+      ro(agreement),
+      rw(deriveTerms(agreement, programId)[0]),
+      ro(SystemProgram.programId),
+    ],
+    Buffer.concat([
+      i64(deliveryDeadline),
+      i64(graceSeconds),
+      i64(reviewSeconds),
+      policyByte(settlementPolicy),
+      redeliveryBytes(redelivery),
+    ]),
+    programId,
+  );
+}
+
+function updateTermsIx(name, signerKey, agreement, data, programId) {
+  return escrowIx(
     name,
-    [signer(signerKey), ro(agreement), rw(milestone)],
+    [signer(signerKey), ro(agreement), rw(deriveTerms(agreement, programId)[0])],
+    data,
+    programId,
+  );
+}
+
+/** `milestoneCount` is the number of tranches the seller read, 0 for the other types. */
+export function acceptTermsInstruction({
+  signerKey,
+  agreement,
+  deliveryDeadline,
+  graceSeconds = 0,
+  reviewSeconds = 0,
+  settlementPolicy = "Manual",
+  redelivery = NO_REDELIVERY,
+  amount,
+  termsHash,
+  milestoneCount = 0,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  const data = Buffer.concat([
+    i64(deliveryDeadline),
+    i64(graceSeconds),
+    i64(reviewSeconds),
+    policyByte(settlementPolicy),
+    redeliveryBytes(redelivery),
+    u64(amount),
+    Buffer.from(termsHash),
+    u32(milestoneCount),
+  ]);
+  return updateTermsIx("accept_terms", signerKey, agreement, data, programId);
+}
+
+export function proposeExtensionInstruction({ signerKey, agreement, graceSeconds, programId = ESCROW_PROGRAM_ID }) {
+  return updateTermsIx("propose_extension", signerKey, agreement, i64(graceSeconds), programId);
+}
+
+export function acceptExtensionInstruction({
+  signerKey,
+  agreement,
+  expectedVersion,
+  graceSeconds,
+  programId = ESCROW_PROGRAM_ID,
+}) {
+  const data = Buffer.concat([u32(expectedVersion), i64(graceSeconds)]);
+  return updateTermsIx("accept_extension", signerKey, agreement, data, programId);
+}
+
+/**
+ * Permissionless: the recipient and the amount are fixed by the program. Unless
+ * the caller is the buyer, `buyerTokenAccount` must be the buyer's associated
+ * token account.
+ */
+export function expireAgreementInstruction({
+  caller,
+  agreement,
+  mint,
+  vault,
+  vaultAuthority,
+  buyerTokenAccount,
+  programId = ESCROW_PROGRAM_ID,
+  tokenProgram = TOKEN_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "expire_agreement",
+    [
+      signer(caller),
+      rw(agreement),
+      ro(deriveTerms(agreement, programId)[0]),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(buyerTokenAccount),
+      ro(tokenProgram),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
+}
+
+export function expireMilestoneInstruction({
+  caller,
+  agreement,
+  milestone,
+  mint,
+  vault,
+  vaultAuthority,
+  buyerTokenAccount,
+  programId = ESCROW_PROGRAM_ID,
+  tokenProgram = TOKEN_PROGRAM_ID,
+}) {
+  return escrowIx(
+    "expire_milestone",
+    [
+      signer(caller),
+      rw(agreement),
+      ro(deriveTerms(agreement, programId)[0]),
+      rw(milestone),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(buyerTokenAccount),
+      ro(tokenProgram),
+    ],
+    Buffer.alloc(0),
+    programId,
+  );
+}
+
+/**
+ * Pays the seller after a review both parties agreed to and the buyer left
+ * unanswered. Permissionless; unless the caller is the seller,
+ * `sellerTokenAccount` must be the seller's associated token account.
+ */
+export function releaseAgreementInstruction(input) {
+  return releaseIx("release_agreement", input, []);
+}
+
+export function releaseMilestoneInstruction(input) {
+  return releaseIx("release_milestone", input, [rw(input.milestone)]);
+}
+
+function releaseIx(
+  name,
+  {
+    caller,
+    agreement,
+    evidence,
+    coreProof,
+    mint,
+    vault,
+    vaultAuthority,
+    sellerTokenAccount,
+    programId = ESCROW_PROGRAM_ID,
+    tokenProgram = TOKEN_PROGRAM_ID,
+  },
+  tranche,
+) {
+  return escrowIx(
+    name,
+    [
+      signer(caller),
+      rw(agreement),
+      ro(deriveTerms(agreement, programId)[0]),
+      ...tranche,
+      ro(evidence),
+      ro(coreProof),
+      ro(mint),
+      rw(vault),
+      ro(vaultAuthority),
+      rw(sellerTokenAccount),
+      ro(tokenProgram),
+    ],
     Buffer.alloc(0),
     programId,
   );

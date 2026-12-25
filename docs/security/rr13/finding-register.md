@@ -47,7 +47,20 @@ reviewer navigates by.
 
 ## CRITICAL
 
-**None.**
+**OF-ESC-01 — OPEN, P0 custody-release blocker (raised 2026-12-22).** The seller
+of a funded plain escrow or bounty can `mark_completed` and `settle` in one
+transaction, with no buyer signature after `fund`. Present in the frozen target
+and the deployed devnet program. The counts in the table above predate it and
+refer to the F-series review. Reproduction:
+`tests/finality/seller-self-settlement.ts`. Design:
+[../../finality/of-esc-01-remediation-design.md](../../finality/of-esc-01-remediation-design.md).
+
+**Related, OPEN:** OF-ESC-02 (HIGH). An approved, unpaid milestone tranche can be
+frozen by the buyer opening a dispute.
+
+**Update 2026-12-22:** both are remediated in source on
+`claude/lockbox-lb01-lb02` ([A2](20-amendment-A2.md)). They stay **OPEN** until
+independently reviewed and deployed. The deployed program is unchanged.
 
 ## HIGH
 

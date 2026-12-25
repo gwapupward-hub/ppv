@@ -19,7 +19,9 @@ set -euo pipefail
 # it proves the IDL compiles and emits, not that the artifact anchor writes is
 # byte-identical. `npm run test:f1` remains the authority.
 
-NIGHTLY="nightly-2024-06-15"
+# shellcheck source=scripts/toolchain.env
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain.env"
+NIGHTLY="${PPV_IDL_NIGHTLY}"
 PROGRAMS=(ppv_core ppv_commerce ppv_escrow)
 
 if ! rustup toolchain list | grep -q "^${NIGHTLY}"; then

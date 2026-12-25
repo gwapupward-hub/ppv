@@ -5,6 +5,7 @@ import {
   Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
+  SYSVAR_CLOCK_PUBKEY,
   SystemProgram,
 } from "@solana/web3.js";
 import assert from "node:assert/strict";
@@ -159,10 +160,10 @@ function eventAuthority(programId: PublicKey): PublicKey {
 }
 
 async function chainTime(connection: Connection): Promise<number> {
-  const slot = await connection.getSlot("confirmed");
-  const blockTime = await connection.getBlockTime(slot);
-  assert.notEqual(blockTime, null, "local validator did not return block time");
-  return blockTime as number;
+  // The clock the programs read. A block's RPC timestamp can lag its slot.
+  const clock = await connection.getAccountInfo(SYSVAR_CLOCK_PUBKEY, "confirmed");
+  assert.ok(clock, "local validator did not return the clock");
+  return Number(clock.data.readBigInt64LE(32));
 }
 
 async function fund(connection: Connection, who: PublicKey): Promise<void> {

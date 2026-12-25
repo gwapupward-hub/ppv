@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-expected_anchor="anchor-cli 0.30.1"
-expected_solana="solana-cli 1.18.17"
+# shellcheck source=scripts/toolchain.env
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain.env"
+expected_anchor="anchor-cli ${PPV_ANCHOR_VERSION}"
+expected_solana="solana-cli ${PPV_AGAVE_VERSION} "
 
 # Anchor 0.30.1 builds the IDL by shelling out to `cargo +nightly` unless
 # RUSTUP_TOOLCHAIN is set, and `anchor-syn 0.30.1` calls
@@ -10,7 +12,7 @@ expected_solana="solana-cli 1.18.17"
 # removed. An unpinned `nightly` therefore makes the IDL build fail on a date,
 # not on a code change. Pin it to a nightly contemporary with Anchor 0.30.1 so
 # the IDL is reproducible; override only to test a toolchain bump deliberately.
-export RUSTUP_TOOLCHAIN="${PPV_IDL_TOOLCHAIN:-nightly-2024-06-15}"
+export RUSTUP_TOOLCHAIN="${PPV_IDL_TOOLCHAIN:-${PPV_IDL_NIGHTLY}}"
 
 actual_anchor="$(anchor --version)"
 actual_solana="$(solana --version)"
@@ -80,7 +82,7 @@ fi
 
 ./scripts/prepare-ephemeral-program-ids.sh
 
-anchor build
+./scripts/build-programs.sh
 
 for program in ppv_core ppv_commerce ppv_escrow; do
   cp "target/idl/${program}.json" "${workdir}/${program}.json"
@@ -88,7 +90,7 @@ done
 
 # The second build is incremental; comparing both generated IDLs catches
 # nondeterministic schema output without paying for a second clean compile.
-anchor build
+./scripts/build-programs.sh
 for program in ppv_core ppv_commerce ppv_escrow; do
   cmp "${workdir}/${program}.json" "target/idl/${program}.json"
 done
@@ -139,6 +141,14 @@ solana --url http://127.0.0.1:8899 airdrop 100 \
   "$(solana-keygen pubkey "${provider_wallet}")" >/dev/null
 
 anchor test --skip-build --skip-local-validator
+
+# The same binaries in process, where a 72-hour review can be waited out. The list
+# is read from disk, so a new suite cannot be left out as closure.ts once was. The
+# randomized one belongs to scripts/verify-invariants.sh.
+mapfile -t suites < <(find tests/svm -name '*.ts' ! -name '*.invariant.ts' | sort)
+(( ${#suites[@]} > 0 )) || { echo "no in-process suites found" >&2; exit 1; }
+echo "In-process suites: ${suites[*]}"
+npm run test:svm -- "${suites[@]}"
 
 sha256sum target/idl/ppv_core.json target/idl/ppv_commerce.json target/idl/ppv_escrow.json
 echo "F1 local-validator verification passed"

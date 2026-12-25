@@ -5,11 +5,14 @@ import {
   disputeOutcomeFromIndex,
   milestoneStateFromIndex,
   proofStatusFromIndex,
+  settlementPolicyFromIndex,
+  type RedeliveryLimit,
   type AgreementState,
   type AgreementType,
   type DisputeOutcome,
   type MilestoneState,
   type ProofStatus,
+  type SettlementPolicy,
 } from "./states.js";
 
 /** Little-endian borsh reader shared by the escrow account and event decoders. */
@@ -87,6 +90,21 @@ export class BorshReader {
 
   milestoneState(): MilestoneState {
     return milestoneStateFromIndex(this.u8());
+  }
+
+  settlementPolicy(): SettlementPolicy {
+    return settlementPolicyFromIndex(this.u8());
+  }
+
+  redelivery(): RedeliveryLimit {
+    return { seconds: this.i64(), count: this.u8() };
+  }
+
+  optionalI64(): number | null {
+    const tag = this.u8();
+    if (tag === 0) return null;
+    if (tag !== 1) throw new RangeError("invalid Option tag");
+    return this.i64();
   }
 
   u32(): number {

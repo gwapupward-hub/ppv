@@ -46,8 +46,8 @@ test("a settled agreement seals as settled, with the receipts to check it", () =
   assert.equal(credential.buyer, FIXTURE_ADDRESSES.BUYER);
   assert.equal(credential.seller, FIXTURE_ADDRESSES.SELLER);
   assert.equal(credential.settledAmount, 100_000_000n);
-  assert.equal(credential.receiptIds.length, 4);
-  assert.equal(new Set(credential.receiptIds).size, 4, "receipt ids are distinct");
+  assert.equal(credential.receiptIds.length, 5);
+  assert.equal(new Set(credential.receiptIds).size, 5, "receipt ids are distinct");
 });
 
 test("an unverified chain read never reaches verified, whatever the events say", () => {

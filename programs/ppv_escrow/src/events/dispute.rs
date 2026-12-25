@@ -18,6 +18,22 @@ pub struct DisputeOpened {
     pub timestamp: i64,
 }
 
+/// A dispute both parties ended by signing one division. Emitted instead of
+/// `DisputeResolved`, whose outcome is one side whole. The money is reported by
+/// the `RefundExecuted` and the `SettlementExecuted` beside it, and only the
+/// second carries the transition.
+#[event]
+pub struct DisputeSplit {
+    pub agreement: Pubkey,
+    pub buyer: Pubkey,
+    pub seller: Pubkey,
+    pub buyer_amount: u64,
+    pub seller_amount: u64,
+    pub opened_by: Pubkey,
+    pub resulting_state: AgreementState,
+    pub timestamp: i64,
+}
+
 /// How a dispute ended, and who conceded.
 ///
 /// This event deliberately does *not* report a state transition, even though

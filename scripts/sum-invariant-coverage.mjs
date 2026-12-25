@@ -37,6 +37,7 @@ const COUNTERS = [
   "refusedNonCanonical",
   "fundings",
   "completions",
+  "approvals",
   "settlements",
   "cancellations",
   "refunds",
@@ -96,6 +97,7 @@ if (total.attempted < minOperations) {
 for (const [name, message] of [
   ["fundings", "no funding ever succeeded"],
   ["completions", "no completion ever succeeded"],
+  ["approvals", "no settlement approval ever succeeded"],
   ["settlements", "no settlement ever succeeded — PPV-P3 and PPV-P4 were never exercised"],
   ["cancellations", "no cancellation ever succeeded — PPV-P2 was only half exercised"],
   [

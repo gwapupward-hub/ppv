@@ -1,0 +1,41 @@
+name: PPV pinned toolchain
+description: Node, Rust, Agave, SBF builder and Anchor at the versions in scripts/toolchain.env
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22
+        cache: npm
+    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      id: tools
+      with:
+        path: |
+          ~/.cache/solana
+          ~/.local/share/ppv-toolchain
+          ~/.cargo/bin/anchor
+        key: ppv-toolchain-${{ runner.os }}-${{ hashFiles('scripts/toolchain.env') }}
+    - shell: bash
+      run: |
+        source scripts/toolchain.env
+        for t in "${PPV_HOST_RUST}" "${PPV_ANCHOR_BUILD_RUST}" "${PPV_IDL_NIGHTLY}"; do
+          rustup toolchain install "$t" --profile minimal
+        done
+        ./scripts/install-sbf-toolchain.sh
+        if [[ "$(~/.cargo/bin/anchor --version 2>/dev/null)" != "anchor-cli ${PPV_ANCHOR_VERSION}" ]]; then
+          sudo apt-get update
+          sudo apt-get install --yes libudev-dev pkg-config
+          cargo "+${PPV_ANCHOR_BUILD_RUST}" install --git https://github.com/solana-foundation/anchor \
+            --tag "v${PPV_ANCHOR_VERSION}" anchor-cli --locked --force
+        fi
+    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      if: steps.tools.outputs.cache-hit != 'true'
+      continue-on-error: true
+      with:
+        path: |
+          ~/.cache/solana
+          ~/.local/share/ppv-toolchain
+          ~/.cargo/bin/anchor
+        key: ppv-toolchain-${{ runner.os }}-${{ hashFiles('scripts/toolchain.env') }}
+    - shell: bash
+      run: npm ci

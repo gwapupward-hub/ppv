@@ -1,0 +1,52 @@
+Release tier (200 sequences of up to 32 actions, floor 12,000 protocol operations over 5 seeds)
+
+At 0cf9496, one fresh validator per seed and suite:
+✔ holds A1 … A4 (seed 20260912) (374474ms)
+✔ holds E1 … E5 (seed 20260912) (111258ms)
+✔ holds PR-1 … PR-6 (seed 20260912) (241256ms)
+seed 20260912: 3474 operations attempted (821 accepted, 2653 refused, run total 3474)
+✔ holds every invariant over 200 sequences of <=32 actions (seed 20260912) (579713ms)
+✔ holds A1 … A4 (seed 20260913) (371370ms)
+✔ holds E1 … E5 (seed 20260913) (110638ms)
+✔ holds PR-1 … PR-6 (seed 20260913) (241934ms)
+seed 20260913: 3410 operations attempted (786 accepted, 2624 refused, run total 3410)
+✔ holds every invariant over 200 sequences of <=32 actions (seed 20260913) (564894ms)
+✔ holds A1 … A4 (seed 20260914) (370871ms)
+✔ holds E1 … E5 (seed 20260914) (110957ms)
+✔ holds PR-1 … PR-6 (seed 20260914) (242690ms)
+seed 20260914: 3690 operations attempted (809 accepted, 2881 refused, run total 3690)
+✔ holds every invariant over 200 sequences of <=32 actions (seed 20260914) (580836ms)
+✔ holds A1 … A4 (seed 20260915) (367210ms)
+✔ holds E1 … E5 (seed 20260915) (109813ms)
+✔ holds PR-1 … PR-6 (seed 20260915) (227303ms)
+seed 20260915: 3726 operations attempted (877 accepted, 2849 refused, run total 3726)
+✔ holds every invariant over 200 sequences of <=32 actions (seed 20260915) (602894ms)
+✔ holds A1 … A4 (seed 20260916) (362930ms)
+✔ holds E1 … E5 (seed 20260916) (114078ms)
+✔ holds PR-1 … PR-6 (seed 20260916) (247602ms)
+
+20260916 proof-lifecycle at 0cf9496 failed its coverage floor (no invariant violated); fixed in 7ee4fd2.
+
+At 7ee4fd2:
+proof-lifecycle 20260913 rc=0 secs=285 1 passing  
+proof-lifecycle 20260912 rc=0 secs=287 1 passing  
+proof-lifecycle 20260914 rc=101 (deploy tool websocket error; no test ran; rerun below)
+proof-lifecycle 20260915 rc=0 secs=272 1 passing  
+proof-lifecycle 20260916 rc=0 secs=291 1 passing  
+protocol 20260916 rc=0 secs=638 2 passing  seed 20260916: 3610 operations attempted (784 accepted, 2826 refused, run total 3610)
+proof-lifecycle 20260914 (rerun; first attempt never deployed) rc=0 secs=275 1 passing 
+
+Protocol operations: 3474 + 3410 + 3690 + 3726 + 3610 = 17910
+
+PR tier at 0cf9496:
+SECURITY_INVARIANTS_GREEN (tier pr)
+budget met: 3763 >= 2000
+run total: 3763 operations attempted
+seed 20260912: 1305 attempted (407 accepted, 898 refused)
+seed 20260912: 1305 operations attempted (407 accepted, 898 refused, run total 1305)
+seed 20260913: 1153 attempted (397 accepted, 756 refused)
+seed 20260913: 1153 operations attempted (397 accepted, 756 refused, run total 1153)
+seed 20260914: 1305 attempted (382 accepted, 923 refused)
+seed 20260914: 1305 operations attempted (382 accepted, 923 refused, run total 1305)
+
+The 0cf9496 list above includes proof-lifecycle on 20260916: its property held and the suite then failed its coverage floor.

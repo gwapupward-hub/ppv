@@ -16,6 +16,10 @@ cpi = ["no-entrypoint"]
 no-entrypoint = []
 no-idl = []
 no-log-ix-name = []
+# The recovery build: refuses new agreements and new deposits, and leaves every
+# way out of an existing agreement as it is. Chosen when compiling, so it needs
+# no authority and no on-chain switch. See docs/lockbox/recovery-package.md.
+ingress-closed = []
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "anchor-spl/token_2022"]
 
 [dependencies]

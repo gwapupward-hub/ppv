@@ -1,3 +1,5 @@
+use anchor_lang::prelude::*;
+
 /// Namespace of the agreement account. The creator is part of the seed so the
 /// same numeric `agreement_id` under a different creator is a different
 /// account, and no wallet can front-run another wallet's id.
@@ -33,3 +35,19 @@ pub const CORE_PROOF_ID_DOMAIN: &[u8] = b"ppv:escrow:core-proof:v1";
 /// Namespace of a milestone. As with proofs, the agreement is in the seeds, so
 /// one agreement's milestones cannot affect another's.
 pub const MILESTONE_SEED: &[u8] = b"milestone";
+
+/// Namespace of an agreement's accepted deadlines.
+pub const TERMS_SEED: &[u8] = b"terms";
+
+/// The one account that can hold back new business. See `instructions/pause.rs`.
+pub const PAUSE_SEED: &[u8] = b"ingress_pause";
+
+/// False only in the recovery build. Guards the two instructions that take on
+/// new obligations; nothing that pays, refunds, expires or decides reads it.
+pub const INGRESS_OPEN: bool = !cfg!(feature = "ingress-closed");
+
+/// The SPL Associated Token Account program, whose addresses name each wallet's
+/// canonical account for a mint. Derived here rather than through `anchor-spl`'s
+/// feature, which would add a dependency for one constant.
+pub const ASSOCIATED_TOKEN_PROGRAM_ID: Pubkey =
+    pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");

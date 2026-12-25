@@ -72,6 +72,7 @@ type ActorChoice = "expected" | Actor;
 const EXPECTED_ACTOR: Record<ActionKind, Actor> = {
   fund: "buyer",
   complete: "seller",
+  approveSettlement: "buyer",
   // Either party may settle; the seller is the one being paid.
   settle: "seller",
   cancel: "buyer",
@@ -123,6 +124,7 @@ const KIND_WEIGHTS: Record<AgreementFlavour, Partial<Record<ActionKind, number>>
   escrow: {
     fund: 4,
     complete: 4,
+    approveSettlement: 4,
     settle: 4,
     cancel: 1,
     refund: 2,
@@ -146,6 +148,7 @@ const KIND_WEIGHTS: Record<AgreementFlavour, Partial<Record<ActionKind, number>>
     cancel: 1,
     // Both are refused for this type; generating them is the attack.
     complete: 1,
+    approveSettlement: 1,
     settle: 1,
     selectWinner: 1,
   },
@@ -153,6 +156,7 @@ const KIND_WEIGHTS: Record<AgreementFlavour, Partial<Record<ActionKind, number>>
     selectWinner: 5,
     fund: 4,
     complete: 4,
+    approveSettlement: 4,
     settle: 4,
     refund: 2,
     dispute: 3,
@@ -414,11 +418,17 @@ function canonicalPrefix(
 
   switch (flavour) {
     case "escrow":
-      return [act("fund"), act("complete"), act("settle")];
+      return [act("fund"), act("complete"), act("approveSettlement"), act("settle")];
     case "bounty":
       // The winner first: a bounty may be named one while open or funded, and
       // naming it first is what makes the rest of the lifecycle legal.
-      return [act("selectWinner"), act("fund"), act("complete"), act("settle")];
+      return [
+        act("selectWinner"),
+        act("fund"),
+        act("complete"),
+        act("approveSettlement"),
+        act("settle"),
+      ];
     case "milestone": {
       // Tranches are released in a generated order, not always smallest-last.
       //

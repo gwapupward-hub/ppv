@@ -6,7 +6,7 @@ import {
 
 import { deriveEventAuthority, extractEscrowEvents } from "./events.js";
 import { ReceiptStore } from "./projections.js";
-import type { ChainSource, RpcSignatureEntry } from "./rpc.js";
+import { UnreadableTransactionError, type ChainSource, type RpcSignatureEntry } from "./rpc.js";
 
 /**
  * Replay: the Phase 2 definition of done, expressed as a function.
@@ -16,7 +16,36 @@ import type { ChainSource, RpcSignatureEntry } from "./rpc.js";
  * reached, what funds moved, and the receipt for every transition — with no
  * access to a GWAP database. If this function disagrees with a PPV product's
  * screen, the function is right.
+ *
+ * It returns the whole history or it throws. A transaction it cannot fetch or
+ * read stops the replay, and leaves the caller's checkpoint as it was.
  */
+
+/**
+ * Everything read so far, and where to go on from. Plain data: hold it, or
+ * store it, and hand it back to continue after a restart.
+ *
+ * A replay returns a new one only once every transaction up to `signature` has
+ * been read, so whichever checkpoint a caller holds is always a complete one.
+ */
+export type ReplayCheckpoint = Readonly<{
+  programId: string;
+  agreement: string;
+  signature: string;
+  slot: number;
+  events: readonly EscrowEventEnvelope[];
+}>;
+
+/** The stored position is not on this chain. Replay from the start instead. */
+export class CheckpointNotFoundError extends Error {
+  constructor(address: string, signature: string) {
+    super(
+      `${signature} is not in the history of ${address}: the transaction was dropped by a fork, ` +
+        "or the endpoint no longer holds it. Replay without the checkpoint.",
+    );
+    this.name = "CheckpointNotFoundError";
+  }
+}
 
 export type ReplayOptions = {
   programId: string;
@@ -26,6 +55,8 @@ export type ReplayOptions = {
   pageSize?: number;
   /** Safety valve for an address with an unexpectedly long history. */
   maxSignatures?: number;
+  /** Continue from an earlier replay of the same agreement. */
+  checkpoint?: ReplayCheckpoint;
 };
 
 export type ReplayResult = {
@@ -33,10 +64,11 @@ export type ReplayResult = {
   lifecycle: AgreementLifecycle;
   /** Every event found, in the order the chain produced them. */
   events: EscrowEventEnvelope[];
-  /** Transactions read, including those that carried no PPV event. */
+  /** Transactions read by this call, including those that carried no PPV event. */
   transactionsScanned: number;
   /** Transactions skipped because they failed and therefore committed nothing. */
   failedTransactionsSkipped: number;
+  checkpoint: ReplayCheckpoint;
 };
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -79,6 +111,7 @@ export async function signatureHistory(
     if (!before) break;
   }
 
+  if (options?.until) throw new CheckpointNotFoundError(address, options.until);
   return collected.reverse();
 }
 
@@ -87,10 +120,21 @@ export async function replayAgreement(
   agreement: string,
   options: ReplayOptions,
 ): Promise<ReplayResult> {
+  const { checkpoint } = options;
+  if (checkpoint && (checkpoint.agreement !== agreement || checkpoint.programId !== options.programId)) {
+    throw new Error("the checkpoint belongs to a different agreement or program");
+  }
+  if (!checkpoint && options.until) {
+    throw new Error("a replay cannot start part way through a history without its checkpoint");
+  }
   const eventAuthority = deriveEventAuthority(options.programId);
-  const history = await signatureHistory(source, agreement, options);
+  const history = await signatureHistory(source, agreement, {
+    ...options,
+    ...(checkpoint ? { until: checkpoint.signature } : {}),
+  });
   const store = new ReceiptStore();
-  const events: EscrowEventEnvelope[] = [];
+  const events: EscrowEventEnvelope[] = [...(checkpoint?.events ?? [])];
+  store.addEvents(events);
   let transactionsScanned = 0;
   let failedTransactionsSkipped = 0;
 
@@ -103,7 +147,15 @@ export async function replayAgreement(
     }
 
     const tx = await source.transaction(entry.signature);
-    if (!tx) continue;
+    if (!tx) {
+      throw new UnreadableTransactionError(
+        entry.signature,
+        "the endpoint lists it and does not return it. Use an endpoint that holds the full history",
+      );
+    }
+    if (tx.transaction.signatures[0] !== entry.signature) {
+      throw new UnreadableTransactionError(entry.signature, "the endpoint returned a different transaction");
+    }
     transactionsScanned += 1;
 
     for (const envelope of extractEscrowEvents(tx, {
@@ -111,8 +163,9 @@ export async function replayAgreement(
       eventAuthority,
     })) {
       // One transaction can legitimately touch several agreements. Only this
-      // agreement's events belong in this replay.
-      if (envelope.event.agreement !== agreement) continue;
+      // agreement's events belong in this replay, and an event about the
+      // program itself, such as a pause, belongs to none.
+      if (!("agreement" in envelope.event) || envelope.event.agreement !== agreement) continue;
       events.push(envelope);
       store.addEvent(envelope);
     }
@@ -128,8 +181,16 @@ export async function replayAgreement(
     );
   }
 
+  const last = history[history.length - 1];
   return {
     agreement,
+    checkpoint: {
+      programId: options.programId,
+      agreement,
+      signature: last?.signature ?? (checkpoint as ReplayCheckpoint).signature,
+      slot: last?.slot ?? (checkpoint as ReplayCheckpoint).slot,
+      events,
+    },
     lifecycle: store.projectAgreement(agreement),
     events,
     transactionsScanned,

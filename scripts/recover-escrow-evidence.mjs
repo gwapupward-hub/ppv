@@ -205,7 +205,7 @@ export async function findAuthorityTransfer(client, { programData, newAuthority,
   for (const entry of [...(signatures ?? [])].reverse()) {
     const transaction = await client.call("getTransaction", [
       entry.signature,
-      { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 },
+      { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 1 },
     ]);
     const verdict = provesAuthorityChange(transaction, { programData, newAuthority });
     considered.push({ signature: entry.signature, ...verdict });
@@ -220,7 +220,7 @@ export async function findAuthorityTransfer(client, { programData, newAuthority,
 export async function verifyDeployment(client, { signature, programId }) {
   const transaction = await client.call("getTransaction", [
     signature,
-    { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 },
+    { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 1 },
   ]);
   if (!transaction) return { ok: false, reason: "deployment transaction not found on this cluster" };
   if (transaction.meta?.err) {

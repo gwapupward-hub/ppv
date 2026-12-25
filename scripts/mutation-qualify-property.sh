@@ -13,8 +13,10 @@ set -euo pipefail
 # So this script breaks one defence at a time and requires *the property suite*
 # to fail. Compile errors, host-test failures and deterministic-suite failures
 # do not count: the run is configured to execute only
-# tests/invariants/**/*.invariant.ts, so the only thing that can fail is
-# randomized state-machine execution.
+# tests/invariants/protocol.invariant.ts, so the only thing that can fail is
+# randomized state-machine execution. The other randomized suites stay out: they
+# would take credit for detections this one must make, and their transactions on
+# the same validator exhaust it before the clean rerun is done.
 #
 #   ./scripts/mutation-qualify-property.sh                     # all mutations
 #   ./scripts/mutation-qualify-property.sh milestone-overpay   # one, by id
@@ -61,9 +63,11 @@ fi
 : "${PPV_MUTATION_ACTIONS:=28}"
 : "${PPV_MUTATION_SEEDS:=20260912,20260913}"
 
-expected_anchor="anchor-cli 0.30.1"
-expected_solana="solana-cli 1.18.17"
-export RUSTUP_TOOLCHAIN="${PPV_IDL_TOOLCHAIN:-nightly-2024-06-15}"
+# shellcheck source=scripts/toolchain.env
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain.env"
+expected_anchor="anchor-cli ${PPV_ANCHOR_VERSION}"
+expected_solana="solana-cli ${PPV_AGAVE_VERSION} "
+export RUSTUP_TOOLCHAIN="${PPV_IDL_TOOLCHAIN:-${PPV_IDL_NIGHTLY}}"
 
 [[ "$(anchor --version)" == "${expected_anchor}" ]] || {
   echo "Expected ${expected_anchor}, found $(anchor --version)" >&2
@@ -175,19 +179,11 @@ MUTATIONS = {
         """        require!(
             self.state == MilestoneState::Approved,
             EscrowError::MilestoneBadState
-        );
-        Ok(())
-    }
-
-    pub fn record_submitted""",
+        );""",
         """        require!(
             matches!(self.state, MilestoneState::Approved | MilestoneState::Settled),
             EscrowError::MilestoneBadState
-        );
-        Ok(())
-    }
-
-    pub fn record_submitted""",
+        );""",
     ),
     # Destination binding: a tranche may be paid to any token account of the
     # right mint, including the attacker's.
@@ -252,7 +248,7 @@ declare -A DESCRIPTION=(
 requested=("$@")
 [[ ${#requested[@]} -eq 0 ]] && requested=("${ALL_IDS[@]}")
 
-export PPV_ANCHOR_TEST_GLOB="tests/invariants/**/*.invariant.ts"
+export PPV_ANCHOR_TEST_GLOB="tests/invariants/protocol.invariant.ts"
 export PPV_INVARIANT_SEQUENCES="${PPV_MUTATION_SEQUENCES}"
 export PPV_INVARIANT_ACTIONS="${PPV_MUTATION_ACTIONS}"
 export PPV_INVARIANT_SEEDS="${PPV_MUTATION_SEEDS}"
@@ -264,7 +260,7 @@ export PPV_INVARIANT_PATH=""
 export PPV_INVARIANT_MIN_OPERATIONS=1
 
 echo "PPV randomized property-suite mutation qualification (RR-8)"
-echo "  suite      : anchor test — tests/invariants/**/*.invariant.ts only"
+echo "  suite      : anchor test — tests/invariants/protocol.invariant.ts only"
 echo "  budget     : ${PPV_MUTATION_SEQUENCES} sequences x <=${PPV_MUTATION_ACTIONS} actions, seeds ${PPV_MUTATION_SEEDS}"
 echo "  mutations  : ${#requested[@]}"
 echo
@@ -286,13 +282,13 @@ run_property_suite() {
 }
 
 # One clean build up front; each mutation rebuilds only what it changed.
-anchor build
+./scripts/build-programs.sh
 
 for id in "${requested[@]}"; do
   printf '  %-26s %s\n' "${id}" "${DESCRIPTION[${id}]:-unknown mutation}"
   apply_mutation "${id}"
 
-  if ! anchor build >"${workdir}/build-${id}.log" 2>&1; then
+  if ! ./scripts/build-programs.sh >"${workdir}/build-${id}.log" 2>&1; then
     echo "                             MUTATION DID NOT COMPILE — not a qualification" >&2
     tail -n 20 "${workdir}/build-${id}.log" >&2
     undetected+=("${id} (did not compile)")
@@ -360,7 +356,7 @@ fi
 # machine failure charged to the protocol.
 clean_attempt() {
   local log="$1"
-  anchor build >/dev/null 2>&1
+  ./scripts/build-programs.sh >/dev/null 2>&1
   run_property_suite "${log}"
 }
 

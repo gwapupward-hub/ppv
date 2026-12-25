@@ -3,6 +3,7 @@ use anchor_lang::prelude::*;
 use crate::errors::EscrowError;
 use crate::state::agreement::EscrowAgreement;
 use crate::state::enums::MilestoneState;
+use crate::state::terms::AgreementTerms;
 
 pub const MILESTONE_SCHEMA_VERSION: u8 = 1;
 
@@ -28,10 +29,22 @@ pub struct Milestone {
     /// address when it cited none.
     pub proof: Pubkey,
     pub created_at: i64,
+    /// When it was last delivered, or, while `Pending` again, last rejected.
     pub submitted_at: i64,
     pub approved_at: i64,
     pub settled_at: i64,
-    pub reserved: [u8; 32],
+    /// How many times the seller has submitted. An approval or rejection names
+    /// the submission it answers.
+    pub submission_count: u32,
+    /// Zero on tranches created before deadlines existed; those never expire.
+    pub delivery_deadline: i64,
+    /// While `Pending` again: the buyer rejected after its review had ended. The
+    /// seller's time to answer then never runs out, and nobody can take the
+    /// tranche back. A buyer that stayed silent past the review it agreed to
+    /// must not be able to start a clock on the seller years later. Never set when
+    /// the buyer shows that the seller withdrew the delivery's evidence.
+    pub rejected_late: bool,
+    pub reserved: [u8; 19],
 }
 
 impl Milestone {
@@ -96,10 +109,118 @@ impl Milestone {
         Ok(())
     }
 
+    pub fn require_submission(&self, submission: u32) -> Result<()> {
+        require!(
+            submission == self.submission_count,
+            EscrowError::SubmissionMismatch
+        );
+        Ok(())
+    }
+
+    /// The buyer's approval, bound to the submission, the money and the payee.
+    pub fn require_approval_of(
+        &self,
+        agreement: &EscrowAgreement,
+        submission: u32,
+        amount: u64,
+        recipient: &Pubkey,
+        terms_hash: &[u8; 32],
+    ) -> Result<()> {
+        self.require_submission(submission)?;
+        require!(amount == self.amount, EscrowError::ApprovalMismatch);
+        require!(
+            *recipient == agreement.counterparty,
+            EscrowError::ApprovalMismatch
+        );
+        require!(
+            *terms_hash == self.terms_hash,
+            EscrowError::ApprovalMismatch
+        );
+        Ok(())
+    }
+
+    pub fn require_cited_as_approved(&self, cited: Option<Pubkey>) -> Result<()> {
+        require!(
+            !matches!(cited, Some(proof) if proof != self.proof),
+            EscrowError::ApprovedEvidenceMismatch
+        );
+        Ok(())
+    }
+
+    /// Delivered and not answered. An approved tranche is paid by
+    /// `settle_milestone`, a rejected one is not delivered any more.
+    pub fn require_releasable(&self, agreement_key: &Pubkey) -> Result<()> {
+        self.require_belongs_to(agreement_key)?;
+        require!(
+            self.state == MilestoneState::Submitted,
+            EscrowError::MilestoneBadState
+        );
+        Ok(())
+    }
+
+    /// A tranche there can be a disagreement about: delivered, or delivered and
+    /// rejected. Returns when it was delivered if it still awaits an answer.
+    pub fn require_contestable(&self, agreement_key: &Pubkey) -> Result<Option<i64>> {
+        self.require_belongs_to(agreement_key)?;
+        match self.state {
+            MilestoneState::Submitted => Ok(Some(self.submitted_at)),
+            MilestoneState::Pending if self.submission_count > 0 => Ok(None),
+            _ => err!(EscrowError::NothingDelivered),
+        }
+    }
+
+    /// A tranche that waits on the seller: never delivered, or rejected and not
+    /// delivered again. Tranches older than deadlines never expire, nor do those
+    /// rejected after the review.
+    pub fn require_expirable(&self, agreement_key: &Pubkey) -> Result<()> {
+        self.require_belongs_to(agreement_key)?;
+        require!(
+            self.state == MilestoneState::Pending
+                && self.delivery_deadline != 0
+                && !self.rejected_late,
+            EscrowError::NotExpirable
+        );
+        Ok(())
+    }
+
+    /// The last second the seller has before the tranche returns to the buyer:
+    /// to deliver, or to answer a rejection.
+    pub fn seller_deadline(&self, terms: &AgreementTerms) -> Result<i64> {
+        if self.submission_count == 0 {
+            terms.effective_deadline(self.delivery_deadline)
+        } else {
+            terms.redelivery.ends_at(self.submitted_at)
+        }
+    }
+
+    /// The same moment, seen from the seller's side.
+    pub fn require_deliverable(&self, terms: &AgreementTerms, now: i64) -> Result<()> {
+        if self.submission_count == 0 {
+            terms.require_window_open(self.delivery_deadline, now)
+        } else {
+            terms.redelivery.require_count_left(self.submission_count)?;
+            self.require_answerable(terms, now)
+        }
+    }
+
+    /// The seller may still answer a rejection.
+    pub fn require_answerable(&self, terms: &AgreementTerms, now: i64) -> Result<()> {
+        if self.rejected_late {
+            return Ok(());
+        }
+        terms.redelivery.require_answerable(self.submitted_at, now)
+    }
+
+    pub fn record_expired(&mut self) {
+        self.state = MilestoneState::Expired;
+    }
+
     pub fn record_submitted(&mut self, now: i64) -> MilestoneState {
         let previous = self.state;
         self.state = MilestoneState::Submitted;
+        self.submission_count = self.submission_count.saturating_add(1);
         self.submitted_at = now;
+        self.rejected_late = false;
         previous
     }
 
@@ -110,9 +231,10 @@ impl Milestone {
         previous
     }
 
-    pub fn record_rejected(&mut self, now: i64) -> MilestoneState {
+    pub fn record_rejected(&mut self, late: bool, now: i64) -> MilestoneState {
         let previous = self.state;
         self.state = MilestoneState::Pending;
+        self.rejected_late = late;
         self.submitted_at = now;
         previous
     }
@@ -158,7 +280,8 @@ mod tests {
             milestones_settled: 0,
             milestone_total: 0,
             settled_total: 0,
-            reserved: [0; 40],
+            approved_evidence: Pubkey::default(),
+            expired_total: 0,
         }
     }
 
@@ -176,7 +299,10 @@ mod tests {
             submitted_at: 0,
             approved_at: 0,
             settled_at: 0,
-            reserved: [0; 32],
+            submission_count: 0,
+            delivery_deadline: 0,
+            rejected_late: false,
+            reserved: [0; 19],
         }
     }
 
@@ -247,13 +373,17 @@ mod tests {
         let mut tranche = milestone(key, 40);
 
         tranche.record_submitted(40);
-        assert_eq!(tranche.record_rejected(45), MilestoneState::Submitted);
+        assert_eq!(tranche.record_rejected(true, 45), MilestoneState::Submitted);
+        assert!(tranche.rejected_late);
         assert_eq!(tranche.state, MilestoneState::Pending);
         // Unlike a proof decision, which is about a fixed set of bytes and is
         // final, a rejected milestone can be resubmitted.
         assert!(tranche
             .require_submittable(&agreement, &key, &seller)
             .is_ok());
+        // Being late is a fact about one rejection, not about the tranche.
+        tranche.record_submitted(50);
+        assert!(!tranche.rejected_late);
     }
 
     #[test]

@@ -26,21 +26,29 @@ CI verifies and the versions the committed `Cargo.lock` is resolved against.
 | Tool       | Version  |
 | ---------- | -------- |
 | Anchor CLI | 0.30.1   |
-| Solana CLI | 1.18.17  |
+| Agave CLI and validator | 4.5.2 |
+| cargo-build-sbf | 4.6.0 (its own crate; not in the Agave bundle) |
 | Rust host  | 1.85.1   |
-| Rust SBF   | 1.75.0 (platform-tools v1.41, shipped with Solana 1.18.17) |
+| Rust SBF   | 1.95.0 (platform-tools v1.58) |
+| Program format | SBPF v3 |
+
+`scripts/toolchain.env` is the source of these pins, with download checksums.
+Devnet refuses any other SBPF version for a deployment or upgrade (SIMD-0500).
+Releases before this toolchain were built with Solana 1.18.17 and platform-tools
+v1.41 as SBPF v0; the workflows that reproduce those bytes keep that toolchain.
 
 ```bash
-sh -c "$(curl --proto '=https' --tlsv1.2 -sSfL https://release.anza.xyz/v1.18.17/install)"
+./scripts/install-sbf-toolchain.sh   # then put the two printed directories first on PATH
 cargo +1.79.0 install --git https://github.com/solana-foundation/anchor \
   --tag v0.30.1 anchor-cli --locked --force
 anchor --version   # anchor-cli 0.30.1
-solana --version   # solana-cli 1.18.17
+solana --version   # solana-cli 4.5.2
+./scripts/build-programs.sh   # builds all three and refuses anything but SBPF v3
 ```
 
 Anchor 0.30.1's own locked dependencies predate Rust 1.80, so the CLI itself is
 built with Rust 1.79.0. That toolchain is only used to build the CLI; the
-programs are built with the host 1.85.1 toolchain and the SBF 1.75 toolchain.
+programs are built with the host 1.85.1 toolchain and platform-tools v1.58.
 
 ## Readiness gate
 
@@ -78,7 +86,8 @@ ephemeral keys are never deployable and never leave the machine.
 never regenerates or mutates it, so a drifting crates.io index cannot silently
 change what is built or deployed.
 
-Two independent constraints shape it:
+Two independent constraints shaped it. The first no longer binds with
+platform-tools v1.58, but the lockfile was deliberately left unchanged:
 
 1. Every manifest in the resolve graph must be parseable by the SBF toolchain's
    Cargo 1.75. Crates that adopted `edition2024` are not, and Cargo's MSRV-aware

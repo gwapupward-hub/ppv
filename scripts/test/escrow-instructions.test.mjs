@@ -34,7 +34,24 @@ import {
   settleInstruction,
   settleMilestoneInstruction,
   submitProofInstruction,
-  updateMilestoneInstruction,
+  rejectMilestoneInstruction,
+  releaseAgreementInstruction,
+  releaseMilestoneInstruction,
+  submitMilestoneInstruction,
+  acceptExtensionInstruction,
+  acceptTermsInstruction,
+  createPauseInstruction,
+  deriveIngressPause,
+  pauseIngressInstruction,
+  setPauseAuthorityInstruction,
+  splitDisputeInstruction,
+  approveMilestoneInstruction,
+  approveSettlementInstruction,
+  deriveTerms,
+  expireAgreementInstruction,
+  expireMilestoneInstruction,
+  proposeExtensionInstruction,
+  proposeTermsInstruction,
 } from "../lib/escrow-instructions.mjs";
 
 /**
@@ -100,6 +117,11 @@ const termsHash = Buffer.alloc(32, 9);
  * for each account, in order. Written out rather than derived so a wrong
  * address is a wrong address, not a coincidence of two derivations agreeing.
  */
+const PROGRAM_DATA = PublicKey.findProgramAddressSync(
+  [ESCROW_PROGRAM_ID.toBuffer()],
+  new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"),
+)[0];
+
 const CASES = [
   {
     name: "initialize_agreement",
@@ -113,7 +135,7 @@ const CASES = [
         amount: 25n,
         termsHash,
       }),
-    accounts: [creator, mint, agreement, vaultAuthority, vault, TOKEN_PROGRAM_ID, SystemProgram.programId],
+    accounts: [creator, mint, agreement, vaultAuthority, vault, TOKEN_PROGRAM_ID, SystemProgram.programId, deriveIngressPause()[0]],
     signers: [creator],
     writable: [creator, agreement, vault],
   },
@@ -128,17 +150,17 @@ const CASES = [
         vault,
         funderTokenAccount: otherAccount,
       }),
-    accounts: [creator, agreement, mint, vault, otherAccount, TOKEN_PROGRAM_ID],
+    accounts: [creator, agreement, mint, vault, otherAccount, TOKEN_PROGRAM_ID, deriveTerms(agreement)[0], deriveIngressPause()[0]],
     signers: [creator],
     writable: [agreement, vault, otherAccount],
   },
   {
     name: "mark_completed",
     struct: "MarkCompleted",
-    instruction: () => markCompletedInstruction({ seller: counterparty, agreement }),
-    accounts: [counterparty, agreement],
+    instruction: () => markCompletedInstruction({ seller: counterparty, agreement, evidence: proof, coreProof }),
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0], proof, coreProof],
     signers: [counterparty],
-    writable: [agreement],
+    writable: [agreement, proof],
   },
   {
     name: "settle",
@@ -231,7 +253,7 @@ const CASES = [
     struct: "OpenDispute",
     instruction: () =>
       openDisputeInstruction({ party: creator, agreement, reasonHash: termsHash }),
-    accounts: [creator, agreement],
+    accounts: [creator, agreement, deriveTerms(agreement)[0], ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
     signers: [creator],
     writable: [agreement],
   },
@@ -255,7 +277,7 @@ const CASES = [
     name: "select_counterparty",
     struct: "SelectCounterparty",
     instruction: () => selectCounterpartyInstruction({ creator, agreement, counterparty }),
-    accounts: [creator, agreement],
+    accounts: [creator, agreement, deriveTerms(agreement)[0]],
     signers: [creator],
     writable: [agreement],
   },
@@ -263,24 +285,137 @@ const CASES = [
     name: "create_milestone",
     struct: "CreateMilestone",
     instruction: () =>
-      createMilestoneInstruction({ creator, agreement, milestone, amount: 40n, termsHash }),
-    accounts: [creator, agreement, milestone, SystemProgram.programId],
+      createMilestoneInstruction({
+        creator,
+        agreement,
+        milestone,
+        amount: 40n,
+        termsHash,
+        deliveryDeadline: 1_900_000_000n,
+      }),
+    accounts: [creator, agreement, milestone, SystemProgram.programId, deriveTerms(agreement)[0]],
     signers: [creator],
     writable: [creator, agreement, milestone],
   },
   {
     name: "submit_milestone",
-    struct: "UpdateMilestone",
+    struct: "SubmitMilestone",
     instruction: () =>
-      updateMilestoneInstruction({
-        name: "submit_milestone",
+      submitMilestoneInstruction({
         signerKey: counterparty,
         agreement,
         milestone,
+        evidence: proof,
+        coreProof,
       }),
-    accounts: [counterparty, agreement, milestone],
+    accounts: [counterparty, agreement, milestone, deriveTerms(agreement)[0], proof, coreProof],
     signers: [counterparty],
+    writable: [milestone, proof],
+  },
+  {
+    name: "reject_milestone",
+    struct: "UpdateMilestone",
+    instruction: () =>
+      rejectMilestoneInstruction({ signerKey: creator, agreement, milestone, submission: 1 }),
+    accounts: [creator, agreement, milestone, deriveTerms(agreement)[0], ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
+    signers: [creator],
     writable: [milestone],
+  },
+  {
+    name: "release_agreement",
+    struct: "ReleaseAgreement",
+    instruction: () =>
+      releaseAgreementInstruction({ caller: creator, agreement, evidence: proof, coreProof, mint, vault, vaultAuthority, sellerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], proof, coreProof, mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, vault, otherAccount],
+  },
+  {
+    name: "release_milestone",
+    struct: "ReleaseMilestone",
+    instruction: () =>
+      releaseMilestoneInstruction({ caller: creator, agreement, milestone, evidence: proof, coreProof, mint, vault, vaultAuthority, sellerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], milestone, proof, coreProof, mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, milestone, vault, otherAccount],
+  },
+  {
+    name: "approve_milestone",
+    struct: "ApproveMilestone",
+    instruction: () =>
+      approveMilestoneInstruction({
+        signerKey: creator,
+        agreement,
+        milestone,
+        submission: 1,
+        amount: 1n,
+        recipient: counterparty,
+        termsHash,
+      }),
+    accounts: [creator, agreement, milestone, ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
+    signers: [creator],
+    writable: [milestone],
+  },
+  {
+    name: "approve_settlement",
+    struct: "ApproveSettlement",
+    instruction: () =>
+      approveSettlementInstruction({ buyer: creator, agreement, amount: 1n, recipient: counterparty, termsHash }),
+    accounts: [creator, agreement, ESCROW_PROGRAM_ID, ESCROW_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement],
+  },
+  {
+    name: "propose_terms",
+    struct: "ProposeTerms",
+    instruction: () => proposeTermsInstruction({ buyer: creator, agreement, deliveryDeadline: 1_900_000_000n }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], SystemProgram.programId],
+    signers: [creator],
+    writable: [creator, deriveTerms(agreement)[0]],
+  },
+  {
+    name: "accept_terms",
+    struct: "UpdateTerms",
+    instruction: () =>
+      acceptTermsInstruction({ signerKey: counterparty, agreement, deliveryDeadline: 1_900_000_000n, amount: 1n, termsHash }),
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0]],
+    signers: [counterparty],
+    writable: [deriveTerms(agreement)[0]],
+  },
+  {
+    name: "propose_extension",
+    struct: "UpdateTerms",
+    instruction: () => proposeExtensionInstruction({ signerKey: creator, agreement, graceSeconds: 60n }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0]],
+    signers: [creator],
+    writable: [deriveTerms(agreement)[0]],
+  },
+  {
+    name: "accept_extension",
+    struct: "UpdateTerms",
+    instruction: () =>
+      acceptExtensionInstruction({ signerKey: counterparty, agreement, expectedVersion: 1, graceSeconds: 60n }),
+    accounts: [counterparty, agreement, deriveTerms(agreement)[0]],
+    signers: [counterparty],
+    writable: [deriveTerms(agreement)[0]],
+  },
+  {
+    name: "expire_agreement",
+    struct: "ExpireAgreement",
+    instruction: () =>
+      expireAgreementInstruction({ caller: creator, agreement, mint, vault, vaultAuthority, buyerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, vault, otherAccount],
+  },
+  {
+    name: "expire_milestone",
+    struct: "ExpireMilestone",
+    instruction: () =>
+      expireMilestoneInstruction({ caller: creator, agreement, milestone, mint, vault, vaultAuthority, buyerTokenAccount: otherAccount }),
+    accounts: [creator, agreement, deriveTerms(agreement)[0], milestone, mint, vault, vaultAuthority, otherAccount, TOKEN_PROGRAM_ID],
+    signers: [creator],
+    writable: [agreement, milestone, vault, otherAccount],
   },
   {
     name: "settle_milestone",
@@ -372,6 +507,50 @@ const CASES = [
     accounts: [creator, agreement, proof],
     signers: [creator],
     writable: [proof],
+  },
+  {
+    name: "split_dispute",
+    struct: "SplitDispute",
+    instruction: () =>
+      splitDisputeInstruction({
+        buyer: creator,
+        seller: counterparty,
+        agreement,
+        mint,
+        vault,
+        vaultAuthority,
+        buyerTokenAccount: otherAccount,
+        sellerTokenAccount: proof,
+        buyerAmount: 1n,
+        sellerAmount: 2n,
+      }),
+    accounts: [creator, counterparty, agreement, mint, vault, vaultAuthority, otherAccount, proof, TOKEN_PROGRAM_ID],
+    signers: [creator, counterparty],
+    writable: [agreement, vault, otherAccount, proof],
+  },
+  {
+    name: "create_pause",
+    struct: "CreatePause",
+    instruction: () => createPauseInstruction({ upgradeAuthority: creator, payer: counterparty, authority: otherAccount }),
+    accounts: [creator, counterparty, deriveIngressPause()[0], PROGRAM_DATA, SystemProgram.programId],
+    signers: [creator, counterparty],
+    writable: [counterparty, deriveIngressPause()[0]],
+  },
+  {
+    name: "set_pause_authority",
+    struct: "SetPauseAuthority",
+    instruction: () => setPauseAuthorityInstruction({ upgradeAuthority: creator, authority: otherAccount }),
+    accounts: [creator, deriveIngressPause()[0], PROGRAM_DATA],
+    signers: [creator],
+    writable: [deriveIngressPause()[0]],
+  },
+  {
+    name: "pause_ingress",
+    struct: "PauseIngress",
+    instruction: () => pauseIngressInstruction({ authority: creator, seconds: 60 }),
+    accounts: [creator, deriveIngressPause()[0]],
+    signers: [creator],
+    writable: [deriveIngressPause()[0]],
   },
 ];
 
@@ -501,16 +680,18 @@ test("select_counterparty encodes exactly one pubkey", () => {
   assert.equal(new PublicKey(instruction.data.subarray(8)).toBase58(), counterparty.toBase58());
 });
 
-test("create_milestone encodes amount then terms hash", () => {
+test("create_milestone encodes amount, terms hash, then deadline", () => {
   const instruction = createMilestoneInstruction({
     creator,
     agreement,
     milestone,
     amount: 40n,
     termsHash,
+    deliveryDeadline: 1_900_000_000n,
   });
-  assert.equal(instruction.data.length, 8 + 8 + 32);
+  assert.equal(instruction.data.length, 8 + 8 + 32 + 8);
   assert.equal(instruction.data.readBigUInt64LE(8), 40n);
+  assert.equal(instruction.data.readBigInt64LE(48), 1_900_000_000n);
 });
 
 test("submit_proof encodes content hash then metadata hash", () => {
@@ -648,11 +829,44 @@ test("the permanent program ids are the deployed ones", () => {
   assert.ok(lib.includes(`declare_id!("${ESCROW_ID}")`));
 });
 
-test("an unknown instruction name is refused rather than encoded", () => {
+test("a delivery cannot leave out its evidence by accident", () => {
+  assert.throws(() => markCompletedInstruction({ seller: counterparty, agreement }), /needs evidence/);
   assert.throws(
-    () => updateMilestoneInstruction({ name: "settle_milestone", signerKey: creator, agreement, milestone }),
-    /not a milestone update instruction/,
+    () => submitMilestoneInstruction({ signerKey: counterparty, agreement, milestone, evidence: proof }),
+    /needs evidence/,
   );
+  assert.throws(
+    () => markCompletedInstruction({ seller: counterparty, agreement, evidence: proof, coreProof: null }),
+    /supplied together/,
+  );
+});
+
+test("the redelivery limit and the split amounts are encoded where the program reads them", () => {
+  const common = { buyer: creator, agreement, deliveryDeadline: 1n };
+  const none = proposeTermsInstruction(common).data;
+  assert.equal(none.length, 8 + 24 + 1 + 9);
+  assert.ok(none.subarray(33).every((byte) => byte === 0));
+  const some = proposeTermsInstruction({ ...common, redelivery: { seconds: 604_800, count: 2 } }).data;
+  assert.equal(some.readBigInt64LE(33), 604_800n);
+  assert.equal(some[41], 2);
+  assert.throws(() => proposeTermsInstruction({ ...common, redelivery: { seconds: 1, count: 256 } }), /not a u8/);
+  const accepted = acceptTermsInstruction({
+    signerKey: counterparty, agreement, deliveryDeadline: 1n, amount: 7n, termsHash, redelivery: { seconds: 604_800, count: 2 },
+  }).data;
+  assert.deepEqual([accepted.readBigInt64LE(33), accepted[41], accepted.readBigUInt64LE(42)], [604_800n, 2, 7n]);
+  const split = CASES.find((kase) => kase.name === "split_dispute").instruction().data;
+  assert.deepEqual([split.length, split.readBigUInt64LE(8), split.readBigUInt64LE(16)], [24, 1n, 2n]);
+});
+
+test("a release policy is written out or it is Manual", () => {
+  const common = { buyer: creator, agreement, deliveryDeadline: 1n };
+  const policy = (instruction) => instruction.data[8 + 24];
+  assert.equal(policy(proposeTermsInstruction(common)), 0);
+  assert.equal(policy(proposeTermsInstruction({ ...common, settlementPolicy: "ReleaseAfterReview" })), 1);
+  assert.throws(() => proposeTermsInstruction({ ...common, settlementPolicy: "Auto" }), /unknown settlement policy/);
+});
+
+test("an unknown instruction name is refused rather than encoded", () => {
   assert.throws(
     () => decideProofInstruction({ name: "submit_proof", decider: creator, agreement, proof }),
     /not a proof decision instruction/,

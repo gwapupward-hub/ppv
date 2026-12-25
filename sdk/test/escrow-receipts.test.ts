@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   ReceiptError,
   escrowReceiptFromEvent,
+  isEscrowReceiptEvent,
   reconstructAgreementLifecycle,
   type EscrowEventEnvelope,
   type PpvEscrowEvent,
@@ -16,12 +17,15 @@ import {
   DISPUTE_FIXTURE,
   FIXTURE_ADDRESSES,
   LIFECYCLE_FIXTURE,
+  MAEP_FIXTURE,
   MILESTONE_FIXTURE,
   PROOF_APPROVED_FIXTURE,
   REFUND_FIXTURE,
   PROOF_FIXTURE,
   PROOF_REJECTED_FIXTURE,
+  PAUSE_FIXTURE,
   SETTLEMENT_FIXTURE,
+  SPLIT_FIXTURE,
   addressFromByte,
   signatureFromByte,
 } from "./helpers/escrow-events.js";
@@ -56,7 +60,7 @@ test("a receipt is a pure function of the transaction that produced it", () => {
 });
 
 test("a receipt names the agreement, the parties, and the exact transition", () => {
-  const [created, funded, completed, settled] = lifecycleReceipts();
+  const [created, funded, completed, approved, settled] = lifecycleReceipts();
 
   assert.equal(created?.action, "AGREEMENT_OPENED");
   assert.equal(created?.agreement, FIXTURE_ADDRESSES.AGREEMENT);
@@ -73,9 +77,14 @@ test("a receipt names the agreement, the parties, and the exact transition", () 
   assert.equal(completed?.amount, null, "completion moves no tokens");
   assert.equal(completed?.actor, FIXTURE_ADDRESSES.SELLER);
 
+  assert.equal(approved?.action, "SETTLEMENT_APPROVED");
+  assert.equal(approved?.previousState, "Completed");
+  assert.equal(approved?.newState, "Approved");
+  assert.equal(approved?.amount, null, "approval moves no tokens");
+
   assert.equal(settled?.amount, 100_000_000n);
   assert.equal(settled?.destination, FIXTURE_ADDRESSES.SELLER_ATA);
-  assert.equal(settled?.previousState, "Completed");
+  assert.equal(settled?.previousState, "Approved");
   assert.equal(settled?.newState, "Settled");
   assert.equal(settled?.proof, null);
 });
@@ -95,7 +104,7 @@ test("an indexer rebuilds the lifecycle from receipts alone", () => {
 
 test("out-of-order and duplicated delivery produce identical history", () => {
   const receipts = lifecycleReceipts();
-  const shuffled = [receipts[3]!, receipts[1]!, receipts[3]!, receipts[0]!, receipts[2]!, receipts[1]!];
+  const shuffled = [4, 1, 4, 0, 3, 2, 1].map((index) => receipts[index]!);
   assert.deepEqual(
     reconstructAgreementLifecycle(shuffled),
     reconstructAgreementLifecycle(receipts),
@@ -114,28 +123,28 @@ test("a history that does not chain is refused", () => {
   const receipts = lifecycleReceipts();
   // Settlement without the completion that legally precedes it.
   assert.throws(
-    () => reconstructAgreementLifecycle([receipts[0]!, receipts[1]!, receipts[3]!]),
+    () => reconstructAgreementLifecycle([receipts[0]!, receipts[1]!, receipts[4]!]),
     /never reached/,
   );
   // A lifecycle with no creation has no identity to describe.
   assert.throws(() => reconstructAgreementLifecycle(receipts.slice(1)), /missing its creation receipt/);
   // A settlement with no funding pays out custody that was never taken.
   assert.throws(
-    () => reconstructAgreementLifecycle([receipts[0]!, { ...receipts[3]!, previousState: "Open" }]),
+    () => reconstructAgreementLifecycle([receipts[0]!, { ...receipts[4]!, previousState: "Open" }]),
     /settlement without the funding/,
   );
 });
 
 test("order comes from the state chain, not from the order of arrival", () => {
-  // The same four transitions delivered in reverse, with slots that agree,
+  // The same five transitions delivered in reverse, with slots that agree,
   // must produce the same ordered history.
   const receipts = lifecycleReceipts();
   const lifecycle = reconstructAgreementLifecycle([...receipts].reverse());
   assert.deepEqual(
     lifecycle.receipts.map((receipt) => receipt.action),
-    ["AGREEMENT_OPENED", "AGREEMENT_FUNDED", "WORK_COMPLETED", "SETTLEMENT_EXECUTED"],
+    ["AGREEMENT_OPENED", "AGREEMENT_FUNDED", "WORK_COMPLETED", "SETTLEMENT_APPROVED", "SETTLEMENT_EXECUTED"],
   );
-  assert.equal(lifecycle.lastSlot, 1_003);
+  assert.equal(lifecycle.lastSlot, 1_004);
 });
 
 test("a transition cannot commit before the transition it depends on", () => {
@@ -166,16 +175,16 @@ test("a receipt cannot be built without a slot", () => {
 test("receipts from two agreements cannot be merged into one history", () => {
   const mine = lifecycleReceipts();
   const theirs = escrowReceiptFromEvent(
-    envelope({ ...LIFECYCLE_FIXTURE[0]!, agreement: addressFromByte(11) }, 7),
+    envelope({ ...OPENED_FIXTURE, agreement: addressFromByte(11) }, 7),
   );
   assert.throws(() => reconstructAgreementLifecycle([...mine, theirs]), /more than one agreement/);
 });
 
 test("a settlement that disagrees with custody is refused", () => {
   const receipts = lifecycleReceipts();
-  const tampered = { ...receipts[3]!, amount: 999_999_999n };
+  const tampered = { ...receipts[4]!, amount: 999_999_999n };
   assert.throws(
-    () => reconstructAgreementLifecycle([receipts[0]!, receipts[1]!, receipts[2]!, tampered]),
+    () => reconstructAgreementLifecycle([receipts[0]!, receipts[1]!, receipts[2]!, receipts[3]!, tampered]),
     /settled amount does not match/,
   );
 });
@@ -242,7 +251,7 @@ test("a proof lands in the history where it happened, without breaking the chain
       "AGREEMENT_OPENED",
       "AGREEMENT_FUNDED",
       "PROOF_SUBMITTED",
-      "WORK_COMPLETED",
+      "WORK_COMPLETED", "SETTLEMENT_APPROVED",
       "SETTLEMENT_EXECUTED",
     ],
   );
@@ -277,8 +286,9 @@ test("annotations are placed identically however they arrive", () => {
       "PROOF_SUBMITTED",
       "WORK_COMPLETED",
       "PROOF_SUBMITTED",
-      "SETTLEMENT_EXECUTED",
+      "SETTLEMENT_APPROVED",
       "PROOF_SUBMITTED",
+      "SETTLEMENT_EXECUTED",
     ],
   );
 });
@@ -363,12 +373,12 @@ test("evidence cannot be decided twice", () => {
 
 test("a settlement can only cite evidence this history approved", () => {
   const receipts = lifecycleReceipts();
-  const settled = receipts[3]!;
+  const settled = receipts[4]!;
   const citing = { ...settled, proof: FIXTURE_ADDRESSES.PROOF };
 
   // Cited but never submitted.
   assert.throws(
-    () => reconstructAgreementLifecycle([...receipts.slice(0, 3), citing]),
+    () => reconstructAgreementLifecycle([...receipts.slice(0, 4), citing]),
     /never saw/,
   );
 
@@ -376,7 +386,7 @@ test("a settlement can only cite evidence this history approved", () => {
   assert.throws(
     () =>
       reconstructAgreementLifecycle([
-        ...receipts.slice(0, 3),
+        ...receipts.slice(0, 4),
         citing,
         annotation(PROOF_FIXTURE, 1_001, 0),
       ]),
@@ -385,7 +395,7 @@ test("a settlement can only cite evidence this history approved", () => {
 
   // Cited, submitted, approved.
   const lifecycle = reconstructAgreementLifecycle([
-    ...receipts.slice(0, 3),
+    ...receipts.slice(0, 4),
     citing,
     annotation(PROOF_FIXTURE, 1_001, 0),
     annotation(PROOF_APPROVED_FIXTURE, 1_001, 1),
@@ -443,13 +453,36 @@ test("a conceded dispute rebuilds as a refund, with the concession recorded", ()
   );
 });
 
+test("a split dispute rebuilds as one ending that pays both sides", () => {
+  const history = (split: readonly PpvEscrowEvent[]) =>
+    [LIFECYCLE_FIXTURE[0]!, LIFECYCLE_FIXTURE[1]!, DISPUTE_FIXTURE[0]!, ...split].map((event, index) =>
+      escrowReceiptFromEvent(envelope(event, index)),
+    );
+  const lifecycle = reconstructAgreementLifecycle(history(SPLIT_FIXTURE));
+  assert.equal(lifecycle.state, "Settled");
+  assert.equal(lifecycle.outcome, "settled");
+  assert.equal(lifecycle.settledAmount, 60_000_000n);
+  const split = lifecycle.receipts.find((receipt) => receipt.action === "DISPUTE_SPLIT");
+  assert.equal(split?.amount, null, "the money is reported by the two payments");
+  assert.equal(split?.kind, "annotation");
+  // Losing either half leaves a history that does not add up.
+  assert.throws(() => reconstructAgreementLifecycle(history([SPLIT_FIXTURE[0]!, SPLIT_FIXTURE[2]!])), /does not match/);
+});
+
+test("a pause belongs to no agreement and carries no receipt", () => {
+  for (const event of PAUSE_FIXTURE) {
+    assert.equal(isEscrowReceiptEvent(event), false);
+    assert.throws(() => escrowReceiptFromEvent(envelope(event, 0)), /carries no receipt/);
+  }
+});
+
 test("an agreement cannot be both settled and refunded", () => {
   const receipts = lifecycleReceipts();
   const refund = escrowReceiptFromEvent({
     event: REFUND_FIXTURE,
     programId: PROGRAM_ID,
     transactionSignature: signatureFromByte(85),
-    slot: 1_003,
+    slot: 1_004,
     instructionIndex: 0,
     innerInstructionIndex: 0,
     blockTime: 1_700_000_500,
@@ -533,6 +566,74 @@ test("a milestone contract rebuilds as a schedule paid in tranches", () => {
   // The second was submitted and refused, so it is back to Pending.
   assert.equal(lifecycle.milestones[1]?.state, "Pending");
   assert.equal(lifecycle.milestones[1]?.amount, 40_000_000n);
+});
+
+test("a contract closed by a payment after an expiry adds up across both directions", () => {
+  const event = (payload: PpvEscrowEvent, slot: number, index: number) =>
+    escrowReceiptFromEvent({
+      event: payload,
+      programId: PROGRAM_ID,
+      transactionSignature: signatureFromByte(200 + index),
+      slot,
+      instructionIndex: 0,
+      innerInstructionIndex: index,
+      blockTime: 1_700_000_900,
+    });
+  const [created, funded] = lifecycleReceipts();
+  const schedule = MILESTONE_FIXTURE.slice(0, 2).map((payload, index) => event(payload, 1_000, index));
+  const expiredMilestone = (MILESTONE_FIXTURE[1] as { milestone: string }).milestone;
+  const obligation = MAEP_FIXTURE.find((entry) => entry.name === "ObligationExpired")!;
+  const expiry = [
+    event({ ...obligation, milestone: expiredMilestone, amount: 40_000_000n, agreementState: "Funded" } as PpvEscrowEvent, 1_002, 2),
+    event({ ...REFUND_FIXTURE, previousState: "Funded", newState: "Funded", amount: 40_000_000n }, 1_002, 3),
+  ];
+  const lastPayment = event(
+    { ...SETTLEMENT_FIXTURE, amount: 60_000_000n, previousState: "Funded", newState: "Settled" },
+    1_003,
+    4,
+  );
+
+  const lifecycle = reconstructAgreementLifecycle([created!, funded!, ...schedule, ...expiry, lastPayment]);
+  assert.equal(lifecycle.state, "Settled");
+  assert.equal(lifecycle.settledAmount, 60_000_000n);
+  assert.equal(lifecycle.refundedAmount, 40_000_000n);
+  assert.equal(lifecycle.milestones[1]?.state, "Expired");
+
+  // Without the refund the same history pays out less than it took in.
+  assert.throws(
+    () => reconstructAgreementLifecycle([created!, funded!, ...schedule, lastPayment]),
+    /does not match the funded amount/,
+  );
+});
+
+test("a release after an unanswered review reads as a payment nobody approved", () => {
+  const [created, funded, completed] = lifecycleReceipts();
+  const at = (payload: PpvEscrowEvent, index: number) =>
+    escrowReceiptFromEvent({
+      event: payload,
+      programId: PROGRAM_ID,
+      transactionSignature: signatureFromByte(210),
+      slot: 1_004,
+      instructionIndex: 0,
+      innerInstructionIndex: index,
+      blockTime: 1_800_000_121,
+    });
+  const released = MAEP_FIXTURE.find((entry) => entry.name === "ObligationReleased")!;
+  const lifecycle = reconstructAgreementLifecycle([
+    created!,
+    funded!,
+    completed!,
+    at({ ...SETTLEMENT_FIXTURE, previousState: "Completed", newState: "Settled", proof: null }, 0),
+    at(released, 1),
+  ]);
+  assert.equal(lifecycle.state, "Settled");
+  assert.equal(lifecycle.settledAmount, 100_000_000n, "the release itself reports no second amount");
+  const actions = lifecycle.receipts.map((receipt) => receipt.action);
+  assert.ok(actions.includes("OBLIGATION_RELEASED"));
+  assert.ok(!actions.includes("SETTLEMENT_APPROVED"), "silence is never recorded as an approval");
+  // Whoever sent the transaction, which need not be either party.
+  const release = lifecycle.receipts.find((receipt) => receipt.action === "OBLIGATION_RELEASED")!;
+  assert.equal(release.actor, FIXTURE_ADDRESSES.MINT);
 });
 
 test("a schedule that does not add up to the escrow is refused", () => {

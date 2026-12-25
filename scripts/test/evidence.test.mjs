@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  RELEASED_CORE,
   COMMERCE_ID,
   CORE_ID,
   CORE_PROGRAM_DATA,
@@ -89,21 +90,20 @@ test("recording refuses a threshold policy forbids", () => {
 });
 
 test("recording refuses an artifact that does not name the permanent identity", () => {
-  const idlDir = join(REPO, "target", "idl");
-  const deployDir = join(REPO, "target", "deploy");
-  mkdirSync(idlDir, { recursive: true });
-  mkdirSync(deployDir, { recursive: true });
-  const idl = join(idlDir, "ppv_core.json");
-  const binary = join(deployDir, "ppv_core.so");
+  // In a scratch copy: target/deploy here may hold the release candidate.
+  const { root } = scratchRepo();
   try {
-    writeFileSync(idl, JSON.stringify({ address: COMMERCE_ID }));
-    writeFileSync(binary, "not a real program");
-    const result = run("record-deployment.sh", recordEnv());
+    writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: COMMERCE_ID }));
+    writeFileSync(join(root, "target", "deploy", "ppv_core.so"), "not a real program");
+    const result = spawnSync("bash", [join(root, "scripts", "record-deployment.sh")], {
+      encoding: "utf8",
+      cwd: root,
+      env: { ...process.env, ...recordEnv() },
+    });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Built ppv_core IDL names .*, permanent id is/);
   } finally {
-    rmSync(idl, { force: true });
-    rmSync(binary, { force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -234,7 +234,7 @@ function scratchRepo() {
 
 test("recording a real deployment needs an endpoint and nothing else", async () => {
   const { root, commit } = scratchRepo();
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
   writeFileSync(join(root, "target", "deploy", "ppv_core.so"), binary);
 
@@ -277,7 +277,7 @@ test("recording a real deployment needs an endpoint and nothing else", async () 
 
 test("recording refuses a deployment signature the chain does not confirm", async () => {
   const { root } = scratchRepo();
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
   writeFileSync(join(root, "target", "deploy", "ppv_core.so"), binary);
 
@@ -307,7 +307,7 @@ test("recording refuses a deployment signature the chain does not confirm", asyn
 
 test("recording refuses a program the chain does not report as executable", async () => {
   const { root } = scratchRepo();
-  const binary = Buffer.from("ppv_core release artifact");
+  const binary = RELEASED_CORE;
   writeFileSync(join(root, "target", "idl", "ppv_core.json"), JSON.stringify({ address: CORE_ID }));
   writeFileSync(join(root, "target", "deploy", "ppv_core.so"), binary);
 

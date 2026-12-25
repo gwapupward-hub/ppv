@@ -44,6 +44,9 @@ pub enum AgreementState {
     Cancelled,
     Disputed,
     Refunded,
+    /// The buyer has authorized the payout. Appended, so earlier states keep
+    /// their bytes.
+    Approved,
 }
 
 impl AgreementState {
@@ -56,6 +59,17 @@ impl AgreementState {
             AgreementState::Settled | AgreementState::Cancelled | AgreementState::Refunded
         )
     }
+}
+
+/// What happens when a review period ends and the buyer has said nothing. Both
+/// parties accept it with the deadlines, before any money arrives.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum SettlementPolicy {
+    /// Nothing. Only the buyer's approval pays the seller.
+    Manual,
+    /// Anyone may pay the seller what was delivered, unless the buyer objected
+    /// during the review period.
+    ReleaseAfterReview,
 }
 
 /// How a dispute ended. Phase 5 resolves disputes by concession only — the
@@ -88,4 +102,6 @@ pub enum MilestoneState {
     Submitted,
     Approved,
     Settled,
+    /// Never delivered by its deadline; its amount went back to the buyer.
+    Expired,
 }
