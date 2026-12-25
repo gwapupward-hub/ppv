@@ -1,0 +1,19 @@
+LB-09 checks, 2026-12-24 and 25. Results only; details of the web work are held privately.
+
+A7 manifest, 205 entries, before and after ............... all match
+programs sdk indexer scripts tests lock files vs 53d6e7a . identical
+web main ................................................. 518d425, unchanged
+web candidate ............................................ 68f2b5671f308fbe727265b2a467269dac53b9ac (not pushed)
+web test suite ........................................... 736 run, 736 pass, 0 fail, 0 skipped
+  of which before the change ............................. 664
+type check ............................................... pass
+lint ..................................................... 0 errors, 29 warnings
+production build of a copy ............................... pass
+protections removed on purpose ........................... 96 of 96 noticed
+before/after on Redis, hosted-Redis protocol, Postgres 16 . deficiencies present before, absent after, on each
+key and password patterns in full history of both repos ... only test and example values
+customer interviews ...................................... 0 held, 0 of 10; no participant contacted
+separate AI review ....................................... done on exact commits; not an external audit
+
+Not run: real login provider, real wallets, hosted storage, production settings or data, load.
+Not done: push, pull request, merge, deployment, signing, visibility or access change.
